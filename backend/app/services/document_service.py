@@ -482,6 +482,14 @@ class DocumentProcessingService:
             results = self.vector_store.similarity_search_with_relevance_scores(query, k=k)
             logger.info(f"🔍 Found {len(results)} similarity matches for query")
             
+            # Log all scores for debugging - this helps understand threshold filtering
+            if results:
+                scores = [score for _, score in results]
+                max_score = max(scores)
+                min_score = min(scores)
+                avg_score = sum(scores) / len(scores)
+                logger.info(f"🔍 Similarity scores: max={max_score:.3f}, min={min_score:.3f}, avg={avg_score:.3f}")
+            
             # Log top results for debugging
             for i, (doc, score) in enumerate(results[:3], 1):
                 source = doc.metadata.get('source', 'Unknown')

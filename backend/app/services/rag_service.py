@@ -38,7 +38,12 @@ class RAGService:
             logger.debug(f"🤖 RAG: Found {len(relevant_docs)} documents from similarity search")
 
             filtered_docs = [doc for doc in relevant_docs if doc["score"] >= self.similarity_threshold]
-            logger.debug(f"🤖 RAG: {len(filtered_docs)} documents passed similarity threshold ({self.similarity_threshold})")
+            logger.info(f"🤖 RAG: {len(filtered_docs)} of {len(relevant_docs)} documents passed similarity threshold ({self.similarity_threshold})")
+            
+            # Log threshold filtering details if no docs pass
+            if relevant_docs and not filtered_docs:
+                max_score = max(doc["score"] for doc in relevant_docs)
+                logger.info(f"🤖 RAG: All documents below threshold - highest score was {max_score:.3f} vs required {self.similarity_threshold}")
 
             if not filtered_docs:
                 logger.info(f"🤖 RAG: No relevant documents found for query - returning no-context response")
