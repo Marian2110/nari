@@ -2,49 +2,20 @@ import asyncio
 import json
 import logging
 import uuid
-from functools import lru_cache
 
 from fastapi import APIRouter, Query, Depends, Header
 from fastapi.responses import StreamingResponse, JSONResponse
 from sqlalchemy.orm import Session
 
+from app.dependencies import get_personas_service, get_openai_service, get_rag_service
 from app.models.chat import RequestBody
 from app.models.database import get_db
 from app.services.chat_history_service import ChatHistoryService
-from app.services.document_service import DocumentProcessingService
 from app.services.openai_service import OpenAIService
 from app.services.personas_service import PersonasService
 from app.services.rag_service import RAGService
 
 router = APIRouter(tags=["chat"])
-
-
-@lru_cache(maxsize=None)
-def get_document_service() -> DocumentProcessingService:
-    """Provides a singleton instance of DocumentProcessingService."""
-    return DocumentProcessingService()
-
-
-@lru_cache(maxsize=None)
-def get_personas_service() -> PersonasService:
-    """Provides a singleton instance of PersonasService."""
-    return PersonasService()
-
-
-@lru_cache(maxsize=None)
-def get_openai_service() -> OpenAIService:
-    """Provides a singleton instance of OpenAIService."""
-    return OpenAIService()
-
-
-def get_rag_service(
-        doc_service: DocumentProcessingService = Depends(get_document_service)
-) -> RAGService:
-    """
-    Provides an instance of RAGService, injecting its dependencies.
-    This function depends on get_document_service.
-    """
-    return RAGService(document_service=doc_service)
 
 
 @router.post("/chat")

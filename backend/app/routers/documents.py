@@ -1,33 +1,15 @@
-"""
-Router for document management endpoints
-"""
 import os
 import shutil
-from functools import lru_cache
 from typing import List
 
 from fastapi import APIRouter, UploadFile, File, HTTPException, Depends
 from fastapi.responses import JSONResponse
 
+from app.dependencies import get_document_service, get_blob_sync_service
 from app.services.blob_sync_service import BlobSyncService
 from app.services.document_service import DocumentProcessingService
 
 router = APIRouter(tags=["documents"])
-
-
-@lru_cache(maxsize=None)
-def get_document_service() -> DocumentProcessingService:
-    """Provides a singleton instance of DocumentProcessingService."""
-    return DocumentProcessingService()
-
-
-def get_blob_sync_service(
-        doc_service: DocumentProcessingService = Depends(get_document_service)
-) -> BlobSyncService:
-    """
-    Provides an instance of BlobSyncService, injecting its dependencies.
-    """
-    return BlobSyncService(document_service=doc_service)
 
 
 @router.post("/documents/upload")

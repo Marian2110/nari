@@ -1,14 +1,10 @@
-import asyncio
 import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.models.database import create_tables
 from app.routers import chat, health, documents
-from app.services.blob_sync_service import BlobSyncService
-from app.services.document_service import DocumentProcessingService
 
 app = FastAPI(
     title="Narada Chatbot API",
@@ -19,7 +15,7 @@ app = FastAPI(
 # Configure CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Adjust this in production
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -35,33 +31,6 @@ logging.basicConfig(
 app.include_router(chat.router, prefix=settings.API_PREFIX)
 app.include_router(health.router, prefix=settings.API_PREFIX)
 app.include_router(documents.router, prefix=settings.API_PREFIX)
-
-# Initialize services for background tasks
-document_service = DocumentProcessingService()
-blob_sync_service = BlobSyncService(document_service=document_service)
-
-
-@app.on_event("startup")
-async def startup_event():
-    """Run tasks on application startup"""
-    # Initialize database tables
-    create_tables()
-    logging.info("Database tables initialized")
-
-    # Run blob synchronization in a background task to not block startup
-    asyncio.create_task(sync_blobs_background())
-
-
-async def sync_blobs_background():
-    """Run blob synchronization in background"""
-    try:
-        logging.info("Starting blob synchronization...")
-        # Run synchronization in a separate thread to not block the event loop
-        loop = asyncio.get_event_loop()
-        result = await loop.run_in_executor(None, blob_sync_service.sync_blobs)
-        logging.info(f"Blob synchronization completed: {result}")
-    except Exception as e:
-        logging.error(f"Error during blob synchronization: {e}")
 
 
 @app.get("/")
