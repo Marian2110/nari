@@ -37,8 +37,19 @@ async def test_enhance_prompt_with_context_found(rag_service, mock_document_serv
 
     # Assert
     assert result["has_context"] is True
-    assert "doc1.pdf" in result["sources"]
-    assert "doc2.pdf" in result["sources"]
+    assert len(result["sources"]) == 2
+    
+    # Check that sources are now dictionaries with correct structure
+    source_filenames = [src["filename"] for src in result["sources"]]
+    assert "doc1.pdf" in source_filenames
+    assert "doc2.pdf" in source_filenames
+    
+    # Check that sources contain content and scores
+    for src in result["sources"]:
+        assert "filename" in src
+        assert "content" in src
+        assert "score" in src
+    
     assert "Un algoritm este o secvență de pași." in result["context"]
     mock_document_service.similarity_search.assert_called_once_with(query, k=5)
 
@@ -107,7 +118,7 @@ def test_format_enhanced_prompt_with_context(rag_service):
     context_data = {
         "has_context": True,
         "context": "CONTEXT: Informații din documente.",
-        "sources": ["doc1.pdf"]
+        "sources": [{"filename": "doc1.pdf", "content": "Some content", "score": 0.8}]
     }
 
     # Act
@@ -136,3 +147,120 @@ def test_format_enhanced_prompt_without_context(rag_service):
 
     # Assert
     assert enhanced_prompt == original_prompt
+
+
+@pytest.mark.asyncio
+async def test_enhance_prompt_with_conversation_context_first_question(rag_service, mock_document_service):
+    """Test conversation context for first question without context."""
+    query = "Ce este un algoritm?"
+    conversation_messages = [{"role": "user", "content": query}]
+    
+    # Mock no relevant documents
+    mock_document_service.similarity_search.return_value = []
+    
+    result = await rag_service.enhance_prompt_with_conversation_context(
+        query, conversation_messages, []
+    )
+    
+    # First question without context should return no-context response
+    assert result["has_context"] is False
+    assert result["no_context_message"] is not None
+    assert "allow_conversation" not in result
+
+
+@pytest.mark.asyncio
+async def test_enhance_prompt_with_conversation_context_follow_up_with_previous_sources(rag_service, mock_document_service):
+    """Test conversation context for follow-up question with previous sources."""
+    query = "Poți să elaborezi mai mult?"
+    conversation_messages = [
+        {"role": "user", "content": "Ce este Python?"},
+        {"role": "assistant", "content": "Python este un limbaj de programare..."},
+        {"role": "user", "content": query}
+    ]
+    previous_sources = [{"filename": "python_guide.pdf", "content": "Python content"}]
+    
+    # Mock no relevant documents for follow-up
+    mock_document_service.similarity_search.return_value = []
+    
+    result = await rag_service.enhance_prompt_with_conversation_context(
+        query, conversation_messages, previous_sources
+    )
+    
+    # Follow-up question with previous sources should allow conversation
+    assert result["has_context"] is False
+    assert result["allow_conversation"] is True
+    assert result["is_follow_up"] is True
+    assert result["no_context_message"] is None
+
+
+@pytest.mark.asyncio
+async def test_enhance_prompt_with_conversation_context_follow_up_with_relaxed_context(rag_service, mock_document_service):
+    """Test conversation context for follow-up question with relaxed threshold context."""
+    query = "Mai multe detalii despre structuri de date?"
+    conversation_messages = [
+        {"role": "user", "content": "Ce este Python?"},
+        {"role": "assistant", "content": "Python este un limbaj..."},
+        {"role": "user", "content": query}
+    ]
+    
+    # Mock documents with scores between follow_up_threshold and similarity_threshold
+    mock_document_service.similarity_search.return_value = [
+        {"content": "Structurile de date în Python...", "metadata": {"source": "data_structures.pdf"}, "score": 0.6},
+    ]
+    
+    result = await rag_service.enhance_prompt_with_conversation_context(
+        query, conversation_messages, []
+    )
+    
+    # Should use relaxed threshold for follow-up
+    assert result["has_context"] is True
+    assert result["is_follow_up"] is True
+    assert len(result["sources"]) == 1
+    assert result["sources"][0]["filename"] == "data_structures.pdf"
+
+
+def test_format_conversation_prompt_with_follow_up_context(rag_service):
+    """Test conversation prompt formatting for follow-up with context."""
+    original_prompt = "Ești un asistent virtual."
+    context_data = {
+        "has_context": True,
+        "context": "Python este un limbaj de programare...",
+        "sources": [{"filename": "python.pdf", "content": "Python content"}],
+        "is_follow_up": True
+    }
+    conversation_messages = [
+        {"role": "user", "content": "Ce este Python?"},
+        {"role": "assistant", "content": "Python este..."},
+        {"role": "user", "content": "Mai multe detalii?"}
+    ]
+    
+    enhanced_prompt = rag_service.format_conversation_prompt(
+        original_prompt, context_data, conversation_messages
+    )
+    
+    assert original_prompt in enhanced_prompt
+    assert "prioritar pe baza informațiilor din CONTEXT" in enhanced_prompt
+    assert "poți să elaborezi logic" in enhanced_prompt
+
+
+def test_format_conversation_prompt_allow_conversation(rag_service):
+    """Test conversation prompt formatting for allowed conversation."""
+    original_prompt = "Ești un asistent virtual."
+    context_data = {
+        "has_context": False,
+        "allow_conversation": True,
+        "is_follow_up": True
+    }
+    conversation_messages = [
+        {"role": "user", "content": "Ce este Python?"},
+        {"role": "assistant", "content": "Python este..."},
+        {"role": "user", "content": "Mulțumesc!"}
+    ]
+    
+    enhanced_prompt = rag_service.format_conversation_prompt(
+        original_prompt, context_data, conversation_messages
+    )
+    
+    assert original_prompt in enhanced_prompt
+    assert "întrebare de continuare" in enhanced_prompt
+    assert "contextul discuției anterioare" in enhanced_prompt

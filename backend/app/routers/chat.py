@@ -55,21 +55,70 @@ async def process_chat_message(
 
     if use_rag:
         try:
-            context_data = await rag_service.enhance_prompt_with_context(user_query)
+            # Try conversation-aware RAG first
+            try:
+                # Get conversation history for context
+                previous_messages = chat_history.get_session_messages(final_session_id)
+                conversation_messages = []
+                previous_sources = []
+                
+                # Convert to format expected by RAG service
+                for msg in previous_messages[-10:]:  # Last 10 messages for context
+                    conversation_messages.append({
+                        "role": msg.role,
+                        "content": msg.content
+                    })
+                    if msg.role == "assistant" and hasattr(msg, 'sources') and msg.sources:
+                        try:
+                            parsed_sources = json.loads(msg.sources) if isinstance(msg.sources, str) else msg.sources
+                            previous_sources.extend(parsed_sources)
+                        except (json.JSONDecodeError, TypeError):
+                            pass
+                
+                # Use conversation-aware context enhancement
+                context_data = await rag_service.enhance_prompt_with_conversation_context(
+                    user_query, 
+                    conversation_messages, 
+                    previous_sources
+                )
 
-            if not context_data["has_context"]:
-                logging.info(f"No relevant context found for query: {user_query}")
-                # Save no-context response
-                response_content = context_data["no_context_message"]
-                chat_history.add_message(final_session_id, "assistant", response_content)
-                return JSONResponse(content={
-                    "response": response_content,
-                    "has_context": False
-                })
+                # Handle no-context response only for first questions or when not allowing conversation
+                if (not context_data["has_context"] and 
+                    not context_data.get("allow_conversation", False) and
+                    context_data.get("no_context_message")):
+                    logging.info(f"No relevant context found for query: {user_query}")
+                    response_content = context_data["no_context_message"]
+                    chat_history.add_message(final_session_id, "assistant", response_content)
+                    return JSONResponse(content={
+                        "response": response_content,
+                        "has_context": False
+                    })
 
-            system_prompt = rag_service.format_enhanced_prompt(system_prompt, context_data)
-            sources = context_data["sources"]
-            logging.info(f"Enhanced prompt with {len(sources)} document sources")
+                # Format appropriate prompt based on context
+                if context_data["has_context"] or context_data.get("allow_conversation", False):
+                    system_prompt = rag_service.format_conversation_prompt(
+                        system_prompt, context_data, conversation_messages
+                    )
+                    sources = context_data.get("sources", [])
+                    logging.info(f"Enhanced prompt with context - Sources: {len(sources)}, Allow conversation: {context_data.get('allow_conversation', False)}")
+                    
+            except Exception as conv_error:
+                # Fallback to simple RAG if conversation-aware fails
+                logging.warning(f"Conversation-aware RAG failed, falling back to simple RAG: {str(conv_error)}")
+                context_data = await rag_service.enhance_prompt_with_context(user_query)
+
+                if not context_data["has_context"]:
+                    logging.info(f"No relevant context found for query: {user_query}")
+                    response_content = context_data["no_context_message"]
+                    chat_history.add_message(final_session_id, "assistant", response_content)
+                    return JSONResponse(content={
+                        "response": response_content,
+                        "has_context": False
+                    })
+
+                system_prompt = rag_service.format_enhanced_prompt(system_prompt, context_data)
+                sources = context_data["sources"]
+                logging.info(f"Enhanced prompt with {len(sources)} document sources")
         except Exception as e:
             logging.error(f"Error enhancing prompt with RAG: {str(e)}")
             error_response = "A apărut o eroare în procesarea întrebării. Te rugăm să încerci din nou."
@@ -99,11 +148,25 @@ async def process_chat_message(
                     await asyncio.sleep(0.01)
 
             # Save complete response to database
-            sources_for_db = [{
-                "filename": src.get("filename", ""),
-                "content": src.get("content", "")[:200] + "..." if len(src.get("content", "")) > 200 else src.get(
-                    "content", "")
-            } for src in sources] if sources else None
+            sources_for_db = None
+            if sources:
+                sources_for_db = []
+                for src in sources:
+                    if isinstance(src, dict):
+                        # New format with dict structure
+                        content = src.get("content", "")
+                        if len(content) > 200:
+                            content = content[:200] + "..."
+                        sources_for_db.append({
+                            "filename": src.get("filename", ""),
+                            "content": content
+                        })
+                    else:
+                        # Legacy format with just filename strings
+                        sources_for_db.append({
+                            "filename": str(src),
+                            "content": ""
+                        })
 
             chat_history.add_message(final_session_id, "assistant", full_response, sources_for_db)
 
