@@ -97,17 +97,27 @@
         <div
             v-for="(doc, index) in documents"
             :key="index"
-            class="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
+            class="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
         >
           <div class="flex items-center space-x-3">
             <DocumentIcon class="w-5 h-5 text-gray-400"/>
             <div>
-              <p class="text-sm font-medium text-gray-900">{{ doc.filename || doc.id }}</p>
+              <p class="text-sm font-medium text-gray-900">{{ doc.source || doc.filename || doc.id }}</p>
               <p class="text-xs text-gray-500">
-                {{ doc.metadata?.size ? formatFileSize(doc.metadata.size) : 'Dimensiune necunoscută' }}
+                {{ doc.chunk_count }} {{ doc.chunk_count === 1 ? 'fragment' : 'fragmente' }} • {{ doc.file_type || 'Tip necunoscut' }}
               </p>
             </div>
           </div>
+          <button
+              @click="downloadDocument(doc.source || doc.filename || doc.id)"
+              :disabled="downloadingDocuments.includes(doc.source || doc.filename || doc.id)"
+              class="inline-flex items-center px-3 py-1 border border-gray-300 text-xs font-medium rounded text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50"
+              title="Descarcă documentul"
+          >
+            <ArrowDownTrayIcon v-if="!downloadingDocuments.includes(doc.source || doc.filename || doc.id)" class="w-4 h-4 mr-1"/>
+            <ArrowPathIcon v-else class="w-4 h-4 mr-1 animate-spin"/>
+            {{ downloadingDocuments.includes(doc.source || doc.filename || doc.id) ? 'Descarcă...' : 'Descarcă' }}
+          </button>
         </div>
       </div>
     </div>
@@ -123,6 +133,7 @@
 <script setup lang="ts">
 import {onMounted, ref} from 'vue'
 import {
+  ArrowDownTrayIcon,
   ArrowPathIcon,
   CheckCircleIcon,
   DocumentArrowUpIcon,
@@ -140,6 +151,7 @@ interface UploadProgress {
 // Reactive data
 const documents = ref<any[]>([])
 const uploadProgress = ref<UploadProgress[]>([])
+const downloadingDocuments = ref<string[]>([])
 const isLoading = ref(false)
 const isSyncing = ref(false)
 
@@ -230,6 +242,38 @@ const syncBlobs = async () => {
     console.error('Failed to sync blobs:', error)
   } finally {
     isSyncing.value = false
+  }
+}
+
+// Download document
+const downloadDocument = async (documentName: string) => {
+  // Add to downloading list
+  downloadingDocuments.value.push(documentName)
+  
+  try {
+    const blob = await documentsAPI.downloadDocument(documentName)
+    
+    // Create download link
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = documentName
+    document.body.appendChild(link)
+    link.click()
+    
+    // Cleanup
+    document.body.removeChild(link)
+    window.URL.revokeObjectURL(url)
+    
+  } catch (error) {
+    console.error('Failed to download document:', error)
+    // You could show a toast notification here
+  } finally {
+    // Remove from downloading list
+    const index = downloadingDocuments.value.indexOf(documentName)
+    if (index > -1) {
+      downloadingDocuments.value.splice(index, 1)
+    }
   }
 }
 

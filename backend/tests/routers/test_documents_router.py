@@ -272,3 +272,141 @@ def test_sync_blobs_error(mocker):
     finally:
         # Clean up the override
         app.dependency_overrides.clear()
+
+
+def test_download_document_success(mocker):
+    """Test successful document download"""
+    import tempfile
+    import os
+    
+    # Create a temporary file to simulate the downloaded blob
+    temp_file_content = b"fake PDF content"
+    temp_fd, temp_path = tempfile.mkstemp(suffix=".pdf")
+    
+    try:
+        # Write content to temp file
+        with os.fdopen(temp_fd, 'wb') as f:
+            f.write(temp_file_content)
+        
+        # Mock the document service download method
+        mock_download = mocker.patch(
+            'app.services.document_service.DocumentProcessingService.download_blob_to_temp',
+            return_value=temp_path
+        )
+        
+        response = client.get("/api/v1/documents/download/test-document.pdf")
+        
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "application/octet-stream"
+        content_disposition = response.headers.get("content-disposition", "")
+        assert "filename=" in content_disposition and "test-document.pdf" in content_disposition
+        assert response.content == temp_file_content
+        
+        mock_download.assert_called_once_with("test-document.pdf")
+        
+    finally:
+        # Clean up temp file if it still exists
+        if os.path.exists(temp_path):
+            os.unlink(temp_path)
+
+
+def test_download_document_with_path_characters(mocker):
+    """Test document download with path characters in filename"""
+    import tempfile
+    import os
+    
+    # Create a temporary file
+    temp_file_content = b"fake document content"
+    temp_fd, temp_path = tempfile.mkstemp(suffix=".docx")
+    
+    try:
+        with os.fdopen(temp_fd, 'wb') as f:
+            f.write(temp_file_content)
+        
+        mock_download = mocker.patch(
+            'app.services.document_service.DocumentProcessingService.download_blob_to_temp',
+            return_value=temp_path
+        )
+        
+        # Test with document name that contains path-like characters
+        document_name = "folder/subfolder/document-name.docx"
+        response = client.get(f"/api/v1/documents/download/{document_name}")
+        
+        assert response.status_code == 200
+        # The filename in the response should be just the basename
+        content_disposition = response.headers.get("content-disposition", "")
+        assert "filename=" in content_disposition and "document-name.docx" in content_disposition
+        assert response.content == temp_file_content
+        
+        mock_download.assert_called_once_with(document_name)
+        
+    finally:
+        if os.path.exists(temp_path):
+            os.unlink(temp_path)
+
+
+def test_download_document_not_found(mocker):
+    """Test document download when document doesn't exist"""
+    mock_download = mocker.patch(
+        'app.services.document_service.DocumentProcessingService.download_blob_to_temp',
+        side_effect=Exception("Blob not found")
+    )
+    
+    response = client.get("/api/v1/documents/download/nonexistent-document.pdf")
+    
+    assert response.status_code == 404
+    assert "Document not found or error downloading" in response.json().get("detail")
+    assert "Blob not found" in response.json().get("detail")
+    
+    mock_download.assert_called_once_with("nonexistent-document.pdf")
+
+
+def test_download_document_service_error(mocker):
+    """Test document download with service error"""
+    mock_download = mocker.patch(
+        'app.services.document_service.DocumentProcessingService.download_blob_to_temp',
+        side_effect=Exception("Azure connection failed")
+    )
+    
+    response = client.get("/api/v1/documents/download/test-document.pdf")
+    
+    assert response.status_code == 404
+    assert "Document not found or error downloading" in response.json().get("detail")
+    assert "Azure connection failed" in response.json().get("detail")
+    
+    mock_download.assert_called_once_with("test-document.pdf")
+
+
+def test_download_document_url_encoding(mocker):
+    """Test document download with URL-encoded filename"""
+    import tempfile
+    import os
+    import urllib.parse
+    
+    temp_file_content = b"document with spaces content"
+    temp_fd, temp_path = tempfile.mkstemp(suffix=".pdf")
+    
+    try:
+        with os.fdopen(temp_fd, 'wb') as f:
+            f.write(temp_file_content)
+        
+        mock_download = mocker.patch(
+            'app.services.document_service.DocumentProcessingService.download_blob_to_temp',
+            return_value=temp_path
+        )
+        
+        # Test with URL-encoded document name
+        document_name = "document with spaces.pdf"
+        encoded_name = urllib.parse.quote(document_name, safe='')
+        
+        response = client.get(f"/api/v1/documents/download/{encoded_name}")
+        
+        assert response.status_code == 200
+        assert response.content == temp_file_content
+        
+        # The service should receive the decoded name
+        mock_download.assert_called_once_with(document_name)
+        
+    finally:
+        if os.path.exists(temp_path):
+            os.unlink(temp_path)

@@ -235,6 +235,14 @@ export const documentsAPI = {
     const response = await api.post('/documents/sync-blobs')
     return response.data
   },
+
+  // Download a document
+  async downloadDocument(documentName: string): Promise<Blob> {
+    const response = await api.get(`/documents/download/${encodeURIComponent(documentName)}`, {
+      responseType: 'blob',
+    })
+    return response.data
+  },
 }
 
 // Health check

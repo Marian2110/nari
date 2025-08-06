@@ -3,7 +3,7 @@ import shutil
 from typing import List
 
 from fastapi import APIRouter, UploadFile, File, HTTPException, Depends
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 
 from app.dependencies import get_document_service, get_blob_sync_service
 from app.services.blob_sync_service import BlobSyncService
@@ -151,6 +151,43 @@ async def list_documents(
         raise HTTPException(
             status_code=500,
             detail=f"Error listing documents: {str(e)}"
+        )
+
+
+@router.get("/documents/download/{document_name:path}")
+async def download_document(
+        document_name: str,
+        document_service: DocumentProcessingService = Depends(get_document_service)
+):
+    """
+    Download a document from Azure Blob Storage
+    
+    Args:
+        document_name: Name of the document to download
+        
+    Returns:
+        File response with the document
+        :param document_name:
+        :param document_service:
+    """
+    try:
+        # Download the blob to a temporary file
+        temp_file_path = document_service.download_blob_to_temp(document_name)
+        
+        # Get the filename for the response
+        filename = os.path.basename(document_name)
+        
+        # Return the file as a response
+        return FileResponse(
+            path=temp_file_path,
+            filename=filename,
+            media_type='application/octet-stream'
+        )
+        
+    except Exception as e:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Document not found or error downloading: {str(e)}"
         )
 
 
