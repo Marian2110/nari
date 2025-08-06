@@ -11,6 +11,7 @@ from app.routers.chat import router as chat_router, get_rag_service, get_openai_
 from app.services.openai_service import OpenAIService
 from app.services.personas_service import PersonasService
 from app.services.rag_service import RAGService
+from app.models.database import get_db
 
 app = FastAPI()
 app.include_router(chat_router, prefix="/api/v1")
@@ -23,9 +24,20 @@ def override_dependencies():
     mock_openai_service = Mock(spec=OpenAIService)
     mock_rag_service = Mock(spec=RAGService)
 
+    # Mock database session for tests that don't need real DB
+    def mock_get_db():
+        mock_db = Mock()
+        # Mock basic database operations that ChatHistoryService might need
+        mock_db.add = Mock()
+        mock_db.commit = Mock()
+        mock_db.query = Mock()
+        mock_db.close = Mock()
+        yield mock_db
+
     app.dependency_overrides[get_personas_service] = lambda: mock_personas_service
     app.dependency_overrides[get_openai_service] = lambda: mock_openai_service
     app.dependency_overrides[get_rag_service] = lambda: mock_rag_service
+    app.dependency_overrides[get_db] = mock_get_db
 
     yield mock_personas_service, mock_openai_service, mock_rag_service
 
@@ -198,10 +210,17 @@ async def test_chat_rag_has_no_context(override_dependencies):
     mock_personas_service.get_system_prompt.return_value = "Prompt"
     mock_personas_service.get_model_parameters.return_value = {"temperature": 0.5, "max_tokens": 1000}
 
+    # Mock both conversation-aware and fallback RAG methods
     mock_rag_service.enhance_prompt_with_conversation_context = AsyncMock(return_value={
         "has_context": False,
         "no_context_message": "Nu am găsit informații relevante.",
         "allow_conversation": False
+    })
+    
+    # Also mock the fallback method in case it gets called
+    mock_rag_service.enhance_prompt_with_context = AsyncMock(return_value={
+        "has_context": False,
+        "no_context_message": "Nu am găsit informații relevante."
     })
 
     test_request = {

@@ -1,8 +1,11 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import cleanup_docx_files
 from main import app
+
+
+# Test files are now saved properly in data/temp_documents in production
+# and mocked in tests, so no cleanup needed
 
 client = TestClient(app)
 
@@ -22,6 +25,7 @@ def test_upload_document_success(mocker):
     mock_process_and_add = mocker.patch(
         'app.services.document_service.DocumentProcessingService.process_and_add_document')
     mocker.patch('os.makedirs')
+    mocker.patch('builtins.open', mocker.mock_open())
     mock_remove = mocker.patch('os.remove')
 
     response = client.post(
@@ -32,11 +36,8 @@ def test_upload_document_success(mocker):
 
     assert response.status_code == 200
     assert "processed and added to the vector store" in response.json().get("message")
-    mock_process_and_add.assert_called_once_with("test.docx")
-    mock_remove.assert_called_once_with("test.docx")
-
-    # Clean up any DOCX files after test
-    cleanup_docx_files()
+    mock_process_and_add.assert_called_once_with("data/temp_documents/test.docx")
+    mock_remove.assert_called_once_with("data/temp_documents/test.docx")
 
 
 def test_upload_document_processing_error(mocker):
@@ -46,6 +47,7 @@ def test_upload_document_processing_error(mocker):
         side_effect=Exception("Processing failed")
     )
     mocker.patch('os.makedirs')
+    mocker.patch('builtins.open', mocker.mock_open())
     mock_remove = mocker.patch('os.remove')
     mocker.patch('os.path.exists', return_value=True)
 
@@ -57,10 +59,7 @@ def test_upload_document_processing_error(mocker):
 
     assert response.status_code == 500
     assert "Error processing document" in response.json().get("detail")
-    mock_remove.assert_called_with("test.docx")  # Cleanup should happen
-
-    # Clean up any DOCX files after test
-    cleanup_docx_files()
+    mock_remove.assert_called_with("data/temp_documents/test.docx")  # Cleanup should happen
 
 
 def test_upload_batch_documents_success(mocker):
@@ -68,6 +67,7 @@ def test_upload_batch_documents_success(mocker):
     mock_process_and_add = mocker.patch(
         'app.services.document_service.DocumentProcessingService.process_and_add_document')
     mocker.patch('os.makedirs')
+    mocker.patch('builtins.open', mocker.mock_open())
     mocker.patch('os.remove')
 
     response = client.post(
@@ -88,9 +88,6 @@ def test_upload_batch_documents_success(mocker):
     assert len(result.get("failed")) == 0
     assert mock_process_and_add.call_count == 2
 
-    # Clean up any DOCX files after test
-    cleanup_docx_files()
-
 
 def test_upload_batch_documents_partial_failure(mocker):
     """Test batch upload with some documents failing"""
@@ -105,6 +102,7 @@ def test_upload_batch_documents_partial_failure(mocker):
         side_effect=mock_process_side_effect
     )
     mocker.patch('os.makedirs')
+    mocker.patch('builtins.open', mocker.mock_open())
     mocker.patch('os.remove')
     mocker.patch('os.path.exists', return_value=True)
 
@@ -125,9 +123,6 @@ def test_upload_batch_documents_partial_failure(mocker):
     assert "success.docx" in result.get("processed")
     assert len(result.get("failed")) == 1
     assert result.get("failed")[0]["file"] == "fail.docx"
-
-    # Clean up any DOCX files after test
-    cleanup_docx_files()
 
 
 def test_search_documents_success(mocker):

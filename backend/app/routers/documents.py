@@ -30,14 +30,16 @@ async def upload_document(
     """
     temp_dir = "data/temp_documents"
     os.makedirs(temp_dir, exist_ok=True)
+    
+    file_path = os.path.join(temp_dir, file.filename)
 
     try:
-        with open(file.filename, "wb") as f:
+        with open(file_path, "wb") as f:
             shutil.copyfileobj(file.file, f)
 
-        document_service.process_and_add_document(file.filename)
+        document_service.process_and_add_document(file_path)
 
-        os.remove(file.filename)
+        os.remove(file_path)
 
         return JSONResponse(
             content={
@@ -47,8 +49,8 @@ async def upload_document(
         )
 
     except Exception as e:
-        if os.path.exists(file.filename):
-            os.remove(file.filename)
+        if os.path.exists(file_path):
+            os.remove(file_path)
 
         raise HTTPException(
             status_code=500,
@@ -79,18 +81,19 @@ async def upload_documents(
     errors = []
 
     for file in files:
+        file_path = os.path.join(temp_dir, file.filename)
         try:
-            with open(file.filename, "wb") as f:
+            with open(file_path, "wb") as f:
                 shutil.copyfileobj(file.file, f)
 
-            document_service.process_and_add_document(file.filename)
+            document_service.process_and_add_document(file_path)
             processed_files.append(file.filename)
 
-            os.remove(file.filename)
+            os.remove(file_path)
 
         except Exception as e:
-            if os.path.exists(file.filename):
-                os.remove(file.filename)
+            if os.path.exists(file_path):
+                os.remove(file_path)
 
             errors.append({"file": file.filename, "error": str(e)})
 
