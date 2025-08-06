@@ -31,13 +31,17 @@ class RAGService:
         Returns:
             Dictionary with enhanced system prompt and context used
         """
+        logger.info(f"🤖 RAG: Starting simple context enhancement for query: '{query[:100]}{'...' if len(query) > 100 else ''}'")
+        
         try:
             relevant_docs = self.document_service.similarity_search(query, k=self.top_k_results)
+            logger.debug(f"🤖 RAG: Found {len(relevant_docs)} documents from similarity search")
 
             filtered_docs = [doc for doc in relevant_docs if doc["score"] >= self.similarity_threshold]
+            logger.debug(f"🤖 RAG: {len(filtered_docs)} documents passed similarity threshold ({self.similarity_threshold})")
 
             if not filtered_docs:
-                logger.info(f"No relevant documents found for query: {query}")
+                logger.info(f"🤖 RAG: No relevant documents found for query - returning no-context response")
                 return {
                     "has_context": False,
                     "context": "",
@@ -56,6 +60,8 @@ class RAGService:
                         "score": doc["score"]
                     })
                     seen_sources.add(source_name)
+                    
+            logger.info(f"🤖 RAG: Successfully enhanced context with {len(filtered_docs)} chunks from {len(sources)} unique sources")
 
             context = "\n\n".join([f"Document: {doc['metadata']['source']}\nContent: {doc['content']}"
                                    for doc in filtered_docs])
@@ -68,7 +74,7 @@ class RAGService:
             }
 
         except Exception as e:
-            logger.error(f"Error enhancing prompt with context: {str(e)}")
+            logger.error(f"❌ RAG: Error enhancing prompt with context: {str(e)}")
             return {
                 "has_context": False,
                 "context": "",
@@ -118,32 +124,39 @@ class RAGService:
         Returns:
             Dictionary with enhanced context and conversation-aware logic
         """
+        logger.info(f"🤖 RAG: Starting conversation-aware context enhancement for query: '{query[:100]}{'...' if len(query) > 100 else ''}'")
+        
         try:
             # Check if this is the first message in conversation
             user_messages = [msg for msg in conversation_messages if msg.get('role') == 'user']
             is_first_question = len(user_messages) <= 1
+            logger.debug(f"🤖 RAG: Is first question: {is_first_question} (total user messages: {len(user_messages)})")
+            logger.debug(f"🤖 RAG: Previous sources available: {len(previous_sources) if previous_sources else 0}")
             
             # Get current context
             current_context = await self.enhance_prompt_with_context(query)
             
             # If first question and no context found, return no-context response
             if is_first_question and not current_context["has_context"]:
-                logger.info(f"First question without context: {query}")
+                logger.info(f"🤖 RAG: First question without context - returning no-context response")
                 return current_context
             
             # For follow-up questions, be more lenient
             if not is_first_question:
+                logger.debug(f"🤖 RAG: Processing follow-up question")
+                
                 # If we have context from current query, use it
                 if current_context["has_context"]:
-                    logger.info(f"Follow-up question with new context: {query}")
+                    logger.info(f"🤖 RAG: Follow-up question found new context with {len(current_context['sources'])} sources")
                     return current_context
                 
                 # Check if we can use relaxed threshold for follow-ups
+                logger.debug(f"🤖 RAG: Trying relaxed threshold ({self.follow_up_threshold}) for follow-up question")
                 relevant_docs = self.document_service.similarity_search(query, k=self.top_k_results)
                 relaxed_docs = [doc for doc in relevant_docs if doc["score"] >= self.follow_up_threshold]
+                logger.debug(f"🤖 RAG: {len(relaxed_docs)} documents passed relaxed threshold")
                 
                 if relaxed_docs:
-                    logger.info(f"Follow-up question with relaxed context: {query}")
                     sources = []
                     seen_sources = set()
                     for doc in relaxed_docs:
@@ -155,6 +168,8 @@ class RAGService:
                                 "score": doc["score"]
                             })
                             seen_sources.add(source_name)
+                    
+                    logger.info(f"🤖 RAG: Follow-up question enhanced with relaxed context: {len(relaxed_docs)} chunks from {len(sources)} sources")
                     
                     context = "\n\n".join([f"Document: {doc['metadata']['source']}\nContent: {doc['content']}"
                                            for doc in relaxed_docs])
@@ -169,7 +184,7 @@ class RAGService:
                 
                 # If we have previous sources, allow conversation to continue
                 if previous_sources:
-                    logger.info(f"Follow-up question continuing conversation: {query}")
+                    logger.info(f"🤖 RAG: Allowing conversation to continue based on {len(previous_sources)} previous sources")
                     return {
                         "has_context": False,
                         "context": "",
@@ -178,12 +193,15 @@ class RAGService:
                         "is_follow_up": True,
                         "no_context_message": None
                     }
+                    
+                logger.debug(f"🤖 RAG: Follow-up question has no context and no previous sources - falling back to standard behavior")
             
             # Fallback to standard behavior
+            logger.debug(f"🤖 RAG: Using standard context behavior")
             return current_context
             
         except Exception as e:
-            logger.error(f"Error in conversation context enhancement: {str(e)}")
+            logger.error(f"❌ RAG: Error in conversation context enhancement: {str(e)}")
             return {
                 "has_context": False,
                 "context": "",

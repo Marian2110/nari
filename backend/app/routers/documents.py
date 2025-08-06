@@ -66,9 +66,13 @@ async def upload_document(
     Returns:
         Confirmation message
     """
+    import logging
+    logging.info(f"📄 Starting upload for document: '{file.filename}' (size: {file.size} bytes)")
+
     result = _process_single_document(file, document_service)
 
     if result["success"]:
+        logging.info(f"✅ Successfully processed and uploaded document: '{result['filename']}'")
         return JSONResponse(
             content={
                 "message": f"Document {result['filename']} processed and added to the vector store"
@@ -76,6 +80,7 @@ async def upload_document(
             status_code=200
         )
     else:
+        logging.error(f"❌ Failed to process document '{result['filename']}': {result['error']}")
         raise HTTPException(
             status_code=500,
             detail=f"Error processing document: {result['error']}"
@@ -97,17 +102,24 @@ async def upload_documents(
     Returns:
         Confirmation message with count of processed files
     """
+    import logging
+    logging.info(f"📁 Starting batch upload for {len(files)} documents")
+
     processed_files = []
     errors = []
 
-    for file in files:
+    for i, file in enumerate(files, 1):
+        logging.info(f"📄 Processing document {i}/{len(files)}: '{file.filename}'")
         result = _process_single_document(file, document_service)
 
         if result["success"]:
             processed_files.append(result["filename"])
+            logging.info(f"✅ Document {i}/{len(files)} processed successfully: '{result['filename']}'")
         else:
             errors.append({"file": result["filename"], "error": result["error"]})
+            logging.error(f"❌ Document {i}/{len(files)} failed: '{result['filename']}' - {result['error']}")
 
+    logging.info(f"📁 Batch upload completed: {len(processed_files)} successful, {len(errors)} failed")
     return {
         "processed": processed_files,
         "failed": errors,
@@ -135,10 +147,22 @@ async def search_documents(
         :param limit:
         :param document_service:
     """
+    import logging
+    logging.info(f"🔍 Searching documents with query: '{query}' (limit: {limit})")
+
     try:
         results = document_service.similarity_search(query, k=limit)
+        logging.info(f"🔍 Found {len(results)} document matches for query: '{query}'")
+
+        # Log top results for debugging
+        for i, result in enumerate(results[:3], 1):
+            score = result.get('score', 0) if isinstance(result, dict) else 0
+            source = result.get('metadata', {}).get('source', 'Unknown') if isinstance(result, dict) else 'Unknown'
+            logging.debug(f"🔍 Result {i}: {source} (score: {score:.3f})")
+
         return {"results": results}
     except Exception as e:
+        logging.error(f"❌ Error searching documents with query '{query}': {str(e)}")
         raise HTTPException(
             status_code=500,
             detail=f"Error searching documents: {str(e)}"
@@ -155,10 +179,22 @@ async def list_documents(
     Returns:
         List of all documents with their metadata
     """
+    import logging
+    logging.info("📁 Listing all documents in vector store")
+
     try:
         documents = document_service.list_all_documents()
+        logging.info(f"📁 Found {len(documents)} documents in vector store")
+
+        # Log document names for debugging
+        for i, doc in enumerate(documents[:5], 1):  # Log first 5
+            doc_name = doc.get('source', doc.get('filename', 'Unknown'))
+            chunks = doc.get('chunk_count', 'Unknown')
+            logging.debug(f"📁 Document {i}: {doc_name} ({chunks} chunks)")
+
         return {"documents": documents}
     except Exception as e:
+        logging.error(f"❌ Error listing documents: {str(e)}")
         raise HTTPException(
             status_code=500,
             detail=f"Error listing documents: {str(e)}"
@@ -181,12 +217,17 @@ async def download_document(
         :param document_name:
         :param document_service:
     """
+    import logging
+    logging.info(f"⬇️ Starting download for document: '{document_name}'")
+
     try:
         # Download the blob to a temporary file
         temp_file_path = document_service.download_blob_to_temp(document_name)
 
         # Get the filename for the response
         filename = os.path.basename(document_name)
+
+        logging.info(f"✅ Successfully prepared download for document: '{filename}'")
 
         # Return the file as a response
         return FileResponse(
@@ -196,6 +237,7 @@ async def download_document(
         )
 
     except Exception as e:
+        logging.error(f"❌ Error downloading document '{document_name}': {str(e)}")
         raise HTTPException(
             status_code=404,
             detail=f"Document not found or error downloading: {str(e)}"
@@ -209,8 +251,22 @@ async def sync_blobs_endpoint(
     """
     Synchronize documents from Azure Blob Storage with the vector store.
     """
+    import logging
+    logging.info("🔄 Starting Azure Blob Storage synchronization")
+
     try:
         result = blob_sync_service.sync_blobs()
+
+        # Log sync results
+        if isinstance(result, dict):
+            new_docs = result.get('new_documents', 0)
+            updated_docs = result.get('updated_documents', 0)
+            total_docs = result.get('total_documents', 0)
+            logging.info(f"✅ Sync completed: {new_docs} new, {updated_docs} updated, {total_docs} total documents")
+        else:
+            logging.info("✅ Azure Blob sync completed successfully")
+
         return JSONResponse(content=result, status_code=200)
     except Exception as e:
+        logging.error(f"❌ Error during Azure Blob sync: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))

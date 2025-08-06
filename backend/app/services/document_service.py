@@ -429,8 +429,18 @@ class DocumentProcessingService:
         Args:
             file_path: Path to the document
         """
-        document_chunks = self.process_document(file_path)
-        self.add_documents(document_chunks)
+        file_name = Path(file_path).name
+        logger.info(f"📄 Starting processing for document: '{file_name}'")
+        
+        try:
+            document_chunks = self.process_document(file_path)
+            logger.info(f"📄 Successfully processed document '{file_name}' into {len(document_chunks)} chunks")
+            
+            self.add_documents(document_chunks)
+            logger.info(f"✅ Successfully added document '{file_name}' to vector store")
+        except Exception as e:
+            logger.error(f"❌ Failed to process and add document '{file_name}': {str(e)}")
+            raise
 
     def process_directory(self, directory_path: str, recursive: bool = True) -> None:
         """Process all documents in a directory
@@ -466,8 +476,17 @@ class DocumentProcessingService:
         Returns:
             List of document chunks with similarity scores and metadata
         """
+        logger.info(f"🔍 Starting similarity search for query: '{query[:100]}{'...' if len(query) > 100 else ''}' (k={k})")
+        
         try:
             results = self.vector_store.similarity_search_with_relevance_scores(query, k=k)
+            logger.info(f"🔍 Found {len(results)} similarity matches for query")
+            
+            # Log top results for debugging
+            for i, (doc, score) in enumerate(results[:3], 1):
+                source = doc.metadata.get('source', 'Unknown')
+                logger.debug(f"🔍 Result {i}: {source} (score: {score:.3f})")
+            
             return [
                 {
                     "content": doc.page_content,
@@ -477,7 +496,7 @@ class DocumentProcessingService:
                 for doc, score in results
             ]
         except Exception as e:
-            logger.error(f"Error searching vector store: {e}")
+            logger.error(f"❌ Error searching vector store with query '{query}': {str(e)}")
             raise
 
     def delete_documents_by_sources(self, sources_to_delete) -> Optional[int]:
@@ -503,11 +522,15 @@ class DocumentProcessingService:
         Returns:
             List of documents with their metadata
         """
+        logger.info("📁 Retrieving all documents from vector store")
+        
         try:
             results = self.vector_store.get()
             documents = []
 
             if results and results.get("ids") and results.get("metadatas"):
+                logger.debug(f"📁 Found {len(results['ids'])} total document chunks in vector store")
+                
                 for doc_id, metadata in zip(results["ids"], results["metadatas"]):
                     documents.append({
                         "id": doc_id,
@@ -530,8 +553,14 @@ class DocumentProcessingService:
                 else:
                     unique_sources[source]["chunk_count"] += 1
 
+            logger.info(f"📁 Retrieved {len(unique_sources)} unique documents from vector store")
+            
+            # Log sample documents for debugging
+            for i, doc in enumerate(list(unique_sources.values())[:5], 1):
+                logger.debug(f"📁 Document {i}: {doc['source']} ({doc['chunk_count']} chunks, {doc['file_type']})")
+
             return list(unique_sources.values())
 
         except Exception as e:
-            logger.error(f"Error listing documents: {e}")
+            logger.error(f"❌ Error listing documents: {str(e)}")
             raise
