@@ -1,0 +1,248 @@
+import axios from 'axios'
+
+// Determine base URL based on environment
+const getBaseURL = () => {
+  // In production (Docker), use the nginx proxy
+  if (import.meta.env.PROD) {
+    return '/api/v1'
+  }
+  // In development, use direct backend URL
+  return 'http://localhost:8080/api/v1'
+}
+
+// Create axios instance with base configuration
+const api = axios.create({
+  baseURL: getBaseURL(),
+  timeout: 30000,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+})
+
+// Types for API communication
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+}
+
+export interface ChatRequest {
+  messages: ChatMessage[]
+  persona: 'elev' | 'profesor' | 'parinte'
+}
+
+export interface DocumentSearchResult {
+  content: string
+  metadata: Record<string, any>
+  score: number
+}
+
+export interface DocumentUploadResponse {
+  message: string
+}
+
+export interface DocumentListResponse {
+  documents: Array<{
+    id: string
+    filename: string
+    metadata: Record<string, any>
+  }>
+}
+
+export interface ChatSession {
+  session_id: string
+  title: string
+  persona: 'elev' | 'profesor' | 'parinte'
+  created_at: string
+  updated_at: string
+  message_count: number
+}
+
+export interface ChatSessionWithMessages extends ChatSession {
+  messages: ChatMessage[]
+}
+
+export interface ChatHistoryResponse {
+  sessions: ChatSession[]
+}
+
+// Chat API
+export const chatAPI = {
+  // Stream chat messages using Server-Sent Events
+  async streamChat(
+    request: ChatRequest,
+    onMessage: (data: any) => void,
+    onError: (error: any) => void,
+    onComplete: () => void,
+    useRag: boolean = true,
+    sessionId?: string
+  ): Promise<void> {
+    const params = new URLSearchParams({
+      use_rag: useRag.toString(),
+    })
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Accept': 'text/event-stream',
+    }
+
+    if (sessionId) {
+      headers['session_id'] = sessionId
+    }
+
+    try {
+      const url = `${api.defaults.baseURL}/chat?${params}`
+
+      const fetchResponse = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(request),
+      })
+
+      if (!fetchResponse.ok) {
+        const errorText = await fetchResponse.text()
+        throw new Error(`HTTP error! status: ${fetchResponse.status}, message: ${errorText}`)
+      }
+
+      const reader = fetchResponse.body?.getReader()
+      if (!reader) {
+        throw new Error('ReadableStream not supported')
+      }
+
+      const decoder = new TextDecoder()
+      let buffer = ''
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+
+          buffer += decoder.decode(value, { stream: true })
+          const lines = buffer.split('\n')
+
+          // Keep the last incomplete line in buffer
+          buffer = lines.pop() || ''
+
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              try {
+                const jsonStr = line.slice(6).trim()
+                if (jsonStr) {
+                  const data = JSON.parse(jsonStr)
+                  onMessage(data)
+
+                  if (data.done) {
+                    onComplete()
+                    return
+                  }
+                }
+              } catch (e) {
+                console.warn('Failed to parse SSE data:', line, e)
+              }
+            }
+          }
+        }
+
+        onComplete()
+      } catch (error) {
+        console.error('Stream reading error:', error)
+        onError(error)
+      } finally {
+        reader.releaseLock()
+      }
+    } catch (error) {
+      console.error('Chat API error:', error)
+      onError(error)
+    }
+  },
+
+  // Get chat history
+  async getChatHistory() {
+    const response = await api.get('/chat/history')
+    return response.data
+  },
+
+  // Get chat sessions
+  async getChatSessions(): Promise<ChatHistoryResponse> {
+    const response = await api.get('/chat/sessions')
+    return response.data
+  },
+
+  // Get messages for a specific session
+  async getSessionMessages(sessionId: string): Promise<ChatSessionWithMessages> {
+    const response = await api.get(`/chat/sessions/${sessionId}`)
+    return response.data
+  },
+
+  // Update session title
+  async updateSessionTitle(sessionId: string, title: string) {
+    const response = await api.put(`/chat/sessions/${sessionId}/title`, { title })
+    return response.data
+  },
+
+  // Delete session
+  async deleteSession(sessionId: string) {
+    const response = await api.delete(`/chat/sessions/${sessionId}`)
+    return response.data
+  },
+}
+
+// Documents API
+export const documentsAPI = {
+  // Upload a single document
+  async uploadDocument(file: File): Promise<DocumentUploadResponse> {
+    const formData = new FormData()
+    formData.append('file', file)
+
+    const response = await api.post('/documents/upload', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    })
+    return response.data
+  },
+
+  // Upload multiple documents
+  async uploadDocuments(files: File[]) {
+    const formData = new FormData()
+    files.forEach((file) => {
+      formData.append('files', file)
+    })
+
+    const response = await api.post('/documents/upload-batch', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    })
+    return response.data
+  },
+
+  // Search documents
+  async searchDocuments(query: string, limit: number = 5) {
+    const response = await api.get('/documents/search', {
+      params: { query, limit },
+    })
+    return response.data
+  },
+
+  // List all documents
+  async listDocuments(): Promise<DocumentListResponse> {
+    const response = await api.get('/documents/list')
+    return response.data
+  },
+
+  // Sync blobs from Azure
+  async syncBlobs() {
+    const response = await api.post('/documents/sync-blobs')
+    return response.data
+  },
+}
+
+// Health check
+export const healthAPI = {
+  async checkHealth() {
+    const response = await api.get('/health')
+    return response.data
+  },
+}
+
+export default api

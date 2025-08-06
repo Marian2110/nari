@@ -1,0 +1,112 @@
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    ports:
+      - "5433:5432"
+    networks:
+      - narada-network
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: narada_sessions
+      POSTGRES_USER: narada_user
+      POSTGRES_PASSWORD: narada_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U narada_user -d narada_sessions"]
+      timeout: 10s
+      interval: 30s
+      retries: 3
+      start_period: 40s
+
+  # ChromaDB Vector Database
+  chroma:
+    image: chromadb/chroma:1.0.8
+    container_name: chroma_db
+    ports:
+      - "8001:8000"
+    networks:
+      - narada-network
+    volumes:
+      - chroma_data:/chroma/chroma
+    environment:
+      - IS_PERSISTENT=TRUE
+      - ALLOW_RESET=TRUE
+    healthcheck:
+      test: [ "CMD", "/bin/bash", "-c", "cat < /dev/null > /dev/tcp/localhost/8000" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  # Backend API
+  backend:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      chroma:
+        condition: service_healthy
+    networks:
+      - narada-network
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      - PYTHONUNBUFFERED=1
+      - DATABASE_URL=postgresql://narada_user:narada_password@postgres:5432/narada_sessions
+      - CHROMA_DB_HOST=chroma
+      - CHROMA_DB_PORT=8000
+    volumes:
+      - backend_data:/app/data
+      - ./backend/uploads:/app/uploads
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v1/health')"]
+      timeout: 10s
+      interval: 30s
+      retries: 3
+      start_period: 60s
+
+  # Frontend Web App
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - narada-network
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1/"]
+      timeout: 10s
+      interval: 30s
+      retries: 3
+      start_period: 40s
+
+networks:
+  narada-network:
+    driver: bridge
+    name: narada-network
+
+volumes:
+  postgres_data:
+    driver: local
+    name: narada_postgres_data
+  chroma_data:
+    driver: local
+    name: narada_chroma_data
+  backend_data:
+    driver: local
+    name: narada_backend_data

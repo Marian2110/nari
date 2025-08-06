@@ -1,0 +1,38 @@
+# Web Framework & Server
+fastapi==0.115.9
+uvicorn==0.30.1
+python-multipart==0.0.6
+
+# Core & Utilities
+pydantic==2.8.2
+python-dotenv==1.0.1
+httpx==0.27.0
+pillow==10.4.0
+sqlalchemy==2.0.31
+psycopg2-binary==2.9.9
+
+# OpenAI & LangChain Ecosystem (versiuni compatibile cu Pydantic v2)
+openai==1.35.13
+langchain==0.2.7
+langchain-community==0.2.7
+langchain-openai==0.1.17
+langchain-core==0.2.22  # VERSIUNE CORECTATĂ
+
+# Vector Database
+chromadb==1.0.8
+
+# Document Processing
+unstructured==0.14.9
+pypdf==4.2.0
+pdf2image==1.17.0
+pytesseract==0.3.10
+python-docx==1.1.2
+sentence-transformers==3.0.1
+azure-storage-blob==12.20.0
+
+# Testing
+pytest==8.2.2
+pytest-asyncio==0.23.7
+pytest-mock==3.12.0
+aiohttp==3.9.5
+azure-core~=1.35.0
