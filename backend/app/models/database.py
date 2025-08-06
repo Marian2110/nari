@@ -1,7 +1,7 @@
 """
 Database models for chat history
 """
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import create_engine, Column, String, Text, DateTime, ForeignKey, Boolean
 from sqlalchemy.ext.declarative import declarative_base
@@ -29,8 +29,8 @@ class ChatSession(Base):
     session_id = Column(String, primary_key=True, index=True)
     title = Column(String, nullable=True)  # Auto-generated from first message
     persona = Column(String, nullable=False)  # elev, profesor, parinte
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
     is_active = Column(Boolean, default=True)
 
     # Relationship to messages
@@ -46,7 +46,7 @@ class ChatMessage(Base):
     role = Column(String, nullable=False)  # system, user, assistant
     content = Column(Text, nullable=False)
     sources = Column(Text, nullable=True)  # JSON string of sources
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     # Relationship to session
     session = relationship("ChatSession", back_populates="messages")

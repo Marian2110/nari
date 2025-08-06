@@ -211,9 +211,15 @@ function createNewSession() {
   activeSessionId.value = newSessionId
 }
 
-// Format date
+// Format date with proper timezone handling
 function formatDate(dateString: string) {
   const date = new Date(dateString)
+  // Check if the date string includes timezone info
+  if (!dateString.includes('Z') && !dateString.includes('+') && !dateString.includes('-', 10)) {
+    // If no timezone info, treat as UTC
+    return new Date(dateString + 'Z').toLocaleString()
+  }
+  // If timezone info is present, use as is
   return date.toLocaleString()
 }
 

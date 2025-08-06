@@ -3,7 +3,7 @@ Chat history service for managing chat sessions and messages
 """
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional, Dict, Any
 
 from sqlalchemy import desc
@@ -46,7 +46,7 @@ class ChatHistoryService:
         session = self.get_session(session_id)
         if session:
             session.title = title
-            session.updated_at = datetime.utcnow()
+            session.updated_at = datetime.now(timezone.utc)
             self.db.commit()
             self.db.refresh(session)
         return session
@@ -71,7 +71,7 @@ class ChatHistoryService:
         # Update session timestamp
         session = self.get_session(session_id)
         if session:
-            session.updated_at = datetime.utcnow()
+            session.updated_at = datetime.now(timezone.utc)
 
             # Auto-generate title from first user message
             if not session.title or session.title == "Nova conversație":

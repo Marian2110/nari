@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Literal
 
 from pydantic import BaseModel
@@ -16,7 +16,7 @@ class RequestBody(BaseModel):
 
 class ChatResponse(BaseModel):
     response: str
-    timestamp: datetime = datetime.now()
+    timestamp: datetime = datetime.now(timezone.utc)
 
 
 class ChatHistory(BaseModel):
