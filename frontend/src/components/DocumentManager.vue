@@ -7,6 +7,97 @@
       </p>
     </div>
 
+    <!-- Document Search Section -->
+    <div class="mb-6 border-b border-gray-200 pb-6">
+      <h4 class="text-md font-medium text-gray-900 mb-4">Căutare în Documente</h4>
+      
+      <!-- Search Input -->
+      <div class="relative">
+        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+          <MagnifyingGlassIcon class="h-5 w-5 text-gray-400" />
+        </div>
+        <input
+          v-model="searchQuery"
+          type="text"
+          class="block w-full pl-10 pr-32 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+          placeholder="Caută în conținutul documentelor..."
+          @keyup.enter="performSearch"
+        />
+        <div class="absolute inset-y-0 right-0 flex items-center">
+          <select 
+            v-model="searchLimit" 
+            class="h-full py-0 pl-2 pr-7 border-transparent bg-transparent text-gray-500 sm:text-sm rounded-md focus:ring-primary-500 focus:border-primary-500"
+          >
+            <option value="3">3</option>
+            <option value="5">5</option>
+            <option value="10">10</option>
+          </select>
+          <button
+            @click="performSearch"
+            :disabled="isSearching || !searchQuery.trim()"
+            class="ml-2 mr-2 inline-flex items-center px-3 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <MagnifyingGlassIcon v-if="!isSearching" class="h-4 w-4 mr-1" />
+            <ArrowPathIcon v-else class="h-4 w-4 mr-1 animate-spin" />
+            {{ isSearching ? 'Caut...' : 'Caută' }}
+          </button>
+        </div>
+      </div>
+      
+      <!-- Search Results -->
+      <div v-if="searchResults.length > 0" class="mt-4">
+        <div class="flex items-center justify-between mb-3">
+          <h5 class="text-sm font-medium text-gray-900">Rezultate căutare</h5>
+          <span class="text-sm text-gray-500">{{ searchResults.length }} rezultate</span>
+        </div>
+        
+        <div class="space-y-2 max-h-96 overflow-y-auto">
+          <div 
+            v-for="(result, index) in searchResults" 
+            :key="index"
+            class="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow cursor-pointer bg-white"
+            @click="selectSearchResult(result)"
+          >
+            <div class="flex items-start justify-between mb-2">
+              <div class="flex items-center space-x-2">
+                <DocumentTextIcon class="h-5 w-5 text-primary-600 flex-shrink-0" />
+                <span class="font-medium text-gray-900 text-sm">
+                  {{ result.metadata?.filename || result.metadata?.source || 'Document necunoscut' }}
+                </span>
+              </div>
+              <span class="bg-green-100 text-green-800 px-2 py-1 rounded-full text-xs font-medium">
+                {{ (result.score * 100).toFixed(1) }}%
+              </span>
+            </div>
+            
+            <p class="text-gray-700 text-sm leading-relaxed line-clamp-2">
+              {{ result.content }}
+            </p>
+            
+            <!-- Metadata -->
+            <div v-if="result.metadata" class="mt-2 flex flex-wrap gap-1">
+              <span 
+                v-for="(value, key) in getRelevantMetadata(result.metadata)" 
+                :key="key"
+                class="inline-flex items-center px-2 py-1 rounded-full text-xs bg-gray-100 text-gray-700"
+              >
+                {{ key }}: {{ value }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- No Results -->
+      <div 
+        v-else-if="hasSearched && !isSearching && searchQuery.trim()" 
+        class="mt-4 text-center py-4 text-gray-500"
+      >
+        <DocumentTextIcon class="h-8 w-8 mx-auto mb-2 text-gray-300" />
+        <p class="text-sm">Nu s-au găsit rezultate pentru "{{ searchQuery }}"</p>
+      </div>
+    </div>
+
     <!-- Upload Section -->
     <div class="mb-6">
       <div class="flex items-center justify-center w-full">
@@ -138,9 +229,11 @@ import {
   CheckCircleIcon,
   DocumentArrowUpIcon,
   DocumentIcon,
+  DocumentTextIcon,
+  MagnifyingGlassIcon,
   XCircleIcon,
 } from '@heroicons/vue/24/outline'
-import {documentsAPI} from '../services/api'
+import {documentsAPI, type DocumentSearchResult} from '../services/api'
 
 interface UploadProgress {
   name: string
@@ -154,6 +247,14 @@ const uploadProgress = ref<UploadProgress[]>([])
 const downloadingDocuments = ref<string[]>([])
 const isLoading = ref(false)
 const isSyncing = ref(false)
+
+// Search data
+const searchQuery = ref('')
+const searchLimit = ref(5)
+const isSearching = ref(false)
+const hasSearched = ref(false)
+const searchResults = ref<DocumentSearchResult[]>([])
+const selectedResult = ref<DocumentSearchResult | null>(null)
 
 // Load documents on mount
 onMounted(() => {
@@ -285,4 +386,56 @@ const formatFileSize = (bytes: number): string => {
   const i = Math.floor(Math.log(bytes) / Math.log(k))
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
 }
+
+// === DOCUMENT SEARCH FUNCTIONS ===
+
+// Perform search
+async function performSearch() {
+  if (!searchQuery.value.trim()) return
+
+  isSearching.value = true
+  hasSearched.value = true
+
+  try {
+    const response = await documentsAPI.searchDocuments(searchQuery.value.trim(), searchLimit.value)
+    searchResults.value = response.results || []
+  } catch (error) {
+    console.error('Error searching documents:', error)
+    searchResults.value = []
+    alert('Eroare la căutarea documentelor. Te rugăm să încerci din nou.')
+  } finally {
+    isSearching.value = false
+  }
+}
+
+// Select a search result to view details
+function selectSearchResult(result: DocumentSearchResult) {
+  selectedResult.value = result
+  // You could show a modal or expand the result here
+  // For now, we'll just log it
+  console.log('Selected search result:', result)
+}
+
+// Filter metadata to show only relevant fields
+function getRelevantMetadata(metadata: Record<string, any>) {
+  const relevantKeys = ['page', 'chunk', 'total_pages', 'file_type']
+  const filtered: Record<string, any> = {}
+  
+  for (const key of relevantKeys) {
+    if (metadata[key] !== undefined && metadata[key] !== null) {
+      filtered[key] = metadata[key]
+    }
+  }
+  
+  return filtered
+}
 </script>
+
+<style scoped>
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+</style>

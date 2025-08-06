@@ -155,11 +155,6 @@ export const chatAPI = {
     }
   },
 
-  // Get chat history
-  async getChatHistory() {
-    const response = await api.get('/chat/history')
-    return response.data
-  },
 
   // Get chat sessions
   async getChatSessions(): Promise<ChatHistoryResponse> {
