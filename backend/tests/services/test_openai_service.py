@@ -1,5 +1,6 @@
+from unittest.mock import patch, MagicMock, ANY
+
 import pytest
-from unittest.mock import AsyncMock, patch, MagicMock, ANY
 
 from app.services.openai_service import OpenAIService
 
@@ -38,9 +39,9 @@ async def test_stream_chat_completion():
         # Collect results from stream
         result_chunks = []
         async for chunk in OpenAIService.stream_chat_completion(
-            messages=test_messages,
-            max_tokens=200,
-            temperature=0.7
+                messages=test_messages,
+                max_tokens=200,
+                temperature=0.7
         ):
             result_chunks.append(chunk)
 
@@ -71,7 +72,7 @@ async def test_error_handling_in_stream_chat_completion():
         with pytest.raises(Exception) as excinfo:
             result_chunks = []
             async for chunk in OpenAIService.stream_chat_completion(
-                messages=[{"role": "user", "content": "test"}]
+                    messages=[{"role": "user", "content": "test"}]
             ):
                 result_chunks.append(chunk)
 

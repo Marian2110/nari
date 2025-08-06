@@ -113,10 +113,10 @@ export const chatAPI = {
 
       try {
         while (true) {
-          const { done, value } = await reader.read()
+          const {done, value} = await reader.read()
           if (done) break
 
-          buffer += decoder.decode(value, { stream: true })
+          buffer += decoder.decode(value, {stream: true})
           const lines = buffer.split('\n')
 
           // Keep the last incomplete line in buffer
@@ -175,7 +175,7 @@ export const chatAPI = {
 
   // Update session title
   async updateSessionTitle(sessionId: string, title: string) {
-    const response = await api.put(`/chat/sessions/${sessionId}/title`, { title })
+    const response = await api.put(`/chat/sessions/${sessionId}/title`, {title})
     return response.data
   },
 
@@ -219,7 +219,7 @@ export const documentsAPI = {
   // Search documents
   async searchDocuments(query: string, limit: number = 5) {
     const response = await api.get('/documents/search', {
-      params: { query, limit },
+      params: {query, limit},
     })
     return response.data
   },

@@ -8,6 +8,7 @@ from app.services.document_service import DocumentProcessingService
 
 logger = logging.getLogger(__name__)
 
+
 class BlobSyncService:
     """Service for ensuring blob documents are synchronised with the vector store"""
 

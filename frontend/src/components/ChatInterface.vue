@@ -5,7 +5,7 @@
       <div class="flex items-center justify-between">
         <div class="flex items-center space-x-3">
           <div class="w-8 h-8 bg-primary-600 rounded-full flex items-center justify-center">
-            <ChatBubbleLeftRightIcon class="w-5 h-5 text-white" />
+            <ChatBubbleLeftRightIcon class="w-5 h-5 text-white"/>
           </div>
           <div>
             <h1 class="text-xl font-semibold text-gray-900">Narada Chatbot</h1>
@@ -18,8 +18,8 @@
           <div class="flex items-center space-x-2">
             <label class="text-sm font-medium text-gray-700">Persona:</label>
             <select
-              v-model="selectedPersona"
-              class="rounded-md border-gray-300 text-sm focus:border-primary-500 focus:ring-primary-500"
+                v-model="selectedPersona"
+                class="rounded-md border-gray-300 text-sm focus:border-primary-500 focus:ring-primary-500"
             >
               <option value="elev">Elev</option>
               <option value="profesor">Profesor</option>
@@ -30,9 +30,9 @@
           <div class="flex items-center space-x-2">
             <label class="text-sm font-medium text-gray-700">RAG:</label>
             <input
-              v-model="useRag"
-              type="checkbox"
-              class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                v-model="useRag"
+                type="checkbox"
+                class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
             />
           </div>
         </div>
@@ -45,7 +45,7 @@
         <!-- Welcome Message -->
         <div v-if="messages.length === 0" class="text-center py-12">
           <div class="w-16 h-16 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <ChatBubbleLeftRightIcon class="w-8 h-8 text-primary-600" />
+            <ChatBubbleLeftRightIcon class="w-8 h-8 text-primary-600"/>
           </div>
           <h3 class="text-lg font-medium text-gray-900 mb-2">
             Bun venit la Narada Chatbot!
@@ -58,15 +58,15 @@
 
         <!-- Messages -->
         <div
-          v-for="(message, index) in messages"
-          :key="index"
-          :class="[
+            v-for="(message, index) in messages"
+            :key="index"
+            :class="[
             'flex',
             message.role === 'user' ? 'justify-end' : 'justify-start'
           ]"
         >
           <div
-            :class="[
+              :class="[
               'max-w-3xl rounded-lg px-4 py-3',
               message.role === 'user'
                 ? 'bg-primary-600 text-white'
@@ -83,11 +83,11 @@
                   <p class="text-xs font-medium text-gray-500 mb-2">Surse:</p>
                   <div class="flex flex-wrap gap-1">
                     <span
-                      v-for="(source, idx) in message.sources"
-                      :key="idx"
-                      class="inline-flex items-center px-2 py-1 rounded-full text-xs bg-primary-50 text-primary-700"
+                        v-for="(source, idx) in message.sources"
+                        :key="idx"
+                        class="inline-flex items-center px-2 py-1 rounded-full text-xs bg-primary-50 text-primary-700"
                     >
-                      <DocumentIcon class="w-3 h-3 mr-1" />
+                      <DocumentIcon class="w-3 h-3 mr-1"/>
                       {{ source.filename || `Document ${idx + 1}` }}
                     </span>
                   </div>
@@ -127,22 +127,22 @@
         <form @submit.prevent="sendMessage" class="flex space-x-4">
           <div class="flex-1">
             <textarea
-              v-model="newMessage"
-              :disabled="isStreaming"
-              placeholder="Scrie întrebarea ta aici..."
-              rows="1"
-              class="block w-full rounded-lg border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 resize-none"
-              @keydown.enter.prevent="handleEnterKey"
-              ref="messageInput"
+                v-model="newMessage"
+                :disabled="isStreaming"
+                placeholder="Scrie întrebarea ta aici..."
+                rows="1"
+                class="block w-full rounded-lg border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 resize-none"
+                @keydown.enter.prevent="handleEnterKey"
+                ref="messageInput"
             ></textarea>
           </div>
           <button
-            type="submit"
-            :disabled="!newMessage.trim() || isStreaming"
-            class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg shadow-sm text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              type="submit"
+              :disabled="!newMessage.trim() || isStreaming"
+              class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg shadow-sm text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <PaperAirplaneIcon v-if="!isStreaming" class="w-4 h-4" />
-            <ArrowPathIcon v-else class="w-4 h-4 animate-spin" />
+            <PaperAirplaneIcon v-if="!isStreaming" class="w-4 h-4"/>
+            <ArrowPathIcon v-else class="w-4 h-4 animate-spin"/>
           </button>
         </form>
       </div>
@@ -151,15 +151,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, nextTick, onMounted, watch } from 'vue'
-import {
-  ChatBubbleLeftRightIcon,
-  PaperAirplaneIcon,
-  ArrowPathIcon,
-  DocumentIcon
-} from '@heroicons/vue/24/outline'
-import { chatAPI, type ChatMessage, type ChatRequest } from '../services/api'
-import { v4 as uuidv4 } from 'uuid'
+import {nextTick, onMounted, ref, watch} from 'vue'
+import {ArrowPathIcon, ChatBubbleLeftRightIcon, DocumentIcon, PaperAirplaneIcon} from '@heroicons/vue/24/outline'
+import {chatAPI, type ChatMessage, type ChatRequest} from '../services/api'
+import {v4 as uuidv4} from 'uuid'
 
 // Props
 interface Props {
@@ -220,9 +215,9 @@ const loadSessionMessages = async (sessionId: string) => {
 // Format message content (simple markdown to HTML)  
 const formatMessage = (content: string) => {
   return content
-    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*(.*?)\*/g, '<em>$1</em>')
-    .replace(/\n/g, '<br>')
+      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.*?)\*/g, '<em>$1</em>')
+      .replace(/\n/g, '<br>')
 }
 
 // Auto-resize textarea
@@ -265,49 +260,49 @@ const sendMessage = async () => {
 
   try {
     await chatAPI.streamChat(
-      request,
-      // onMessage
-      (data) => {
-        if (data.text) {
-          streamingMessage.value += data.text
-          scrollToBottom()
-        }
+        request,
+        // onMessage
+        (data) => {
+          if (data.text) {
+            streamingMessage.value += data.text
+            scrollToBottom()
+          }
 
-        if (data.done) {
-          const assistantMessage: ChatMessage & { sources?: any[] } = {
+          if (data.done) {
+            const assistantMessage: ChatMessage & { sources?: any[] } = {
+              role: 'assistant',
+              content: streamingMessage.value
+            }
+
+            if (data.sources) {
+              assistantMessage.sources = data.sources
+            }
+
+            messages.value.push(assistantMessage)
+            streamingMessage.value = ''
+            isStreaming.value = false
+            scrollToBottom()
+          }
+        },
+        // onError
+        (error) => {
+          console.error('Chat error:', error)
+          const errorMessage: ChatMessage = {
             role: 'assistant',
-            content: streamingMessage.value
+            content: 'A apărut o eroare în procesarea mesajului. Te rugăm să încerci din nou.'
           }
-
-          if (data.sources) {
-            assistantMessage.sources = data.sources
-          }
-
-          messages.value.push(assistantMessage)
+          messages.value.push(errorMessage)
+          isStreaming.value = false
           streamingMessage.value = ''
+          scrollToBottom()
+        },
+        // onComplete
+        () => {
           isStreaming.value = false
           scrollToBottom()
-        }
-      },
-      // onError
-      (error) => {
-        console.error('Chat error:', error)
-        const errorMessage: ChatMessage = {
-          role: 'assistant',
-          content: 'A apărut o eroare în procesarea mesajului. Te rugăm să încerci din nou.'
-        }
-        messages.value.push(errorMessage)
-        isStreaming.value = false
-        streamingMessage.value = ''
-        scrollToBottom()
-      },
-      // onComplete
-      () => {
-        isStreaming.value = false
-        scrollToBottom()
-      },
-      useRag.value,
-      currentSessionId.value
+        },
+        useRag.value,
+        currentSessionId.value
     )
   } catch (error) {
     console.error('Failed to send message:', error)

@@ -39,15 +39,15 @@ class PersonasService:
         parameters = {
             "elev": {
                 "temperature": 0.7,  # More creative for students
-                "max_tokens": 800    # Shorter responses for students
+                "max_tokens": 800  # Shorter responses for students
             },
             "profesor": {
                 "temperature": 0.4,  # More precise and factual for teachers
-                "max_tokens": 1200   # More detailed responses for teachers
+                "max_tokens": 1200  # More detailed responses for teachers
             },
             "parinte": {
                 "temperature": 0.6,  # Balance between creativity and precision for parents
-                "max_tokens": 1000   # Medium length responses for parents
+                "max_tokens": 1000  # Medium length responses for parents
             }
         }
 

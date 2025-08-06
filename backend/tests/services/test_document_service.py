@@ -1,8 +1,7 @@
 import os
 import shutil
-import tempfile
-from unittest.mock import patch, MagicMock, Mock, mock_open
 from pathlib import Path
+from unittest.mock import patch, MagicMock, mock_open
 
 import pytest
 
@@ -71,7 +70,7 @@ def test_embeddings_client_embed_query(mock_azure_openai):
 
     # Create embeddings client
     embeddings = AzureOpenAIEmbeddingsCustom(
-        deployment="test-deployment",  
+        deployment="test-deployment",
         endpoint="https://test.openai.azure.com/",
         api_key="test-key",
         api_version="2023-05-15"
@@ -115,7 +114,8 @@ def test_embeddings_client_error_handling(mock_azure_openai):
 @patch('app.services.document_service.Docx2txtLoader')
 @patch('app.services.document_service.UnstructuredImageLoader')
 @patch('app.services.document_service.PyPDFLoader')
-def test_process_document_selects_correct_loader(mock_pypdf_loader, mock_image_loader, mock_docx_loader, mock_pdf_loader, document_service):
+def test_process_document_selects_correct_loader(mock_pypdf_loader, mock_image_loader, mock_docx_loader,
+                                                 mock_pdf_loader, document_service):
     """Test that process_document selects the correct loader based on file extension."""
     # Setup mocks
     mock_pdf_loader.return_value.load.return_value = [MagicMock(page_content="PDF content", metadata={})]
@@ -161,7 +161,7 @@ def test_process_document_pdf_fallback(mock_pypdf_loader, mock_pdf_loader, docum
         mock_splitter.return_value.split_documents.return_value = [mock_chunk]
 
         result = document_service.process_document("test.pdf")
-        
+
         # Should try UnstructuredPDFLoader first, then fall back to PyPDFLoader
         mock_pdf_loader.assert_called_once()
         mock_pypdf_loader.assert_called_once_with(str(Path("test.pdf")))
@@ -171,16 +171,16 @@ def test_process_document_pdf_fallback(mock_pypdf_loader, mock_pdf_loader, docum
 def test_add_documents(document_service):
     """Test adding documents to vector store."""
     mock_documents = [MagicMock(), MagicMock()]
-    
+
     document_service.add_documents(mock_documents)
-    
+
     document_service.vector_store.add_documents.assert_called_once_with(mock_documents)
 
 
 def test_add_documents_error(document_service):
     """Test error handling when adding documents fails."""
     document_service.vector_store.add_documents.side_effect = Exception("Vector store error")
-    
+
     with pytest.raises(Exception, match="Vector store error"):
         document_service.add_documents([MagicMock()])
 
@@ -222,7 +222,7 @@ def test_similarity_search(document_service):
 def test_similarity_search_error(document_service):
     """Test error handling in similarity search."""
     document_service.vector_store.similarity_search_with_relevance_scores.side_effect = Exception("Search error")
-    
+
     with pytest.raises(Exception, match="Search error"):
         document_service.similarity_search("query")
 
@@ -241,12 +241,12 @@ def test_list_all_documents(document_service):
     documents = document_service.list_all_documents()
 
     assert len(documents) == 2  # Should be grouped by source
-    
+
     # Find the PDF document
     pdf_doc = next(doc for doc in documents if doc["source"] == "doc1.pdf")
     assert pdf_doc["chunk_count"] == 2
     assert pdf_doc["file_type"] == ".pdf"
-    
+
     # Find the DOCX document
     docx_doc = next(doc for doc in documents if doc["source"] == "doc2.docx")
     assert docx_doc["chunk_count"] == 1
@@ -267,7 +267,7 @@ def test_list_all_documents_empty(document_service):
 def test_list_all_documents_error(document_service):
     """Test error handling when listing documents fails."""
     document_service.vector_store.get.side_effect = Exception("Database error")
-    
+
     with pytest.raises(Exception, match="Database error"):
         document_service.list_all_documents()
 
@@ -278,7 +278,7 @@ def test_delete_documents_by_sources(document_service):
         "ids": ["id1", "id2", "id3"],
         "metadatas": [
             {"source": "doc1.pdf"},
-            {"source": "doc2.pdf"}, 
+            {"source": "doc2.pdf"},
             {"source": "doc3.pdf"}
         ]
     }
@@ -343,9 +343,9 @@ def test_list_blobs_success(document_service):
 def test_list_blobs_with_prefix(document_service):
     """Test listing blobs with prefix filter."""
     mock_container_client = document_service.blob_service_client.get_container_client.return_value
-    
+
     document_service.list_blobs(prefix="documents/")
-    
+
     mock_container_client.list_blobs.assert_called_once_with(name_starts_with="documents/")
 
 
@@ -453,11 +453,11 @@ def test_process_all_blobs_with_failures(mock_process_blob, mock_list_blobs, doc
         {"name": "doc1.pdf"},
         {"name": "doc2.pdf"}
     ]
-    
+
     def process_side_effect(blob_name):
         if blob_name == "doc2.pdf":
             raise Exception("Processing failed")
-    
+
     mock_process_blob.side_effect = process_side_effect
 
     result = document_service.process_all_blobs()
@@ -477,18 +477,18 @@ def test_process_directory_recursive(mock_path_class, mock_process_and_add, docu
     # Mock the directory Path object
     mock_directory = MagicMock()
     mock_path_class.return_value = mock_directory
-    
+
     # Mock file Path objects with proper is_file() and suffix attributes
     mock_file1 = MagicMock()
     mock_file1.is_file.return_value = True
     mock_file1.suffix.lower.return_value = ".pdf"
     mock_file1.__str__ = MagicMock(return_value="/path/doc1.pdf")
-    
+
     mock_file2 = MagicMock()
     mock_file2.is_file.return_value = True
     mock_file2.suffix.lower.return_value = ".docx"
     mock_file2.__str__ = MagicMock(return_value="/path/subdir/doc2.docx")
-    
+
     mock_directory.glob.return_value = [mock_file1, mock_file2]
 
     document_service.process_directory("/path", recursive=True)
@@ -507,13 +507,13 @@ def test_process_directory_non_recursive(mock_path_class, mock_process_and_add, 
     # Mock the directory Path object
     mock_directory = MagicMock()
     mock_path_class.return_value = mock_directory
-    
+
     # Mock file Path object
     mock_file1 = MagicMock()
     mock_file1.is_file.return_value = True
     mock_file1.suffix.lower.return_value = ".pdf"
     mock_file1.__str__ = MagicMock(return_value="/path/doc1.pdf")
-    
+
     mock_directory.glob.return_value = [mock_file1]
 
     document_service.process_directory("/path", recursive=False)
@@ -530,24 +530,24 @@ def test_process_directory_with_errors(mock_path_class, mock_process_and_add, do
     # Mock the directory Path object
     mock_directory = MagicMock()
     mock_path_class.return_value = mock_directory
-    
+
     # Mock file Path objects
     mock_file1 = MagicMock()
     mock_file1.is_file.return_value = True
     mock_file1.suffix.lower.return_value = ".pdf"
     mock_file1.__str__ = MagicMock(return_value="/path/doc1.pdf")
-    
+
     mock_file2 = MagicMock()
     mock_file2.is_file.return_value = True
     mock_file2.suffix.lower.return_value = ".pdf"
     mock_file2.__str__ = MagicMock(return_value="/path/doc2.pdf")
-    
+
     mock_directory.glob.return_value = [mock_file1, mock_file2]
-    
+
     def process_side_effect(file_path):
         if "doc2.pdf" in file_path:
             raise Exception("Processing failed")
-    
+
     mock_process_and_add.side_effect = process_side_effect
 
     # Should not raise exception, just log errors

@@ -1,5 +1,6 @@
+from unittest.mock import MagicMock
+
 import pytest
-from unittest.mock import MagicMock, AsyncMock
 
 from app.services.document_service import DocumentProcessingService
 from app.services.rag_service import RAGService

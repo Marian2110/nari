@@ -9,8 +9,8 @@
         <ul class="flex-1 overflow-y-auto">
           <li v-for="session in sessions" :key="session.session_id" class="border-b border-gray-700">
             <button
-              @click="loadSession(session.session_id)"
-              :class="[
+                @click="loadSession(session.session_id)"
+                :class="[
                 'w-full text-left p-3 hover:bg-gray-700',
                 activeSessionId === session.session_id ? 'bg-gray-700 border-l-4 border-primary-500' : ''
               ]"
@@ -25,7 +25,8 @@
           </li>
         </ul>
         <div class="p-4 border-t border-gray-700">
-          <button @click="createNewSession" class="w-full bg-primary-600 hover:bg-primary-700 text-white px-3 py-2 rounded">
+          <button @click="createNewSession"
+                  class="w-full bg-primary-600 hover:bg-primary-700 text-white px-3 py-2 rounded">
             New Chat Session
           </button>
         </div>
@@ -34,7 +35,7 @@
 
     <!-- Main Content -->
     <main class="flex-1 flex flex-col">
-      <ChatInterface v-if="activeSessionId" :sessionId="activeSessionId" />
+      <ChatInterface v-if="activeSessionId" :sessionId="activeSessionId"/>
       <div v-else class="flex items-center justify-center h-full">
         <p class="text-xl text-gray-600">Select or start a new chat session</p>
       </div>
@@ -43,8 +44,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { chatAPI, type ChatSession } from '../services/api'
+import {onMounted, ref} from 'vue'
+import {chatAPI, type ChatSession} from '../services/api'
 import ChatInterface from './ChatInterface.vue'
 
 const sessions = ref<ChatSession[]>([])

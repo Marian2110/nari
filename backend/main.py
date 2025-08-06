@@ -1,14 +1,14 @@
+import asyncio
 import logging
-import os
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-import asyncio
+
 from app.core.config import settings
+from app.models.database import create_tables
 from app.routers import chat, health, documents
 from app.services.blob_sync_service import BlobSyncService
 from app.services.document_service import DocumentProcessingService
-from app.models.database import create_tables
 
 app = FastAPI(
     title="Narada Chatbot API",
@@ -47,9 +47,10 @@ async def startup_event():
     # Initialize database tables
     create_tables()
     logging.info("Database tables initialized")
-    
+
     # Run blob synchronization in a background task to not block startup
     asyncio.create_task(sync_blobs_background())
+
 
 async def sync_blobs_background():
     """Run blob synchronization in background"""
@@ -62,10 +63,13 @@ async def sync_blobs_background():
     except Exception as e:
         logging.error(f"Error during blob synchronization: {e}")
 
+
 @app.get("/")
 async def root():
     return {"message": "Welcome to Narada Chatbot API"}
 
+
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("main:app", host="0.0.0.0", port=8080, reload=True)

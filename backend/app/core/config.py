@@ -2,8 +2,9 @@
 Configuration settings for the application
 """
 import os
-from pydantic import BaseModel
+
 from dotenv import load_dotenv
+from pydantic import BaseModel
 
 # Load environment variables from .env file
 load_dotenv()
@@ -35,7 +36,7 @@ class Settings(BaseModel):
     # ChromaDB settings - always use Docker container
     CHROMA_DB_HOST: str = os.getenv("CHROMA_DB_HOST", "chroma")
     CHROMA_DB_PORT: int = int(os.getenv("CHROMA_DB_PORT", "8000"))
-    
+
     # PostgreSQL settings
     DATABASE_URL: str = os.getenv("DATABASE_URL")
 

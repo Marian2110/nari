@@ -44,10 +44,10 @@ def cleanup_docx_files():
     """
     project_root = Path(__file__).parent
     tests_dir = project_root / "tests"
-    
+
     # Find all DOCX files in tests directory
     docx_files = glob.glob(str(tests_dir / "**/*.docx"), recursive=True)
-    
+
     for file_path in docx_files:
         file_name = os.path.basename(file_path)
         # Clean up test files with specific patterns

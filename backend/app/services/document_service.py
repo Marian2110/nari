@@ -4,10 +4,10 @@ Service for document processing and vector store integration
 import logging
 import os
 import tempfile
-import time
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
+import chromadb
 from azure.storage.blob import BlobServiceClient
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain_community.document_loaders import (
@@ -17,13 +17,13 @@ from langchain_community.document_loaders import (
     UnstructuredImageLoader
 )
 from langchain_community.vectorstores import Chroma
-import chromadb
 from langchain_core.embeddings import Embeddings
 from openai import AzureOpenAI
 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
 
 class AzureOpenAIEmbeddingsCustom(Embeddings):
     """Custom Azure OpenAI Embeddings class that uses the new Azure OpenAI client"""
@@ -89,6 +89,7 @@ class AzureOpenAIEmbeddingsCustom(Embeddings):
             logger.error(f"Error embedding query: {e}")
             raise
 
+
 class DocumentProcessingService:
     """Service for processing documents and storing them in the vector store"""
 
@@ -108,7 +109,7 @@ class DocumentProcessingService:
         )
 
         # Initialize Chroma client based on settings
-        
+
         # Use HttpClient to connect to a remote ChromaDB server
         chroma_client = chromadb.HttpClient(
             host=settings.CHROMA_DB_HOST,
@@ -131,7 +132,6 @@ class DocumentProcessingService:
                 logger.info("Successfully connected to Azure Blob Storage")
             except Exception as e:
                 logger.error(f"Failed to connect to Azure Blob Storage: {e}")
-
 
     def list_blobs(self, prefix: str = None) -> List[Dict[str, Any]]:
         """List all blobs in the container
@@ -398,7 +398,7 @@ class DocumentProcessingService:
         try:
             results = self.vector_store.get()
             documents = []
-            
+
             if results and results.get("ids") and results.get("metadatas"):
                 for doc_id, metadata in zip(results["ids"], results["metadatas"]):
                     documents.append({
@@ -407,7 +407,7 @@ class DocumentProcessingService:
                         "file_type": metadata.get("file_type", "Unknown"),
                         "metadata": metadata
                     })
-            
+
             # Group by source to get unique documents
             unique_sources = {}
             for doc in documents:
@@ -421,9 +421,9 @@ class DocumentProcessingService:
                     }
                 else:
                     unique_sources[source]["chunk_count"] += 1
-            
+
             return list(unique_sources.values())
-            
+
         except Exception as e:
             logger.error(f"Error listing documents: {e}")
             raise

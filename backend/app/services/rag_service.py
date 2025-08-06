@@ -8,6 +8,7 @@ from app.services.document_service import DocumentProcessingService
 
 logger = logging.getLogger(__name__)
 
+
 class RAGService:
     """Service for enhancing chatbot responses with document knowledge"""
 
@@ -49,7 +50,7 @@ class RAGService:
                     sources.append(doc["metadata"]["source"])
 
             context = "\n\n".join([f"Document: {doc['metadata']['source']}\nContent: {doc['content']}"
-                                  for doc in filtered_docs])
+                                   for doc in filtered_docs])
 
             return {
                 "has_context": True,

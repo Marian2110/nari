@@ -215,6 +215,7 @@ async def test_chat_rag_has_no_context(override_dependencies):
 @pytest.mark.asyncio
 async def test_chat_without_rag(override_dependencies):
     mock_personas_service, mock_openai_service, mock_rag_service = override_dependencies
+
     async def mock_stream_generator():
         yield "Fără "
         yield "RAG"
@@ -236,25 +237,25 @@ async def test_chat_without_rag(override_dependencies):
     assert response.headers["x-persona"] == "elev"
 
 
-@pytest.mark.asyncio 
+@pytest.mark.asyncio
 async def test_chat_rag_error_handling(override_dependencies):
     """Test error handling when RAG service fails"""
     mock_personas_service, mock_openai_service, mock_rag_service = override_dependencies
-    
+
     mock_personas_service.get_system_prompt.return_value = "Test prompt"
     mock_personas_service.get_model_parameters.return_value = {"temperature": 0.5, "max_tokens": 1000}
-    
+
     # Mock RAG service to raise an exception
     mock_rag_service.enhance_prompt_with_context = AsyncMock(side_effect=Exception("RAG service failed"))
-    
+
     test_request = {
         "messages": [{"role": "user", "content": "Test question"}],
         "persona": "elev"
     }
-    
+
     async with AsyncClient(app=app, base_url="http://test") as ac:
         response = await ac.post("/api/v1/chat", json=test_request)
-    
+
     assert response.status_code == 500
     data = response.json()
     assert "A apărut o eroare în procesarea întrebării" in data["response"]
@@ -269,12 +270,12 @@ async def test_get_chat_sessions(mock_chat_history_service):
     # Mock the service and its methods
     mock_service_instance = Mock()
     mock_chat_history_service.return_value = mock_service_instance
-    
+
     # Mock session data
     mock_session = Mock()
     mock_session.session_id = "test_session_123"
     mock_service_instance.get_user_sessions.return_value = [mock_session]
-    
+
     mock_service_instance.get_session_summary.return_value = {
         "session_id": "test_session_123",
         "title": "Test Session",
@@ -283,10 +284,10 @@ async def test_get_chat_sessions(mock_chat_history_service):
         "updated_at": "2025-08-04T11:00:00",
         "message_count": 5
     }
-    
+
     async with AsyncClient(app=app, base_url="http://test") as ac:
         response = await ac.get("/api/v1/chat/sessions")
-    
+
     assert response.status_code == 200
     data = response.json()
     assert "sessions" in data
@@ -301,7 +302,7 @@ async def test_get_session_messages(mock_chat_history_service):
     """Test getting messages for a specific session"""
     mock_service_instance = Mock()
     mock_chat_history_service.return_value = mock_service_instance
-    
+
     # Mock session
     mock_session = Mock()
     mock_session.session_id = "test_session_123"
@@ -309,9 +310,9 @@ async def test_get_session_messages(mock_chat_history_service):
     mock_session.persona = "elev"
     mock_session.created_at = datetime(2025, 8, 4, 10, 0, 0)
     mock_session.updated_at = datetime(2025, 8, 4, 11, 0, 0)
-    
+
     mock_service_instance.get_session.return_value = mock_session
-    
+
     # Mock messages
     mock_messages = [
         Mock(role="user", content="Hello", timestamp=datetime(2025, 8, 4, 10, 30, 0)),
@@ -322,10 +323,10 @@ async def test_get_session_messages(mock_chat_history_service):
         {"role": "user", "content": "Hello", "timestamp": "2025-08-04T10:30:00"},
         {"role": "assistant", "content": "Hi there!", "timestamp": "2025-08-04T10:31:00"}
     ]
-    
+
     async with AsyncClient(app=app, base_url="http://test") as ac:
         response = await ac.get("/api/v1/chat/sessions/test_session_123")
-    
+
     assert response.status_code == 200
     data = response.json()
     assert data["session_id"] == "test_session_123"
@@ -342,10 +343,10 @@ async def test_get_session_messages_not_found(mock_chat_history_service):
     mock_service_instance = Mock()
     mock_chat_history_service.return_value = mock_service_instance
     mock_service_instance.get_session.return_value = None
-    
+
     async with AsyncClient(app=app, base_url="http://test") as ac:
         response = await ac.get("/api/v1/chat/sessions/nonexistent")
-    
+
     assert response.status_code == 404
     assert response.json()["error"] == "Session not found"
 
@@ -356,18 +357,18 @@ async def test_update_session_title(mock_chat_history_service):
     """Test updating session title"""
     mock_service_instance = Mock()
     mock_chat_history_service.return_value = mock_service_instance
-    
+
     # Mock updated session
     mock_updated_session = Mock()
     mock_updated_session.session_id = "test_session_123"
     mock_updated_session.title = "New Title"
     mock_updated_session.updated_at = datetime(2025, 8, 4, 12, 0, 0)
-    
+
     mock_service_instance.update_session_title.return_value = mock_updated_session
-    
+
     async with AsyncClient(app=app, base_url="http://test") as ac:
         response = await ac.put("/api/v1/chat/sessions/test_session_123/title?title=New Title")
-    
+
     assert response.status_code == 200
     data = response.json()
     assert data["session_id"] == "test_session_123"
@@ -382,10 +383,10 @@ async def test_update_session_title_not_found(mock_chat_history_service):
     mock_service_instance = Mock()
     mock_chat_history_service.return_value = mock_service_instance
     mock_service_instance.update_session_title.return_value = None
-    
+
     async with AsyncClient(app=app, base_url="http://test") as ac:
         response = await ac.put("/api/v1/chat/sessions/nonexistent/title?title=New Title")
-    
+
     assert response.status_code == 404
     assert response.json()["error"] == "Session not found"
 
@@ -397,10 +398,10 @@ async def test_delete_chat_session(mock_chat_history_service):
     mock_service_instance = Mock()
     mock_chat_history_service.return_value = mock_service_instance
     mock_service_instance.delete_session.return_value = True
-    
+
     async with AsyncClient(app=app, base_url="http://test") as ac:
         response = await ac.delete("/api/v1/chat/sessions/test_session_123")
-    
+
     assert response.status_code == 200
     assert response.json()["message"] == "Session deleted successfully"
 
@@ -412,10 +413,10 @@ async def test_delete_chat_session_not_found(mock_chat_history_service):
     mock_service_instance = Mock()
     mock_chat_history_service.return_value = mock_service_instance
     mock_service_instance.delete_session.return_value = False
-    
+
     async with AsyncClient(app=app, base_url="http://test") as ac:
         response = await ac.delete("/api/v1/chat/sessions/nonexistent")
-    
+
     assert response.status_code == 404
     assert response.json()["error"] == "Session not found"
 
@@ -427,9 +428,9 @@ async def test_get_sessions_error_handling(mock_chat_history_service):
     mock_service_instance = Mock()
     mock_chat_history_service.return_value = mock_service_instance
     mock_service_instance.get_user_sessions.side_effect = Exception("Database error")
-    
+
     async with AsyncClient(app=app, base_url="http://test") as ac:
         response = await ac.get("/api/v1/chat/sessions")
-    
+
     assert response.status_code == 500
     assert response.json()["error"] == "Failed to retrieve chat sessions"

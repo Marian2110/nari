@@ -49,7 +49,7 @@ def get_rag_service(
 
 @router.post("/chat")
 async def process_chat_message(
-    request_body: RequestBody,
+        request_body: RequestBody,
         db: Session = Depends(get_db),
         rag_service: RAGService = Depends(get_rag_service),
         openai_service: OpenAIService = Depends(get_openai_service),
@@ -110,17 +110,17 @@ async def process_chat_message(
 
     # Collect full response for saving to database
     full_response = ""
-    
+
     async def event_generator():
         nonlocal full_response
         try:
             async for text_chunk in openai_service.stream_chat_completion(
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    *[{"role": msg.role, "content": msg.content} for msg in request_body.messages]
-                ],
-                max_tokens=model_params["max_tokens"],
-                temperature=model_params["temperature"]
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        *[{"role": msg.role, "content": msg.content} for msg in request_body.messages]
+                    ],
+                    max_tokens=model_params["max_tokens"],
+                    temperature=model_params["temperature"]
             ):
                 if text_chunk:
                     full_response += text_chunk
@@ -135,7 +135,7 @@ async def process_chat_message(
             } for src in sources] if sources else None
 
             chat_history.add_message(final_session_id, "assistant", full_response, sources_for_db)
-            
+
             completion_data = {'text': '', 'done': True}
             if sources:
                 completion_data['sources'] = sources
@@ -246,5 +246,3 @@ async def delete_chat_session(session_id: str, db: Session = Depends(get_db)):
     except Exception as e:
         logging.error(f"Error deleting session: {str(e)}")
         return JSONResponse(content={"error": "Failed to delete session"}, status_code=500)
-
-

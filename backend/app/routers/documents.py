@@ -73,6 +73,7 @@ async def upload_document(
             detail=f"Error processing document: {str(e)}"
         )
 
+
 @router.post("/documents/upload-batch")
 async def upload_documents(
         files: List[UploadFile] = File(...),
@@ -118,6 +119,7 @@ async def upload_documents(
         "total_failed": len(errors)
     }
 
+
 @router.get("/documents/search")
 async def search_documents(
         query: str,
@@ -146,6 +148,7 @@ async def search_documents(
             detail=f"Error searching documents: {str(e)}"
         )
 
+
 @router.get("/documents/list")
 async def list_documents(
         document_service: DocumentProcessingService = Depends(get_document_service)
@@ -164,6 +167,7 @@ async def list_documents(
             status_code=500,
             detail=f"Error listing documents: {str(e)}"
         )
+
 
 @router.post("/documents/sync-blobs")
 async def sync_blobs_endpoint(

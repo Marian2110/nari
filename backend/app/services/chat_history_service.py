@@ -5,18 +5,19 @@ import json
 import uuid
 from datetime import datetime
 from typing import List, Optional, Dict, Any
-from sqlalchemy.orm import Session
+
 from sqlalchemy import desc
+from sqlalchemy.orm import Session
 
 from app.models.database import ChatSession, ChatMessage
 
 
 class ChatHistoryService:
     """Service for managing chat history"""
-    
+
     def __init__(self, db: Session):
         self.db = db
-    
+
     def create_session(self, session_id: str, persona: str, title: Optional[str] = None) -> ChatSession:
         """Create a new chat session"""
         session = ChatSession(
@@ -28,18 +29,18 @@ class ChatHistoryService:
         self.db.commit()
         self.db.refresh(session)
         return session
-    
+
     def get_session(self, session_id: str) -> Optional[ChatSession]:
         """Get chat session by ID"""
         return self.db.query(ChatSession).filter(ChatSession.session_id == session_id).first()
-    
+
     def get_or_create_session(self, session_id: str, persona: str) -> ChatSession:
         """Get existing session or create new one"""
         session = self.get_session(session_id)
         if not session:
             session = self.create_session(session_id, persona)
         return session
-    
+
     def update_session_title(self, session_id: str, title: str) -> Optional[ChatSession]:
         """Update session title"""
         session = self.get_session(session_id)
@@ -49,13 +50,13 @@ class ChatHistoryService:
             self.db.commit()
             self.db.refresh(session)
         return session
-    
+
     def add_message(
-        self, 
-        session_id: str, 
-        role: str, 
-        content: str, 
-        sources: Optional[List[Dict[str, Any]]] = None
+            self,
+            session_id: str,
+            role: str,
+            content: str,
+            sources: Optional[List[Dict[str, Any]]] = None
     ) -> ChatMessage:
         """Add a message to a session"""
         message = ChatMessage(
@@ -66,12 +67,12 @@ class ChatHistoryService:
             sources=json.dumps(sources) if sources else None
         )
         self.db.add(message)
-        
+
         # Update session timestamp
         session = self.get_session(session_id)
         if session:
             session.updated_at = datetime.utcnow()
-            
+
             # Auto-generate title from first user message
             if not session.title or session.title == "Nova conversație":
                 if role == "user" and content.strip():
@@ -80,11 +81,11 @@ class ChatHistoryService:
                     if len(content.strip()) > 50:
                         title += "..."
                     session.title = title
-        
+
         self.db.commit()
         self.db.refresh(message)
         return message
-    
+
     def get_session_messages(self, session_id: str) -> List[ChatMessage]:
         """Get all messages for a session"""
         return (
@@ -93,7 +94,7 @@ class ChatHistoryService:
             .order_by(ChatMessage.created_at)
             .all()
         )
-    
+
     def get_user_sessions(self, limit: int = 50) -> List[ChatSession]:
         """Get all chat sessions ordered by last update"""
         return (
@@ -103,7 +104,7 @@ class ChatHistoryService:
             .limit(limit)
             .all()
         )
-    
+
     def delete_session(self, session_id: str) -> bool:
         """Soft delete a session"""
         session = self.get_session(session_id)
@@ -112,19 +113,19 @@ class ChatHistoryService:
             self.db.commit()
             return True
         return False
-    
+
     def get_session_summary(self, session_id: str) -> Optional[Dict[str, Any]]:
         """Get session summary with message count"""
         session = self.get_session(session_id)
         if not session:
             return None
-        
+
         message_count = (
             self.db.query(ChatMessage)
             .filter(ChatMessage.session_id == session_id)
             .count()
         )
-        
+
         return {
             "session_id": session.session_id,
             "title": session.title,
@@ -133,7 +134,7 @@ class ChatHistoryService:
             "updated_at": session.updated_at.isoformat(),
             "message_count": message_count
         }
-    
+
     def format_messages_for_api(self, messages: List[ChatMessage]) -> List[Dict[str, Any]]:
         """Format messages for API response"""
         formatted_messages = []

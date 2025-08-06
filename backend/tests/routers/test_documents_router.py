@@ -1,7 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
-from main import app
+
 from conftest import cleanup_docx_files
+from main import app
 
 client = TestClient(app)
 
@@ -33,7 +34,7 @@ def test_upload_document_success(mocker):
     assert "processed and added to the vector store" in response.json().get("message")
     mock_process_and_add.assert_called_once_with("test.docx")
     mock_remove.assert_called_once_with("test.docx")
-    
+
     # Clean up any DOCX files after test
     cleanup_docx_files()
 
@@ -57,7 +58,7 @@ def test_upload_document_processing_error(mocker):
     assert response.status_code == 500
     assert "Error processing document" in response.json().get("detail")
     mock_remove.assert_called_with("test.docx")  # Cleanup should happen
-    
+
     # Clean up any DOCX files after test
     cleanup_docx_files()
 
@@ -86,7 +87,7 @@ def test_upload_batch_documents_success(mocker):
     assert "test2.docx" in result.get("processed")
     assert len(result.get("failed")) == 0
     assert mock_process_and_add.call_count == 2
-    
+
     # Clean up any DOCX files after test
     cleanup_docx_files()
 
@@ -124,7 +125,7 @@ def test_upload_batch_documents_partial_failure(mocker):
     assert "success.docx" in result.get("processed")
     assert len(result.get("failed")) == 1
     assert result.get("failed")[0]["file"] == "fail.docx"
-    
+
     # Clean up any DOCX files after test
     cleanup_docx_files()
 

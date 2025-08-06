@@ -11,26 +11,26 @@
     <div class="mb-6">
       <div class="flex items-center justify-center w-full">
         <label
-          for="dropzone-file"
-          class="flex flex-col items-center justify-center w-full h-32 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100"
-          @drop="handleDrop"
-          @dragover.prevent
-          @dragenter.prevent
+            for="dropzone-file"
+            class="flex flex-col items-center justify-center w-full h-32 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100"
+            @drop="handleDrop"
+            @dragover.prevent
+            @dragenter.prevent
         >
           <div class="flex flex-col items-center justify-center pt-5 pb-6">
-            <DocumentArrowUpIcon class="w-8 h-8 mb-2 text-gray-400" />
+            <DocumentArrowUpIcon class="w-8 h-8 mb-2 text-gray-400"/>
             <p class="mb-2 text-sm text-gray-500">
               <span class="font-semibold">Click pentru a încărca</span> sau drag & drop
             </p>
             <p class="text-xs text-gray-500">PDF, DOC, DOCX, TXT (MAX. 10MB)</p>
           </div>
           <input
-            id="dropzone-file"
-            type="file"
-            class="hidden"
-            multiple
-            accept=".pdf,.doc,.docx,.txt"
-            @change="handleFileSelect"
+              id="dropzone-file"
+              type="file"
+              class="hidden"
+              multiple
+              accept=".pdf,.doc,.docx,.txt"
+              @change="handleFileSelect"
           />
         </label>
       </div>
@@ -41,25 +41,25 @@
       <h4 class="text-sm font-medium text-gray-900 mb-3">Încărcare în progres:</h4>
       <div class="space-y-2">
         <div
-          v-for="(progress, index) in uploadProgress"
-          :key="index"
-          class="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
+            v-for="(progress, index) in uploadProgress"
+            :key="index"
+            class="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
         >
           <div class="flex items-center space-x-3">
-            <DocumentIcon class="w-5 h-5 text-gray-400" />
+            <DocumentIcon class="w-5 h-5 text-gray-400"/>
             <span class="text-sm text-gray-900">{{ progress.name }}</span>
           </div>
           <div class="flex items-center space-x-2">
             <div v-if="progress.status === 'uploading'" class="flex items-center space-x-2">
-              <ArrowPathIcon class="w-4 h-4 animate-spin text-blue-500" />
+              <ArrowPathIcon class="w-4 h-4 animate-spin text-blue-500"/>
               <span class="text-sm text-blue-600">Încărcare...</span>
             </div>
             <div v-else-if="progress.status === 'success'" class="flex items-center space-x-2">
-              <CheckCircleIcon class="w-4 h-4 text-green-500" />
+              <CheckCircleIcon class="w-4 h-4 text-green-500"/>
               <span class="text-sm text-green-600">Succes</span>
             </div>
             <div v-else-if="progress.status === 'error'" class="flex items-center space-x-2">
-              <XCircleIcon class="w-4 h-4 text-red-500" />
+              <XCircleIcon class="w-4 h-4 text-red-500"/>
               <span class="text-sm text-red-600">Eroare</span>
             </div>
           </div>
@@ -70,20 +70,20 @@
     <!-- Actions -->
     <div class="flex items-center justify-between">
       <button
-        @click="syncBlobs"
-        :disabled="isSyncing"
-        class="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-lg text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50"
+          @click="syncBlobs"
+          :disabled="isSyncing"
+          class="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-lg text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50"
       >
-        <ArrowPathIcon :class="['w-4 h-4 mr-2', { 'animate-spin': isSyncing }]" />
+        <ArrowPathIcon :class="['w-4 h-4 mr-2', { 'animate-spin': isSyncing }]"/>
         Sincronizare Azure Blob
       </button>
 
       <button
-        @click="loadDocuments"
-        :disabled="isLoading"
-        class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50"
+          @click="loadDocuments"
+          :disabled="isLoading"
+          class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-lg text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50"
       >
-        <ArrowPathIcon :class="['w-4 h-4 mr-2', { 'animate-spin': isLoading }]" />
+        <ArrowPathIcon :class="['w-4 h-4 mr-2', { 'animate-spin': isLoading }]"/>
         Reîmprospătare Listă
       </button>
     </div>
@@ -95,12 +95,12 @@
       </h4>
       <div class="space-y-2 max-h-64 overflow-y-auto">
         <div
-          v-for="(doc, index) in documents"
-          :key="index"
-          class="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
+            v-for="(doc, index) in documents"
+            :key="index"
+            class="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
         >
           <div class="flex items-center space-x-3">
-            <DocumentIcon class="w-5 h-5 text-gray-400" />
+            <DocumentIcon class="w-5 h-5 text-gray-400"/>
             <div>
               <p class="text-sm font-medium text-gray-900">{{ doc.filename || doc.id }}</p>
               <p class="text-xs text-gray-500">
@@ -114,22 +114,22 @@
 
     <!-- Empty State -->
     <div v-else-if="!isLoading" class="mt-6 text-center py-6">
-      <DocumentIcon class="w-12 h-12 text-gray-300 mx-auto mb-3" />
+      <DocumentIcon class="w-12 h-12 text-gray-300 mx-auto mb-3"/>
       <p class="text-sm text-gray-500">Nu există documente încărcate încă.</p>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import {onMounted, ref} from 'vue'
 import {
-  DocumentIcon,
-  DocumentArrowUpIcon,
   ArrowPathIcon,
   CheckCircleIcon,
+  DocumentArrowUpIcon,
+  DocumentIcon,
   XCircleIcon,
 } from '@heroicons/vue/24/outline'
-import { documentsAPI } from '../services/api'
+import {documentsAPI} from '../services/api'
 
 interface UploadProgress {
   name: string
@@ -190,7 +190,7 @@ const uploadFiles = async (files: File[]) => {
   for (let i = 0; i < files.length; i++) {
     const file = files[i]
     const progressIndex = uploadProgress.value.findIndex(
-      p => p.name === file.name && p.status === 'uploading'
+        p => p.name === file.name && p.status === 'uploading'
     )
 
     try {
