@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 from unittest.mock import AsyncMock, patch, Mock
 
@@ -49,12 +50,13 @@ async def test_process_chat_message(override_dependencies):
         "max_tokens": 1000
     }
 
-    mock_rag_service.enhance_prompt_with_context = AsyncMock(return_value={
+    mock_rag_service.enhance_prompt_with_conversation_context = AsyncMock(return_value={
         "has_context": True,
         "context": "Test context",
-        "sources": ["Doc1.pdf"]
+        "sources": ["Doc1.pdf"],
+        "allow_conversation": True
     })
-    mock_rag_service.format_enhanced_prompt = Mock(return_value="Sistem prompt test cu context")
+    mock_rag_service.format_conversation_prompt = Mock(return_value="Sistem prompt test cu context")
 
     mock_openai_service.stream_chat_completion = AsyncMock()
     mock_openai_service.stream_chat_completion.return_value = mock_stream_generator()
@@ -95,12 +97,13 @@ async def test_chat_with_multiple_messages(override_dependencies):
         "max_tokens": 1000
     }
 
-    mock_rag_service.enhance_prompt_with_context = AsyncMock(return_value={
+    mock_rag_service.enhance_prompt_with_conversation_context = AsyncMock(return_value={
         "has_context": True,
         "context": "Test context",
-        "sources": ["Doc1.pdf"]
+        "sources": ["Doc1.pdf"],
+        "allow_conversation": True
     })
-    mock_rag_service.format_enhanced_prompt = Mock(return_value="Sistem prompt test cu context")
+    mock_rag_service.format_conversation_prompt = Mock(return_value="Sistem prompt test cu context")
 
     mock_openai_service.stream_chat_completion = AsyncMock()
     mock_openai_service.stream_chat_completion.return_value = mock_stream_generator()
@@ -145,12 +148,13 @@ async def test_chat_error_handling(override_dependencies):
         "max_tokens": 1000
     }
 
-    mock_rag_service.enhance_prompt_with_context = AsyncMock(return_value={
+    mock_rag_service.enhance_prompt_with_conversation_context = AsyncMock(return_value={
         "has_context": True,
         "context": "Test context",
-        "sources": ["Doc1.pdf"]
+        "sources": ["Doc1.pdf"],
+        "allow_conversation": True
     })
-    mock_rag_service.format_enhanced_prompt = Mock(return_value="Sistem prompt test cu context")
+    mock_rag_service.format_conversation_prompt = Mock(return_value="Sistem prompt test cu context")
 
     mock_openai_service.stream_chat_completion = AsyncMock()
     mock_openai_service.stream_chat_completion.side_effect = Exception("Test error")
@@ -194,9 +198,10 @@ async def test_chat_rag_has_no_context(override_dependencies):
     mock_personas_service.get_system_prompt.return_value = "Prompt"
     mock_personas_service.get_model_parameters.return_value = {"temperature": 0.5, "max_tokens": 1000}
 
-    mock_rag_service.enhance_prompt_with_context = AsyncMock(return_value={
+    mock_rag_service.enhance_prompt_with_conversation_context = AsyncMock(return_value={
         "has_context": False,
-        "no_context_message": "Nu am găsit informații relevante."
+        "no_context_message": "Nu am găsit informații relevante.",
+        "allow_conversation": False
     })
 
     test_request = {
@@ -208,8 +213,31 @@ async def test_chat_rag_has_no_context(override_dependencies):
         response = await ac.post("/api/v1/chat", json=test_request)
 
     assert response.status_code == 200
-    assert response.json()["response"] == "Nu am găsit informații relevante."
-    assert response.json()["has_context"] is False
+    assert response.headers["content-type"] == "text/event-stream; charset=utf-8"
+    
+    # Parse streaming response
+    response_text = response.text
+    lines = response_text.strip().split('\n\n')
+    
+    messages = []
+    for line in lines:
+        if line.startswith('data: '):
+            try:
+                data = json.loads(line[6:])  # Remove 'data: ' prefix
+                messages.append(data)
+            except json.JSONDecodeError:
+                continue
+    
+    # Should have 2 messages: one with the no-context text and one with done=True
+    assert len(messages) == 2
+    
+    # First message should contain the no-context message
+    assert messages[0]["text"] == "Nu am găsit informații relevante."
+    
+    # Second message should indicate completion with has_context=False
+    assert messages[1]["text"] == ""
+    assert messages[1]["done"] is True
+    assert messages[1]["has_context"] is False
 
 
 @pytest.mark.asyncio
@@ -245,8 +273,9 @@ async def test_chat_rag_error_handling(override_dependencies):
     mock_personas_service.get_system_prompt.return_value = "Test prompt"
     mock_personas_service.get_model_parameters.return_value = {"temperature": 0.5, "max_tokens": 1000}
 
-    # Mock RAG service to raise an exception
-    mock_rag_service.enhance_prompt_with_context = AsyncMock(side_effect=Exception("RAG service failed"))
+    # Mock both RAG service methods to raise exceptions
+    mock_rag_service.enhance_prompt_with_conversation_context = AsyncMock(side_effect=Exception("Conversation RAG service failed"))
+    mock_rag_service.enhance_prompt_with_context = AsyncMock(side_effect=Exception("Fallback RAG service failed"))
 
     test_request = {
         "messages": [{"role": "user", "content": "Test question"}],

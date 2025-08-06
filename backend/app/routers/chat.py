@@ -89,10 +89,22 @@ async def process_chat_message(
                     logging.info(f"No relevant context found for query: {user_query}")
                     response_content = context_data["no_context_message"]
                     chat_history.add_message(final_session_id, "assistant", response_content)
-                    return JSONResponse(content={
-                        "response": response_content,
-                        "has_context": False
-                    })
+                    
+                    # Return streaming response for consistency with frontend expectations
+                    async def no_context_generator():
+                        yield f"data: {json.dumps({'text': response_content})}\n\n"
+                        yield f"data: {json.dumps({'text': '', 'done': True, 'has_context': False})}\n\n"
+                    
+                    return StreamingResponse(
+                        no_context_generator(),
+                        media_type="text/event-stream",
+                        headers={
+                            'Cache-Control': 'no-cache',
+                            'Connection': 'keep-alive',
+                            'X-Session-ID': str(final_session_id),
+                            'X-Persona': str(persona)
+                        }
+                    )
 
                 # Format appropriate prompt based on context
                 if context_data["has_context"] or context_data.get("allow_conversation", False):
@@ -111,10 +123,22 @@ async def process_chat_message(
                     logging.info(f"No relevant context found for query: {user_query}")
                     response_content = context_data["no_context_message"]
                     chat_history.add_message(final_session_id, "assistant", response_content)
-                    return JSONResponse(content={
-                        "response": response_content,
-                        "has_context": False
-                    })
+                    
+                    # Return streaming response for consistency with frontend expectations
+                    async def no_context_generator():
+                        yield f"data: {json.dumps({'text': response_content})}\n\n"
+                        yield f"data: {json.dumps({'text': '', 'done': True, 'has_context': False})}\n\n"
+                    
+                    return StreamingResponse(
+                        no_context_generator(),
+                        media_type="text/event-stream",
+                        headers={
+                            'Cache-Control': 'no-cache',
+                            'Connection': 'keep-alive',
+                            'X-Session-ID': str(final_session_id),
+                            'X-Persona': str(persona)
+                        }
+                    )
 
                 system_prompt = rag_service.format_enhanced_prompt(system_prompt, context_data)
                 sources = context_data["sources"]
