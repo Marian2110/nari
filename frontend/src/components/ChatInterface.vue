@@ -82,14 +82,16 @@
                 <div v-if="message.sources && message.sources.length > 0" class="mt-3 pt-3 border-t border-gray-100">
                   <p class="text-xs font-medium text-gray-500 mb-2">Surse:</p>
                   <div class="flex flex-wrap gap-1">
-                    <span
+                    <button
                         v-for="(source, idx) in message.sources"
                         :key="idx"
-                        class="inline-flex items-center px-2 py-1 rounded-full text-xs bg-primary-50 text-primary-700"
+                        @click="showSourceModal(source)"
+                        class="inline-flex items-center px-2 py-1 rounded-full text-xs bg-primary-50 text-primary-700 hover:bg-primary-100 transition-colors cursor-pointer"
+                        :title="`Click pentru a vedea conținutul din ${source.filename || 'document'}`"
                     >
                       <DocumentIcon class="w-3 h-3 mr-1"/>
                       {{ source.filename || `Document ${idx + 1}` }}
-                    </span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -147,13 +149,62 @@
         </form>
       </div>
     </div>
+    
+    <!-- Source Modal -->
+    <div v-if="showModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50" @click="hideSourceModal">
+      <div class="relative top-20 mx-auto p-5 border w-11/12 md:w-3/4 lg:w-1/2 shadow-lg rounded-md bg-white" @click.stop>
+        <div class="mt-3">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-medium text-gray-900">Conținut din Document</h3>
+            <button @click="hideSourceModal" class="text-gray-400 hover:text-gray-600">
+              <XMarkIcon class="w-6 h-6" />
+            </button>
+          </div>
+          
+          <div v-if="selectedSource" class="space-y-4">
+            <div class="border-b border-gray-200 pb-2">
+              <div class="flex items-center space-x-2 mb-2">
+                <DocumentIcon class="w-5 h-5 text-primary-600" />
+                <h4 class="font-medium text-gray-900">{{ selectedSource.filename }}</h4>
+              </div>
+              <div class="flex items-center space-x-4 text-sm text-gray-500">
+                <span v-if="selectedSource.score" class="inline-flex items-center px-2 py-1 rounded-full text-xs bg-green-100 text-green-800">
+                  Relevanță: {{ Math.round(selectedSource.score * 100) }}%
+                </span>
+              </div>
+            </div>
+            
+            <div class="bg-gray-50 rounded-lg p-4 max-h-96 overflow-y-auto">
+              <h5 class="text-sm font-medium text-gray-700 mb-2">Fragment de text:</h5>
+              <div class="text-sm text-gray-900 leading-relaxed whitespace-pre-wrap">{{ selectedSource.content }}</div>
+            </div>
+            
+            <div class="flex justify-end space-x-3">
+              <button
+                @click="downloadSourceDocument"
+                class="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500"
+              >
+                <ArrowDownTrayIcon class="w-4 h-4 mr-2" />
+                Descarcă Documentul
+              </button>
+              <button
+                @click="hideSourceModal"
+                class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500"
+              >
+                Închide
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import {nextTick, onMounted, ref, watch} from 'vue'
-import {ArrowPathIcon, ChatBubbleLeftRightIcon, DocumentIcon, PaperAirplaneIcon} from '@heroicons/vue/24/outline'
-import {chatAPI, type ChatMessage, type ChatRequest} from '../services/api'
+import {ArrowDownTrayIcon, ArrowPathIcon, ChatBubbleLeftRightIcon, DocumentIcon, PaperAirplaneIcon, XMarkIcon} from '@heroicons/vue/24/outline'
+import {chatAPI, documentsAPI, type ChatMessage, type ChatRequest} from '../services/api'
 import {v4 as uuidv4} from 'uuid'
 
 // Props
@@ -175,6 +226,10 @@ const useRag = ref(true)
 const currentSessionId = ref<string>('')
 const messagesContainer = ref<HTMLElement>()
 const messageInput = ref<HTMLTextAreaElement>()
+
+// Modal state
+const showModal = ref(false)
+const selectedSource = ref<any>(null)
 
 // Initialize session
 onMounted(() => {
@@ -232,6 +287,43 @@ const scrollToBottom = async () => {
   await nextTick()
   if (messagesContainer.value) {
     messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
+  }
+}
+
+// Modal functions
+const showSourceModal = (source: any) => {
+  selectedSource.value = source
+  showModal.value = true
+}
+
+const hideSourceModal = () => {
+  showModal.value = false
+  selectedSource.value = null
+}
+
+const downloadSourceDocument = async () => {
+  if (!selectedSource.value?.filename) {
+    console.error('No filename available for download')
+    return
+  }
+  
+  try {
+    const blob = await documentsAPI.downloadDocument(selectedSource.value.filename)
+    
+    // Create download link
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = selectedSource.value.filename
+    document.body.appendChild(link)
+    link.click()
+    
+    // Cleanup
+    document.body.removeChild(link)
+    window.URL.revokeObjectURL(url)
+  } catch (error) {
+    console.error('Failed to download document:', error)
+    alert('Nu am putut descărca documentul. Te rugăm să încerci din nou.')
   }
 }
 
