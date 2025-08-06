@@ -24,6 +24,140 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
+# ===== HELPER CLASSES =====
+
+class DocumentLoaderFactory:
+    """Factory class for creating document loaders based on file type"""
+    
+    SUPPORTED_EXTENSIONS = {
+        ".pdf": "pdf",
+        ".docx": "docx", 
+        ".doc": "docx",
+        ".jpg": "image",
+        ".jpeg": "image",
+        ".png": "image"
+    }
+    
+    @classmethod
+    def create_loader(cls, file_path: Path):
+        """Create appropriate document loader based on file extension"""
+        file_extension = file_path.suffix.lower()
+        
+        if file_extension == ".pdf":
+            return cls._create_pdf_loader(file_path)
+        elif file_extension in [".docx", ".doc"]:
+            return Docx2txtLoader(str(file_path))
+        elif file_extension in [".jpg", ".jpeg", ".png"]:
+            return UnstructuredImageLoader(str(file_path), mode="elements")
+        else:
+            raise ValueError(f"Unsupported file extension: {file_extension}")
+    
+    @staticmethod
+    def _create_pdf_loader(file_path: Path):
+        """Create PDF loader with fallback strategy"""
+        try:
+            # Try UnstructuredPDFLoader first
+            return UnstructuredPDFLoader(str(file_path))
+        except Exception as e:
+            logger.warning(f"UnstructuredPDFLoader failed: {e}. Trying PyPDFLoader.")
+            return PyPDFLoader(str(file_path))
+    
+    @classmethod
+    def get_supported_extensions(cls) -> List[str]:
+        """Get list of supported file extensions"""
+        return list(cls.SUPPORTED_EXTENSIONS.keys())
+
+
+class BlobStorageManager:
+    """Manager for Azure Blob Storage operations"""
+    
+    def __init__(self, connection_string: str, container_name: str):
+        self.container_name = container_name
+        self.blob_service_client = None
+        
+        if connection_string:
+            try:
+                self.blob_service_client = BlobServiceClient.from_connection_string(connection_string)
+                logger.info("Successfully connected to Azure Blob Storage")
+            except Exception as e:
+                logger.error(f"Failed to connect to Azure Blob Storage: {e}")
+    
+    def is_available(self) -> bool:
+        """Check if blob storage is available"""
+        return self.blob_service_client is not None
+    
+    def list_blobs(self, prefix: str = None) -> List[Dict[str, Any]]:
+        """List all blobs in the container"""
+        if not self.is_available():
+            logger.error("Azure Blob Storage client not initialized")
+            return []
+        
+        try:
+            container_client = self.blob_service_client.get_container_client(self.container_name)
+            
+            blob_list = []
+            for blob in container_client.list_blobs(name_starts_with=prefix):
+                blob_list.append({
+                    "name": blob.name,
+                    "size": blob.size,
+                    "last_modified": blob.last_modified,
+                    "content_type": blob.content_settings.content_type
+                })
+            
+            return blob_list
+        
+        except Exception as e:
+            logger.error(f"Error listing blobs: {e}")
+            return []
+    
+    def download_to_temp(self, blob_name: str) -> str:
+        """Download a blob to a temporary file"""
+        if not self.is_available():
+            raise ValueError("Azure Blob Storage client not initialized")
+        
+        try:
+            blob_client = self.blob_service_client.get_blob_client(
+                container=self.container_name,
+                blob=blob_name
+            )
+            
+            tmp_dir = tempfile.gettempdir()
+            tmp_path = os.path.join(tmp_dir, blob_name)
+            
+            with open(tmp_path, "wb") as file:
+                download_stream = blob_client.download_blob()
+                file.write(download_stream.readall())
+            
+            logger.info(f"Downloaded blob {blob_name} to {tmp_path}")
+            return tmp_path
+        
+        except Exception as e:
+            logger.error(f"Error downloading blob {blob_name}: {e}")
+            raise
+
+
+class DocumentChunker:
+    """Handles document chunking operations"""
+    
+    def __init__(self, chunk_size: int = 1000, chunk_overlap: int = 200):
+        self.chunk_size = chunk_size
+        self.chunk_overlap = chunk_overlap
+        self.text_splitter = RecursiveCharacterTextSplitter(
+            chunk_size=self.chunk_size,
+            chunk_overlap=self.chunk_overlap
+        )
+    
+    def chunk_documents(self, documents: List[Any], source_filename: str) -> List[Dict[str, Any]]:
+        """Split documents into chunks and add metadata"""
+        document_chunks = self.text_splitter.split_documents(documents)
+        
+        file_extension = Path(source_filename).suffix.lower()
+        for chunk in document_chunks:
+            chunk.metadata["source"] = source_filename
+            chunk.metadata["file_type"] = file_extension
+        
+        return document_chunks
+
 
 class AzureOpenAIEmbeddingsCustom(Embeddings):
     """Custom Azure OpenAI Embeddings class that uses the new Azure OpenAI client"""
@@ -98,9 +232,14 @@ class DocumentProcessingService:
         
         Always connects to ChromaDB server running in Docker container.
         """
-        self.chunk_size = 1000
-        self.chunk_overlap = 200
-
+        # Initialize helper components
+        self.document_chunker = DocumentChunker(chunk_size=1000, chunk_overlap=200)
+        self.blob_storage = BlobStorageManager(
+            settings.AZURE_STORAGE_CONNECTION_STRING,
+            settings.AZURE_STORAGE_CONTAINER_NAME
+        )
+        
+        # Initialize embeddings
         self.embeddings = AzureOpenAIEmbeddingsCustom(
             deployment=settings.AZURE_OPENAI_EMBEDDINGS_DEPLOYMENT_NAME,
             endpoint=settings.AZURE_OPENAI_EMBEDDINGS_ENDPOINT,
@@ -108,30 +247,20 @@ class DocumentProcessingService:
             api_version=settings.AZURE_OPENAI_EMBEDDINGS_API_VERSION
         )
 
-        # Initialize Chroma client based on settings
-
-        # Use HttpClient to connect to a remote ChromaDB server
+        # Initialize vector store
         chroma_client = chromadb.HttpClient(
             host=settings.CHROMA_DB_HOST,
             port=settings.CHROMA_DB_PORT
         )
         logger.info(f"Connected to ChromaDB server at {settings.CHROMA_DB_HOST}:{settings.CHROMA_DB_PORT}")
 
-        # Set up ChromaDB vector store
         self.vector_store = Chroma(
             client=chroma_client,
             embedding_function=self.embeddings
         )
-
-        self.blob_service_client = None
-        if settings.AZURE_STORAGE_CONNECTION_STRING:
-            try:
-                self.blob_service_client = BlobServiceClient.from_connection_string(
-                    settings.AZURE_STORAGE_CONNECTION_STRING
-                )
-                logger.info("Successfully connected to Azure Blob Storage")
-            except Exception as e:
-                logger.error(f"Failed to connect to Azure Blob Storage: {e}")
+        
+        # Keep legacy blob_service_client for backward compatibility
+        self.blob_service_client = self.blob_storage.blob_service_client
 
     def list_blobs(self, prefix: str = None) -> List[Dict[str, Any]]:
         """List all blobs in the container
@@ -266,38 +395,17 @@ class DocumentProcessingService:
             List of document chunks with metadata
         """
         file_path = Path(file_path)
-        file_extension = file_path.suffix.lower()
-
+        
         try:
-            if file_extension == ".pdf":
-                try:
-                    loader = UnstructuredPDFLoader(str(file_path))
-                    documents = loader.load()
-                except Exception as e:
-                    logger.warning(f"UnstructuredPDFLoader failed: {e}. Trying PyPDFLoader.")
-                    loader = PyPDFLoader(str(file_path))
-                    documents = loader.load()
-            elif file_extension in [".docx", ".doc"]:
-                loader = Docx2txtLoader(str(file_path))
-                documents = loader.load()
-            elif file_extension in [".jpg", ".jpeg", ".png"]:
-                loader = UnstructuredImageLoader(str(file_path), mode="elements")
-                documents = loader.load()
-            else:
-                raise ValueError(f"Unsupported file extension: {file_extension}")
-
-            text_splitter = RecursiveCharacterTextSplitter(
-                chunk_size=self.chunk_size,
-                chunk_overlap=self.chunk_overlap
-            )
-            document_chunks = text_splitter.split_documents(documents)
-
-            for chunk in document_chunks:
-                chunk.metadata["source"] = file_path.name
-                chunk.metadata["file_type"] = file_extension
-
+            # Use DocumentLoaderFactory to create appropriate loader
+            loader = DocumentLoaderFactory.create_loader(file_path)
+            documents = loader.load()
+            
+            # Use DocumentChunker to chunk the documents
+            document_chunks = self.document_chunker.chunk_documents(documents, file_path.name)
+            
             return document_chunks
-
+            
         except Exception as e:
             logger.error(f"Error processing document {file_path}: {e}")
             raise
@@ -332,7 +440,7 @@ class DocumentProcessingService:
             recursive: Whether to process subdirectories recursively
         """
         directory = Path(directory_path)
-        supported_extensions = [".pdf", ".docx", ".doc", ".jpg", ".jpeg", ".png"]
+        supported_extensions = DocumentLoaderFactory.get_supported_extensions()
 
         if recursive:
             files = [f for f in directory.glob("**/*") if f.is_file() and f.suffix.lower() in supported_extensions]

@@ -26,7 +26,7 @@ def test_upload_document_success(mocker):
         'app.services.document_service.DocumentProcessingService.process_and_add_document')
     mocker.patch('os.makedirs')
     mocker.patch('builtins.open', mocker.mock_open())
-    mock_remove = mocker.patch('os.remove')
+    mock_remove = mocker.patch('app.routers.documents._cleanup_temp_file')
 
     response = client.post(
         "/api/v1/documents/upload",
@@ -48,8 +48,7 @@ def test_upload_document_processing_error(mocker):
     )
     mocker.patch('os.makedirs')
     mocker.patch('builtins.open', mocker.mock_open())
-    mock_remove = mocker.patch('os.remove')
-    mocker.patch('os.path.exists', return_value=True)
+    mock_cleanup = mocker.patch('app.routers.documents._cleanup_temp_file')
 
     response = client.post(
         "/api/v1/documents/upload",
@@ -59,7 +58,7 @@ def test_upload_document_processing_error(mocker):
 
     assert response.status_code == 500
     assert "Error processing document" in response.json().get("detail")
-    mock_remove.assert_called_with("data/temp_documents/test.docx")  # Cleanup should happen
+    mock_cleanup.assert_called_with("data/temp_documents/test.docx")  # Cleanup should happen
 
 
 def test_upload_batch_documents_success(mocker):
@@ -68,7 +67,7 @@ def test_upload_batch_documents_success(mocker):
         'app.services.document_service.DocumentProcessingService.process_and_add_document')
     mocker.patch('os.makedirs')
     mocker.patch('builtins.open', mocker.mock_open())
-    mocker.patch('os.remove')
+    mocker.patch('app.routers.documents._cleanup_temp_file')
 
     response = client.post(
         "/api/v1/documents/upload-batch",
@@ -103,8 +102,7 @@ def test_upload_batch_documents_partial_failure(mocker):
     )
     mocker.patch('os.makedirs')
     mocker.patch('builtins.open', mocker.mock_open())
-    mocker.patch('os.remove')
-    mocker.patch('os.path.exists', return_value=True)
+    mocker.patch('app.routers.documents._cleanup_temp_file')
 
     response = client.post(
         "/api/v1/documents/upload-batch",
