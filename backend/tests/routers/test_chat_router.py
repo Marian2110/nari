@@ -415,7 +415,7 @@ async def test_update_session_title(mock_chat_history_service):
     mock_service_instance.update_session_title.return_value = mock_updated_session
 
     async with AsyncClient(app=app, base_url="http://test") as ac:
-        response = await ac.put("/api/v1/chat/sessions/test_session_123/title?title=New Title")
+        response = await ac.put("/api/v1/chat/sessions/test_session_123/title", json={"title": "New Title"})
 
     assert response.status_code == 200
     data = response.json()
@@ -433,7 +433,7 @@ async def test_update_session_title_not_found(mock_chat_history_service):
     mock_service_instance.update_session_title.return_value = None
 
     async with AsyncClient(app=app, base_url="http://test") as ac:
-        response = await ac.put("/api/v1/chat/sessions/nonexistent/title?title=New Title")
+        response = await ac.put("/api/v1/chat/sessions/nonexistent/title", json={"title": "New Title"})
 
     assert response.status_code == 404
     assert response.json()["error"] == "Session not found"
