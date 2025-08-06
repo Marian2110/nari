@@ -4,51 +4,60 @@ from app.services.personas_service import PersonasService
 
 
 def test_get_system_prompt():
-    elev_prompt = PersonasService.get_system_prompt("elev")
-    assert "asistent educațional prietenos pentru elevi" in elev_prompt
-    assert "explicații detaliate, dar accesibile" in elev_prompt
+    service = PersonasService()
+    
+    elev_prompt = service.get_system_prompt("elev")
+    assert "Narada" in elev_prompt
+    assert "asistent educațional" in elev_prompt
+    assert "elev" in elev_prompt.lower() or "student" in elev_prompt.lower()
 
-    profesor_prompt = PersonasService.get_system_prompt("profesor")
-    assert "asistent educațional profesionist pentru profesori" in profesor_prompt
-    assert "formal și academic" in profesor_prompt
+    profesor_prompt = service.get_system_prompt("profesor")
+    assert "Narada" in profesor_prompt
+    assert "asistent educațional" in profesor_prompt
+    assert "profesor" in profesor_prompt.lower() or "teacher" in profesor_prompt.lower()
 
-    parinte_prompt = PersonasService.get_system_prompt("parinte")
-    assert "asistent educațional pentru părinți" in parinte_prompt
-    assert "empatic și suportiv" in parinte_prompt
+    parinte_prompt = service.get_system_prompt("parinte")
+    assert "Narada" in parinte_prompt
+    assert "asistent educațional" in parinte_prompt
+    assert "părinte" in parinte_prompt.lower() or "parent" in parinte_prompt.lower()
 
-    default_prompt = PersonasService.get_system_prompt("persona_inexistenta")
-    assert default_prompt == PersonasService.get_system_prompt("elev")
+    default_prompt = service.get_system_prompt("persona_inexistenta")
+    assert default_prompt == service.get_system_prompt("elev")
 
 
 def test_get_model_parameters():
-    elev_params = PersonasService.get_model_parameters("elev")
+    service = PersonasService()
+    
+    elev_params = service.get_model_parameters("elev")
     assert elev_params["temperature"] == pytest.approx(0.7)
     assert elev_params["max_tokens"] == 800
 
-    profesor_params = PersonasService.get_model_parameters("profesor")
+    profesor_params = service.get_model_parameters("profesor")
     assert profesor_params["temperature"] == pytest.approx(0.4)
     assert profesor_params["max_tokens"] == 1200
 
-    parinte_params = PersonasService.get_model_parameters("parinte")
+    parinte_params = service.get_model_parameters("parinte")
     assert parinte_params["temperature"] == pytest.approx(0.6)
     assert parinte_params["max_tokens"] == 1000
 
-    default_params = PersonasService.get_model_parameters("persona_inexistenta")
-    assert default_params == PersonasService.get_model_parameters("elev")
+    default_params = service.get_model_parameters("persona_inexistenta")
+    assert default_params == service.get_model_parameters("elev")
 
 
 def test_get_persona_description():
-    elev_desc = PersonasService.get_persona_description("elev")
+    service = PersonasService()
+    
+    elev_desc = service.get_persona_description("elev")
     assert "Asistent pentru elevi" in elev_desc
     assert "explicații simple și încurajatoare" in elev_desc
 
-    profesor_desc = PersonasService.get_persona_description("profesor")
+    profesor_desc = service.get_persona_description("profesor")
     assert "Asistent pentru profesori" in profesor_desc
     assert "informații metodologice și academice" in profesor_desc
 
-    parinte_desc = PersonasService.get_persona_description("parinte")
+    parinte_desc = service.get_persona_description("parinte")
     assert "Asistent pentru părinți" in parinte_desc
     assert "sfaturi practice pentru sprijinirea copiilor" in parinte_desc
 
-    default_desc = PersonasService.get_persona_description("persona_inexistenta")
-    assert default_desc == PersonasService.get_persona_description("elev")
+    default_desc = service.get_persona_description("persona_inexistenta")
+    assert default_desc == service.get_persona_description("elev")
