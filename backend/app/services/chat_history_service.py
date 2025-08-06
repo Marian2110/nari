@@ -117,7 +117,7 @@ class ChatHistoryService:
     def get_session_summary(self, session_id: str) -> Optional[Dict[str, Any]]:
         """Get session summary with message count"""
         session = self.get_session(session_id)
-        if not session:
+        if not session or not session.is_active:
             return None
 
         message_count = (

@@ -170,7 +170,7 @@ export const chatAPI = {
 
   // Update session title
   async updateSessionTitle(sessionId: string, title: string) {
-    const response = await api.put(`/chat/sessions/${sessionId}/title`, {title})
+    const response = await api.put(`/chat/sessions/${sessionId}/title`, { title })
     return response.data
   },
 

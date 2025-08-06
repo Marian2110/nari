@@ -14,6 +14,11 @@ from app.services.chat_history_service import ChatHistoryService
 from app.services.openai_service import OpenAIService
 from app.services.personas_service import PersonasService
 from app.services.rag_service import RAGService
+from pydantic import BaseModel
+
+
+class UpdateTitleRequest(BaseModel):
+    title: str
 
 router = APIRouter(tags=["chat"])
 
@@ -331,11 +336,11 @@ async def get_session_messages(session_id: str, db: Session = Depends(get_db)):
 
 
 @router.put("/chat/sessions/{session_id}/title")
-async def update_session_title(session_id: str, title: str, db: Session = Depends(get_db)):
+async def update_session_title(session_id: str, request: UpdateTitleRequest, db: Session = Depends(get_db)):
     """Update the title of a chat session."""
     try:
         chat_history = ChatHistoryService(db)
-        updated_session = chat_history.update_session_title(session_id, title)
+        updated_session = chat_history.update_session_title(session_id, request.title)
 
         if not updated_session:
             return JSONResponse(content={"error": "Session not found"}, status_code=404)
