@@ -17,7 +17,13 @@ class PersonasService:
     def _load_prompts(self) -> Dict[str, str]:
         """Load prompts from text files into a dictionary"""
         prompts = {}
+        
+        # Load English prompts with cross-language key mapping
         persona_files = {
+            "student": "student_prompt.txt",
+            "teacher": "teacher_prompt.txt", 
+            "parent": "parent_prompt.txt",
+            # Romanian compatibility keys
             "elev": "student_prompt.txt",
             "profesor": "teacher_prompt.txt",
             "parinte": "parent_prompt.txt"
@@ -34,6 +40,7 @@ class PersonasService:
     def _load_examples(self) -> Dict[str, List[Dict[str, str]]]:
         """Load persona examples from JSON file"""
         examples_path = os.path.join(self.prompts_path, 'personas_examples.json')
+            
         try:
             with open(examples_path, 'r', encoding='utf-8') as f:
                 return json.load(f)
@@ -46,33 +53,34 @@ class PersonasService:
         Returns a personalised system prompt based on the selected persona, including examples.
 
         Args:
-            persona: The persona to use ("elev", "profesor", or "parinte")
+            persona: The persona to use (supports both English and Romanian keys)
 
         Returns:
             str: The detailed system prompt for the specified persona
         """
-        # Handle unknown personas by defaulting to "elev"
-        if persona not in self.prompts:
-            persona = "elev"
+        # Get base prompt (all personas map to the same files now)
+        base_prompt = self.prompts.get(persona, self.prompts.get("student", ""))
         
-        base_prompt = self.prompts.get(persona, self.prompts.get("elev", ""))
-
-        # Map Romanian persona to sheet names from Excel
+        # Map persona to examples key
         persona_key_map = {
-            "parinte": "parinti",
-            "elev": "elevi",
-            "profesor": "profesori"
+            "parent": "parents", 
+            "parinte": "parents",
+            "student": "students",
+            "elev": "students", 
+            "teacher": "teachers",
+            "profesor": "teachers"
         }
         
-        examples = self.examples.get(persona_key_map.get(persona, ''), [])
+        examples_key = persona_key_map.get(persona, "students")
+        examples = self.examples.get(examples_key, [])
         
         if not examples:
             return base_prompt
 
         # Add examples to the prompt
-        examples_text = "\n\n--- EXEMPLE DE CONVERSAȚII ---"
+        examples_text = "\n\n--- CONVERSATION EXAMPLES ---"
         for ex in examples:
-            examples_text += f"\n\nÎntrebare: {ex['question']}\nRăspuns Așteptat: {ex['answer']}"
+            examples_text += f"\n\nQuestion: {ex['question']}\nExpected Answer: {ex['answer']}"
         
         return f"{base_prompt}{examples_text}"
 
@@ -82,11 +90,23 @@ class PersonasService:
         Returns model parameters customized for the selected persona
 
         Args:
-            persona: The persona to use ("elev", "profesor", or "parinte")
+            persona: The persona to use (language agnostic)
 
         Returns:
             dict: Model parameters for the specified persona
         """
+        # Normalize persona names to Romanian keys for parameter lookup
+        persona_map = {
+            "student": "elev",
+            "teacher": "profesor",
+            "parent": "parinte",
+            "elev": "elev",
+            "profesor": "profesor", 
+            "parinte": "parinte"
+        }
+        
+        normalized_persona = persona_map.get(persona, "elev")
+        
         parameters = {
             "elev": {
                 "temperature": 0.7,  # More creative for students
@@ -101,22 +121,41 @@ class PersonasService:
                 "max_tokens": 1000
             }
         }
-        return parameters.get(persona, parameters["elev"])
+        return parameters.get(normalized_persona, parameters["elev"])
 
     @staticmethod
-    def get_persona_description(persona: str) -> str:
+    def get_persona_description(persona: str, language: str = 'ro') -> str:
         """
         Returns a description of the selected persona
 
         Args:
             persona: The persona to describe
+            language: The language for the description ('ro' or 'en')
 
         Returns:
             str: Description of the specified persona
         """
-        descriptions = {
-            "elev": "Asistent pentru elevi - oferă explicații simple și încurajatoare",
-            "profesor": "Asistent pentru profesori - oferă informații metodologice și academice",
-            "parinte": "Asistent pentru părinți - oferă sfaturi practice pentru sprijinirea copiilor"
-        }
-        return descriptions.get(persona, descriptions["elev"])
+        if language == 'en':
+            descriptions = {
+                "student": "Assistant for school students (grades 1-12) - provides simple and encouraging explanations",
+                "teacher": "Assistant for teachers - provides methodological and academic information",
+                "parent": "Assistant for parents - provides practical advice for supporting children",
+                # Also support Romanian keys for English descriptions
+                "elev": "Assistant for school students (grades 1-12) - provides simple and encouraging explanations",
+                "profesor": "Assistant for teachers - provides methodological and academic information",
+                "parinte": "Assistant for parents - provides practical advice for supporting children"
+            }
+            default_key = "student"
+        else:  # Romanian
+            descriptions = {
+                "elev": "Asistent pentru elevi de școală (clasele 1-12) - oferă explicații simple și încurajatoare",
+                "profesor": "Asistent pentru profesori - oferă informații metodologice și academice",
+                "parinte": "Asistent pentru părinți - oferă sfaturi practice pentru sprijinirea copiilor",
+                # Also support English keys for Romanian descriptions
+                "student": "Asistent pentru elevi de școală (clasele 1-12) - oferă explicații simple și încurajatoare",
+                "teacher": "Asistent pentru profesori - oferă informații metodologice și academice",
+                "parent": "Asistent pentru părinți - oferă sfaturi practice pentru sprijinirea copiilor"
+            }
+            default_key = "elev"
+            
+        return descriptions.get(persona, descriptions[default_key])

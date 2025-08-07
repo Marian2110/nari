@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import List, Literal
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel
 
@@ -11,7 +11,7 @@ class ChatMessage(BaseModel):
 
 class RequestBody(BaseModel):
     messages: List[ChatMessage]
-    persona: Literal["elev", "profesor", "parinte"]
+    persona: Literal["elev", "profesor", "parinte", "student", "teacher", "parent"]
 
 
 class ChatResponse(BaseModel):

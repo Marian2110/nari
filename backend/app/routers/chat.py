@@ -32,7 +32,8 @@ async def _handle_rag_logic(
         chat_history: ChatHistoryService,
         session_id: str,
         user_query: str,
-        system_prompt: str
+        system_prompt: str,
+        persona: str = 'elev'
 ) -> tuple:
     """Handle RAG logic and return enhanced prompt and sources.
     
@@ -54,7 +55,7 @@ async def _handle_rag_logic(
 
             logging.debug(f"🔍 Calling conversation-aware RAG with {len(conversation_messages)} messages and {len(previous_sources)} previous sources")
             context_data = await rag_service.enhance_prompt_with_conversation_context(
-                user_query, conversation_messages, previous_sources
+                user_query, conversation_messages, previous_sources, persona
             )
 
             # Handle no-context response
@@ -73,7 +74,7 @@ async def _handle_rag_logic(
         except Exception as conv_error:
             logging.warning(f"🔍 Conversation-aware RAG failed, falling back to simple RAG: {str(conv_error)}")
             try:
-                return await _fallback_to_simple_rag(rag_service, user_query, system_prompt)
+                return await _fallback_to_simple_rag(rag_service, user_query, system_prompt, persona)
             except Exception as fallback_error:
                 logging.error(f"🔍 Both conversation and fallback RAG failed: {str(fallback_error)}")
                 raise Exception(f"RAG service unavailable: {str(fallback_error)}")
@@ -117,11 +118,11 @@ def _should_return_no_context(context_data: dict) -> bool:
             context_data.get("no_context_message"))
 
 
-async def _fallback_to_simple_rag(rag_service: RAGService, user_query: str, system_prompt: str) -> tuple:
+async def _fallback_to_simple_rag(rag_service: RAGService, user_query: str, system_prompt: str, persona: str = 'elev') -> tuple:
     """Fallback to simple RAG when conversation-aware RAG fails."""
     logging.debug(f"🔍 Trying fallback simple RAG for query: '{user_query[:100]}{'...' if len(user_query) > 100 else ''}'")
     
-    context_data = await rag_service.enhance_prompt_with_context(user_query)
+    context_data = await rag_service.enhance_prompt_with_context(user_query, persona)
 
     if not context_data["has_context"]:
         logging.info(f"🔍 Simple RAG also found no context, returning no-context response")
@@ -283,7 +284,7 @@ async def process_chat_message(
     # Handle RAG logic
     try:
         rag_result = await _handle_rag_logic(
-            use_rag, rag_service, chat_history, final_session_id, user_query, system_prompt
+            use_rag, rag_service, chat_history, final_session_id, user_query, system_prompt, persona
         )
 
         # Check if no context was found

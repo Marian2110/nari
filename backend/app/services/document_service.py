@@ -232,8 +232,8 @@ class DocumentProcessingService:
         
         Always connects to ChromaDB server running in Docker container.
         """
-        # Initialize helper components
-        self.document_chunker = DocumentChunker(chunk_size=1000, chunk_overlap=200)
+        # Initialize helper components - IMPROVED CHUNKING for educational content
+        self.document_chunker = DocumentChunker(chunk_size=500, chunk_overlap=100)
         self.blob_storage = BlobStorageManager(
             settings.AZURE_STORAGE_CONNECTION_STRING,
             settings.AZURE_STORAGE_CONTAINER_NAME

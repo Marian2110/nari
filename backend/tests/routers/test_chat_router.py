@@ -482,3 +482,52 @@ async def test_get_sessions_error_handling(mock_chat_history_service):
 
     assert response.status_code == 500
     assert response.json()["error"] == "Failed to retrieve chat sessions"
+
+
+@pytest.mark.asyncio
+async def test_english_persona_chat(override_dependencies):
+    """Test chat with English personas"""
+    mock_personas_service, mock_openai_service, mock_rag_service = override_dependencies
+
+    async def mock_stream_generator():
+        yield "This "
+        yield "is "
+        yield "a "
+        yield "test "
+        yield "response."
+
+    mock_personas_service.get_system_prompt.return_value = "You are Narada, an educational assistant..."
+    mock_personas_service.get_model_parameters.return_value = {
+        "temperature": 0.7,
+        "max_tokens": 800
+    }
+
+    mock_rag_service.enhance_prompt_with_conversation_context = AsyncMock(return_value={
+        "has_context": True,
+        "context": "Test context",
+        "sources": ["Doc1.pdf"],
+        "allow_conversation": True
+    })
+    mock_rag_service.format_conversation_prompt = Mock(return_value="Enhanced prompt")
+
+    mock_openai_service.stream_chat_completion = AsyncMock()
+    mock_openai_service.stream_chat_completion.return_value = mock_stream_generator()
+
+    test_request = {
+        "messages": [
+            {"role": "user", "content": "How can I improve my study habits?"}
+        ],
+        "persona": "student"
+    }
+
+    async with AsyncClient(app=app, base_url="http://test") as ac:
+        response = await ac.post(
+            "/api/v1/chat",
+            json=test_request,
+            headers={"session_id": "test_english_session"}
+        )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert response.headers["x-session-id"] == "test_english_session"
+    assert response.headers["x-persona"] == "student"

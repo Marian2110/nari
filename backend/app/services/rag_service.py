@@ -15,35 +15,402 @@ class RAGService:
     def __init__(self, document_service: DocumentProcessingService):
         """Initialize the RAG service"""
         self.document_service = document_service
-        self.top_k_results = 5
-        self.similarity_threshold = 0.7
-        self.follow_up_threshold = 0.5  # Lower threshold for follow-up questions
+        self.top_k_results = 8  # Increased for more options
+        
+        # IMPROVED THRESHOLDS - much more permissive
+        self.similarity_threshold = 0.4  # Reduced from 0.7 - main threshold
+        self.follow_up_threshold = 0.25  # Reduced from 0.5 - for follow-ups
+        self.high_confidence_threshold = 0.6  # New - for high confidence answers
+        self.medium_confidence_threshold = 0.4  # New - for medium confidence
+        
+        # CONTEXT MANAGEMENT
+        self.max_context_tokens = 3000  # Token limit for context
 
         self.no_context_message = "Nu am găsit informații relevante în documentele mele pentru această întrebare. Te rog să reformulezi sau să încerci o altă întrebare legată de materialele educaționale disponibile."
+        
+        # QUERY PREPROCESSING - Educational patterns
+        self.educational_patterns = {
+            'ce este': 'definiție concept explicare',
+            'ce sunt': 'definiție concepte explicare',
+            'cum să': 'proces metodă procedură ghid',
+            'cum pot': 'proces metodă procedură ghid',
+            'cum functioneaza': 'functionare mecanism proces',
+            'de ce': 'cauză motiv explicație',
+            'pentru ce': 'scop obiectiv motivație',
+            'când': 'timp perioadă moment',
+            'unde': 'locație situație context loc',
+            'cine': 'persoană responsabil',
+            'care sunt': 'listă enumerare exemple',
+            'exemple': 'exemplificare ilustrare cazuri',
+            'diferența': 'comparație contrast deosebire',
+            'avantaje': 'beneficii pozitive plus',
+            'dezavantaje': 'negative minus probleme'
+        }
+        
+        # PERSONA CONTEXT
+        self.persona_context = {
+            'elev': 'explicație simplă exemple practice exerciții',
+            'profesor': 'metodologie pedagogică resurse didactice strategii predare',
+            'parinte': 'ghidare sprijin acasă progres dezvoltare copil'
+        }
+        
+        # QUERY EXPANSION - Synonyms and related terms
+        self.educational_synonyms = {
+            'elevi': ['studenți', 'cursanți', 'școlarați', 'copii', 'tineri'],
+            'profesor': ['cadru didactic', 'învățător', 'educator', 'dascăl', 'mentor'],
+            'învățare': ['educație', 'instruire', 'pregătire', 'formare', 'dezvoltare'],
+            'școală': ['instituție educațională', 'unitate școlară', 'liceu', 'gimnaziu'],
+            'cunoștințe': ['informații', 'noțiuni', 'concepte', 'știință', 'erudiție'],
+            'metodă': ['tehnică', 'procedură', 'abordare', 'strategie', 'mod'],
+            'evaluare': ['notare', 'apreciere', 'verificare', 'testare', 'măsurare'],
+            'comportament': ['atitudine', 'conduită', 'ținută', 'manifestare'],
+            'dezvoltare': ['creștere', 'evoluție', 'progres', 'maturizare', 'formare'],
+            'comunicare': ['dialog', 'interacțiune', 'schimb', 'conversație', 'discuție']
+        }
+        
+        # CONTEXTUAL TERMS for semantic expansion
+        self.contextual_terms = {
+            'climat': ['atmosferă', 'mediu', 'ambianță', 'context', 'cadru'],
+            'prietenos': ['pozitiv', 'plăcut', 'primitor', 'deschis', 'călduros'],
+            'relații': ['legături', 'conexiuni', 'rapoarte', 'interacțiuni'],
+            'motivație': ['interes', 'dorință', 'entuziasm', 'angajament'],
+            'performanță': ['rezultate', 'realizări', 'succese', 'progres']
+        }
+    
+    def preprocess_query(self, query: str, persona: str = 'elev') -> str:
+        """Preprocessing query pentru rezultate mai bune
+        
+        Args:
+            query: Query original
+            persona: Persona utilizatorului (elev, profesor, parinte)
+            
+        Returns:
+            Enhanced query cu context educațional
+        """
+        enhanced_query = query.lower()
+        original_query = query
+        
+        logger.debug(f"🔍 RAG: Preprocessing query for persona '{persona}': '{query[:100]}{'...' if len(query) > 100 else ''}'")
+        
+        # Add educational context based on patterns
+        for pattern, enhancement in self.educational_patterns.items():
+            if pattern in enhanced_query:
+                enhanced_query = f"{original_query} {enhancement}"
+                logger.debug(f"🔍 RAG: Enhanced query with pattern '{pattern}' -> added '{enhancement}'")
+                break  # Only first match to avoid over-enhancement
+                
+        # Add persona-specific context
+        if persona in self.persona_context:
+            persona_enhancement = self.persona_context[persona]
+            enhanced_query = f"{enhanced_query} {persona_enhancement}"
+            logger.debug(f"🔍 RAG: Added persona context for '{persona}': '{persona_enhancement}'")
+        
+        # If query was enhanced, log the improvement
+        if enhanced_query != original_query:
+            logger.info(f"🔍 RAG: Query enhanced from '{original_query[:50]}...' to include educational context")
+            logger.info(f"🔍 RAG: Enhanced query: '{enhanced_query[:100]}{'...' if len(enhanced_query) > 100 else ''}'")
+        else:
+            logger.info(f"🔍 RAG: Query not enhanced - no matching patterns found for: '{query[:50]}{'...' if len(query) > 50 else ''}'")
+            
+        return enhanced_query if enhanced_query != original_query else original_query
+    
+    def expand_query_with_synonyms(self, query: str, max_expansions: int = 2) -> str:
+        """Expand query cu sinonime și termeni contextuali
+        
+        Args:
+            query: Query original
+            max_expansions: Numărul maxim de expansiuni per termen
+            
+        Returns:
+            Expanded query cu sinonime relevante
+        """
+        expanded_terms = []
+        query_lower = query.lower()
+        
+        # Search for educational synonyms
+        for term, synonyms in self.educational_synonyms.items():
+            if term in query_lower:
+                # Add best synonyms (limited by max_expansions)
+                selected_synonyms = synonyms[:max_expansions]
+                expanded_terms.extend(selected_synonyms)
+                logger.info(f"🔍 RAG: Expanded '{term}' with synonyms: {selected_synonyms}")
+        
+        # Search for contextual terms
+        for term, contexts in self.contextual_terms.items():
+            if term in query_lower:
+                # Add contextual terms (limited by max_expansions)
+                selected_contexts = contexts[:max_expansions]
+                expanded_terms.extend(selected_contexts)
+                logger.info(f"🔍 RAG: Added contextual terms for '{term}': {selected_contexts}")
+        
+        if expanded_terms:
+            expanded_query = f"{query} {' '.join(expanded_terms)}"
+            logger.info(f"🔍 RAG: Query expansion applied: '{query}' → '{expanded_query[:100]}{'...' if len(expanded_query) > 100 else ''}'")
+            return expanded_query
+        else:
+            logger.info(f"🔍 RAG: No synonym expansion applied for: '{query[:50]}{'...' if len(query) > 50 else ''}'")
+            return query
+    
+    def hybrid_search(self, vector_results: list, keyword_matches: list, alpha: float = 0.7) -> list:
+        """Combine vector similarity cu keyword matching pentru rezultate hibride
+        
+        Args:
+            vector_results: Rezultate din similarity search
+            keyword_matches: Rezultate din keyword matching 
+            alpha: Weight pentru vector scores (1-alpha pentru keyword)
+            
+        Returns:
+            Combined și reranked rezultate
+        """
+        # Create combined scoring
+        combined_docs = {}
+        
+        # Process vector results
+        for doc in vector_results:
+            doc_id = f"{doc['metadata']['source']}_{hash(doc['content'])}"
+            combined_docs[doc_id] = {
+                'content': doc['content'],
+                'metadata': doc['metadata'],
+                'vector_score': doc['score'],
+                'keyword_score': 0.0,  # Default
+                'doc_obj': doc
+            }
+        
+        # Process keyword matches and boost scores
+        for match in keyword_matches:
+            doc_id = f"{match['metadata']['source']}_{hash(match['content'])}"
+            if doc_id in combined_docs:
+                # Document found in both - boost it
+                combined_docs[doc_id]['keyword_score'] = match.get('keyword_score', 0.8)
+            else:
+                # Keyword-only match
+                combined_docs[doc_id] = {
+                    'content': match['content'],
+                    'metadata': match['metadata'],
+                    'vector_score': 0.3,  # Lower base score for keyword-only
+                    'keyword_score': match.get('keyword_score', 0.8),
+                    'doc_obj': match
+                }
+        
+        # Calculate hybrid scores
+        hybrid_results = []
+        for doc_data in combined_docs.values():
+            hybrid_score = (
+                alpha * doc_data['vector_score'] + 
+                (1 - alpha) * doc_data['keyword_score']
+            )
+            
+            # Create result doc with hybrid score
+            hybrid_doc = doc_data['doc_obj'].copy()
+            hybrid_doc['score'] = hybrid_score
+            hybrid_doc['vector_score'] = doc_data['vector_score']
+            hybrid_doc['keyword_score'] = doc_data['keyword_score']
+            
+            hybrid_results.append(hybrid_doc)
+        
+        # Sort by hybrid score descending
+        hybrid_results.sort(key=lambda x: x['score'], reverse=True)
+        
+        logger.info(f"🔍 RAG: Hybrid search combined {len(vector_results)} vector + {len(keyword_matches)} keyword results → {len(hybrid_results)} total")
+        
+        return hybrid_results
+    
+    def extract_keywords(self, query: str, min_length: int = 3) -> list:
+        """Extract keywords din query pentru keyword matching
+        
+        Args:
+            query: Query original
+            min_length: Lungimea minimă a keyword-urilor
+            
+        Returns:
+            Lista de keywords relevante
+        """
+        import re
+        
+        # Remove punctuation and split
+        words = re.findall(r'\b\w+\b', query.lower())
+        
+        # Filter stopwords (basic Romanian stopwords)
+        stopwords = {
+            'și', 'sau', 'dar', 'că', 'de', 'la', 'în', 'cu', 'pe', 'pentru', 
+            'din', 'prin', 'către', 'despre', 'după', 'înainte', 'între',
+            'acest', 'această', 'acestea', 'aceste', 'un', 'una', 'unei',
+            'ce', 'cum', 'când', 'unde', 'cine', 'care', 'al', 'a', 'ai', 'ale'
+        }
+        
+        keywords = [
+            word for word in words 
+            if len(word) >= min_length and word not in stopwords
+        ]
+        
+        logger.info(f"🔍 RAG: Extracted {len(keywords)} keywords from query: {keywords}")
+        return keywords
+    
+    async def advanced_query_processing(self, query: str, persona: str = 'elev', use_hybrid: bool = True) -> Dict[str, Any]:
+        """Advanced query processing cu toate funcționalitățile Phase 2
+        
+        Args:
+            query: Query original
+            persona: Persona utilizatorului
+            use_hybrid: Activează hybrid search
+            
+        Returns:
+            Dictionary cu rezultate procesate și metadate
+        """
+        logger.info(f"🚀 RAG: Starting advanced query processing for: '{query[:50]}{'...' if len(query) > 50 else ''}'")
+        
+        # STEP 1: Query Preprocessing
+        enhanced_query = self.preprocess_query(query, persona)
+        
+        # STEP 2: Query Expansion with Synonyms
+        expanded_query = self.expand_query_with_synonyms(enhanced_query)
+        
+        # STEP 3: Vector Similarity Search
+        vector_results = self.document_service.similarity_search(expanded_query, k=self.top_k_results)
+        logger.info(f"🚀 RAG: Vector search returned {len(vector_results)} results")
+        
+        if not use_hybrid:
+            # Return vector results only
+            return {
+                'results': vector_results,
+                'method': 'vector_only',
+                'original_query': query,
+                'enhanced_query': enhanced_query,
+                'expanded_query': expanded_query
+            }
+        
+        # STEP 4: Keyword Extraction for Hybrid Search
+        keywords = self.extract_keywords(query)
+        
+        # STEP 5: Simulate Keyword Matching (basic implementation)
+        # În producție, aceasta ar trebui să fie o căutare reală în text
+        keyword_results = []
+        if keywords:
+            for doc in vector_results:
+                # Calculate keyword score based on term frequency
+                content_lower = doc['content'].lower()
+                keyword_score = 0.0
+                
+                for keyword in keywords:
+                    if keyword in content_lower:
+                        # Simple TF calculation
+                        tf = content_lower.count(keyword) / len(content_lower.split())
+                        keyword_score += tf * 0.5  # Weight factor
+                
+                # Normalize keyword score
+                if keyword_score > 0:
+                    doc_copy = doc.copy()
+                    doc_copy['keyword_score'] = min(keyword_score, 1.0)  # Cap at 1.0
+                    keyword_results.append(doc_copy)
+        
+        logger.info(f"🚀 RAG: Keyword matching found {len(keyword_results)} results")
+        
+        # STEP 6: Hybrid Search Combination
+        if keyword_results:
+            hybrid_results = self.hybrid_search(vector_results, keyword_results, alpha=0.7)
+        else:
+            hybrid_results = vector_results
+            logger.info(f"🚀 RAG: No keyword matches found, using vector results only")
+        
+        logger.info(f"🚀 RAG: Advanced processing complete: {len(hybrid_results)} final results")
+        
+        return {
+            'results': hybrid_results,
+            'method': 'hybrid' if keyword_results else 'vector_fallback',
+            'original_query': query,
+            'enhanced_query': enhanced_query,
+            'expanded_query': expanded_query,
+            'keywords': keywords,
+            'vector_count': len(vector_results),
+            'keyword_count': len(keyword_results)
+        }
+    
+    def intelligent_context_truncation(self, filtered_docs: list, max_tokens: int = 3000) -> str:
+        """Intelligent truncation care păstrează cele mai relevante informații
+        
+        Args:
+            filtered_docs: Lista documentelor filtrate cu scores
+            max_tokens: Numărul maxim de tokens pentru context
+            
+        Returns:
+            Context inteligent trunchiat
+        """
+        # Sort by score descending pentru cele mai relevante informații
+        sorted_docs = sorted(filtered_docs, key=lambda x: x['score'], reverse=True)
+        
+        context_parts = []
+        estimated_tokens = 0
+        truncated_count = 0
+        
+        for doc in sorted_docs:
+            content = doc['content']
+            source = doc['metadata']['source']
+            
+            # Rough token estimation (4 chars = 1 token for Romanian)
+            doc_header = f"Document: {source}\nContent: "
+            content_tokens = len(content) // 4
+            header_tokens = len(doc_header) // 4
+            total_doc_tokens = content_tokens + header_tokens
+            
+            if estimated_tokens + total_doc_tokens > max_tokens:
+                # Calculate remaining space
+                remaining_tokens = max_tokens - estimated_tokens - header_tokens
+                
+                if remaining_tokens > 100:  # Only if meaningful space left
+                    truncated_content = content[:remaining_tokens * 4] + "..."
+                    context_parts.append(f"{doc_header}{truncated_content}")
+                    truncated_count += 1
+                    logger.info(f"📏 RAG: Truncated document chunk to fit token limit")
+                
+                # Stop processing more documents
+                break
+                
+            context_parts.append(f"{doc_header}{content}")
+            estimated_tokens += total_doc_tokens
+            
+        final_context = "\n\n".join(context_parts)
+        logger.info(f"📏 RAG: Context built with {len(context_parts)} chunks (~{estimated_tokens} tokens), {truncated_count} truncated")
+        
+        return final_context
 
-    async def enhance_prompt_with_context(self, query: str) -> Dict[str, Any]:
+    async def enhance_prompt_with_context(self, query: str, persona: str = 'elev') -> Dict[str, Any]:
         """
         Enhance the prompt with relevant context from the vector store
 
         Args:
             query: The user's question
+            persona: The user persona (elev, profesor, parinte)
 
         Returns:
             Dictionary with enhanced system prompt and context used
         """
-        logger.info(f"🤖 RAG: Starting simple context enhancement for query: '{query[:100]}{'...' if len(query) > 100 else ''}'")
+        logger.info(f"🤖 RAG: Starting context enhancement for query: '{query[:100]}{'...' if len(query) > 100 else ''}'")
         
         try:
-            relevant_docs = self.document_service.similarity_search(query, k=self.top_k_results)
+            # ADVANCED QUERY PROCESSING - Phase 2 features
+            processed_query = await self.advanced_query_processing(query, persona)
+            
+            relevant_docs = processed_query['results']
             logger.debug(f"🤖 RAG: Found {len(relevant_docs)} documents from similarity search")
 
+            # ENHANCED LOGGING for debugging
+            if relevant_docs:
+                scores = [doc["score"] for doc in relevant_docs]
+                logger.info(f"🤖 RAG: Score distribution: max={max(scores):.3f}, min={min(scores):.3f}, avg={sum(scores)/len(scores):.3f}")
+                
+                # Log confidence tiers
+                high_conf = [doc for doc in relevant_docs if doc["score"] >= self.high_confidence_threshold]
+                medium_conf = [doc for doc in relevant_docs if doc["score"] >= self.medium_confidence_threshold]
+                logger.info(f"🤖 RAG: Confidence tiers - High: {len(high_conf)}, Medium: {len(medium_conf)}, Total: {len(relevant_docs)}")
+            
             filtered_docs = [doc for doc in relevant_docs if doc["score"] >= self.similarity_threshold]
             logger.info(f"🤖 RAG: {len(filtered_docs)} of {len(relevant_docs)} documents passed similarity threshold ({self.similarity_threshold})")
             
             # Log threshold filtering details if no docs pass
             if relevant_docs and not filtered_docs:
                 max_score = max(doc["score"] for doc in relevant_docs)
-                logger.info(f"🤖 RAG: All documents below threshold - highest score was {max_score:.3f} vs required {self.similarity_threshold}")
+                logger.warning(f"🤖 RAG: ⚠️  All documents below threshold! Highest score: {max_score:.3f} vs required {self.similarity_threshold}")
+                logger.info(f"🤖 RAG: 💡 Consider lowering threshold or improving query preprocessing")
 
             if not filtered_docs:
                 logger.info(f"🤖 RAG: No relevant documents found for query - returning no-context response")
@@ -68,8 +435,8 @@ class RAGService:
                     
             logger.info(f"🤖 RAG: Successfully enhanced context with {len(filtered_docs)} chunks from {len(sources)} unique sources")
 
-            context = "\n\n".join([f"Document: {doc['metadata']['source']}\nContent: {doc['content']}"
-                                   for doc in filtered_docs])
+            # INTELLIGENT CONTEXT TRUNCATION
+            context = self.intelligent_context_truncation(filtered_docs, self.max_context_tokens)
 
             return {
                 "has_context": True,
@@ -116,7 +483,8 @@ class RAGService:
             self, 
             query: str, 
             conversation_messages: list, 
-            previous_sources: list = None
+            previous_sources: list = None,
+            persona: str = 'elev'
     ) -> Dict[str, Any]:
         """
         Enhanced context retrieval that considers conversation flow.
@@ -139,7 +507,7 @@ class RAGService:
             logger.debug(f"🤖 RAG: Previous sources available: {len(previous_sources) if previous_sources else 0}")
             
             # Get current context
-            current_context = await self.enhance_prompt_with_context(query)
+            current_context = await self.enhance_prompt_with_context(query, persona)
             
             # If first question and no context found, return no-context response
             if is_first_question and not current_context["has_context"]:
