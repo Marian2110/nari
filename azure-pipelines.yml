@@ -4,7 +4,7 @@
 trigger:
   branches:
     include:
-    - main
+    - master
     - develop
   paths:
     exclude:
@@ -83,31 +83,40 @@ stages:
           
           echo "Container Registry created: $ACR_LOGIN_SERVER"
     
-    # Build and Push Backend Image
-    - task: Docker@2
-      displayName: 'Build Backend Image'
+    # Build and Push Backend Image using Azure CLI
+    - task: AzureCLI@2
+      displayName: 'Build and Push Backend Image'
       inputs:
-        containerRegistry: '$(containerRegistryName)'
-        repository: '$(backendImageName)'
-        command: 'buildAndPush'
-        Dockerfile: './backend/Dockerfile'
-        buildContext: './backend'
-        tags: |
-          $(imageTag)
-          latest
+        azureSubscription: $(azureSubscription)
+        scriptType: 'bash'
+        scriptLocation: 'inlineScript'
+        inlineScript: |
+          echo "Building backend image..."
+          ACR_LOGIN_SERVER=$(acrLoginServer)
+          
+          # Login to ACR
+          az acr login --name $(containerRegistryName)
+          
+          # Build and push backend
+          docker build -t $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) -t $ACR_LOGIN_SERVER/$(backendImageName):latest ./backend
+          docker push $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag)
+          docker push $ACR_LOGIN_SERVER/$(backendImageName):latest
     
-    # Build and Push Frontend Image
-    - task: Docker@2
-      displayName: 'Build Frontend Image'
+    # Build and Push Frontend Image using Azure CLI
+    - task: AzureCLI@2
+      displayName: 'Build and Push Frontend Image'
       inputs:
-        containerRegistry: '$(containerRegistryName)'
-        repository: '$(frontendImageName)'
-        command: 'buildAndPush'
-        Dockerfile: './frontend/Dockerfile'
-        buildContext: './frontend'
-        tags: |
-          $(imageTag)
-          latest
+        azureSubscription: $(azureSubscription)
+        scriptType: 'bash'
+        scriptLocation: 'inlineScript'
+        inlineScript: |
+          echo "Building frontend image..."
+          ACR_LOGIN_SERVER=$(acrLoginServer)
+          
+          # Build and push frontend
+          docker build -t $ACR_LOGIN_SERVER/$(frontendImageName):$(imageTag) -t $ACR_LOGIN_SERVER/$(frontendImageName):latest ./frontend
+          docker push $ACR_LOGIN_SERVER/$(frontendImageName):$(imageTag)
+          docker push $ACR_LOGIN_SERVER/$(frontendImageName):latest
     
     # Save build artifacts for deployment stage
     - task: PublishBuildArtifacts@1
