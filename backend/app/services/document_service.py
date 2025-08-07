@@ -14,6 +14,7 @@ from langchain_community.document_loaders import (
     PyPDFLoader,
     UnstructuredPDFLoader,
     Docx2txtLoader,
+    UnstructuredWordDocumentLoader,
     UnstructuredImageLoader
 )
 from langchain_community.vectorstores import Chroma
@@ -46,7 +47,7 @@ class DocumentLoaderFactory:
         if file_extension == ".pdf":
             return cls._create_pdf_loader(file_path)
         elif file_extension in [".docx", ".doc"]:
-            return Docx2txtLoader(str(file_path))
+            return cls._create_docx_loader(file_path)
         elif file_extension in [".jpg", ".jpeg", ".png"]:
             return UnstructuredImageLoader(str(file_path), mode="elements")
         else:
@@ -61,6 +62,21 @@ class DocumentLoaderFactory:
         except Exception as e:
             logger.warning(f"UnstructuredPDFLoader failed: {e}. Trying PyPDFLoader.")
             return PyPDFLoader(str(file_path))
+    
+    @staticmethod
+    def _create_docx_loader(file_path: Path):
+        """Create DOCX loader with fallback strategy"""
+        try:
+            # Try Docx2txtLoader first (requires docx2txt)
+            return Docx2txtLoader(str(file_path))
+        except Exception as e:
+            logger.warning(f"Docx2txtLoader failed: {e}. Trying UnstructuredWordDocumentLoader.")
+            # Fallback to UnstructuredWordDocumentLoader
+            try:
+                return UnstructuredWordDocumentLoader(str(file_path))
+            except Exception as e2:
+                logger.error(f"All DOCX loaders failed: {e2}")
+                raise ValueError(f"Cannot process DOCX file {file_path}. Error: {e2}")
     
     @classmethod
     def get_supported_extensions(cls) -> List[str]:
