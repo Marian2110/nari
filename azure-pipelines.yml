@@ -1,0 +1,386 @@
+# Azure DevOps Pipeline pentru Narada Monorepo
+# Deploy complet cu Docker containers în Azure Container Apps
+
+trigger:
+  branches:
+    include:
+    - main
+    - develop
+  paths:
+    exclude:
+    - README.md
+    - docs/*
+
+variables:
+  # Azure Configuration
+  azureSubscription: 'CEERDCACAZURE' # Numele service connection-ului
+  resourceGroupName: 'RG_ERDC_Gen_AI_Hackaton_Team2'
+  location: 'germanywestcentral'
+  
+  # Container Apps Configuration
+  containerRegistryName: 'naradaregistry$(Build.BuildId)'
+  containerAppEnvironment: 'narada-env-$(Build.BuildId)'
+  keyVaultName: 'narada-kv-$(Build.BuildId)'
+  
+  # Docker Images
+  backendImageName: 'narada-backend'
+  frontendImageName: 'narada-frontend'
+  imageTag: '$(Build.BuildId)'
+
+# Variable Groups (configurate în Azure DevOps UI)
+# - narada-secrets: conține override-uri pentru development/testing
+# - azure-ai-config: configurații pentru AI services
+
+stages:
+- stage: Build
+  displayName: 'Build and Push Images'
+  jobs:
+  - job: BuildImages
+    displayName: 'Build Docker Images'
+    pool:
+      vmImage: 'ubuntu-latest'
+    
+    steps:
+    # Checkout code
+    - checkout: self
+      fetchDepth: 1
+    
+    # Azure CLI Login
+    - task: AzureCLI@2
+      displayName: 'Azure CLI Login'
+      inputs:
+        azureSubscription: $(azureSubscription)
+        scriptType: 'bash'
+        scriptLocation: 'inlineScript'
+        inlineScript: |
+          echo "Logged in to Azure"
+          az account show
+    
+    # Create Azure Container Registry
+    - task: AzureCLI@2
+      displayName: 'Create Container Registry'
+      inputs:
+        azureSubscription: $(azureSubscription)
+        scriptType: 'bash'
+        scriptLocation: 'inlineScript'
+        inlineScript: |
+          echo "Creating Container Registry..."
+          az acr create \
+            --resource-group $(resourceGroupName) \
+            --name $(containerRegistryName) \
+            --sku Basic \
+            --admin-enabled true \
+            --location $(location)
+          
+          # Get registry credentials
+          ACR_LOGIN_SERVER=$(az acr show --name $(containerRegistryName) --resource-group $(resourceGroupName) --query loginServer --output tsv)
+          ACR_USERNAME=$(az acr credential show --name $(containerRegistryName) --query username --output tsv)
+          ACR_PASSWORD=$(az acr credential show --name $(containerRegistryName) --query passwords[0].value --output tsv)
+          
+          echo "##vso[task.setvariable variable=acrLoginServer;]$ACR_LOGIN_SERVER"
+          echo "##vso[task.setvariable variable=acrUsername;]$ACR_USERNAME"
+          echo "##vso[task.setvariable variable=acrPassword;isSecret=true]$ACR_PASSWORD"
+          
+          echo "Container Registry created: $ACR_LOGIN_SERVER"
+    
+    # Build and Push Backend Image
+    - task: Docker@2
+      displayName: 'Build Backend Image'
+      inputs:
+        containerRegistry: '$(containerRegistryName)'
+        repository: '$(backendImageName)'
+        command: 'buildAndPush'
+        Dockerfile: './backend/Dockerfile'
+        buildContext: './backend'
+        tags: |
+          $(imageTag)
+          latest
+    
+    # Build and Push Frontend Image
+    - task: Docker@2
+      displayName: 'Build Frontend Image'
+      inputs:
+        containerRegistry: '$(containerRegistryName)'
+        repository: '$(frontendImageName)'
+        command: 'buildAndPush'
+        Dockerfile: './frontend/Dockerfile'
+        buildContext: './frontend'
+        tags: |
+          $(imageTag)
+          latest
+    
+    # Save build artifacts for deployment stage
+    - task: PublishBuildArtifacts@1
+      displayName: 'Publish Pipeline Artifacts'
+      inputs:
+        pathToPublish: '.'
+        artifactName: 'source-code'
+
+- stage: Deploy
+  displayName: 'Deploy to Azure'
+  dependsOn: Build
+  condition: succeeded()
+  jobs:
+  - deployment: DeployContainerApps
+    displayName: 'Deploy Container Apps'
+    environment: 'narada-production' # Create this environment in Azure DevOps
+    pool:
+      vmImage: 'ubuntu-latest'
+    
+    variables:
+    - group: narada-secrets # Variable group cu secrets
+    - group: azure-ai-config # Variable group cu AI configuration
+    
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          # Download artifacts
+          - download: current
+            artifact: source-code
+          
+          # Get AI Services Configuration (AUTOMAT din Azure)
+          - task: AzureCLI@2
+            displayName: 'Get AI Services Configuration'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "🤖 Reading AI Services configuration from Azure..."
+                
+                # Caută AI services în resource group
+                OPENAI_RESOURCES=$(az cognitiveservices account list --resource-group $(resourceGroupName) --query "[?kind=='OpenAI']" --output json)
+                
+                if [ "$(echo $OPENAI_RESOURCES | jq length)" -gt 0 ]; then
+                  # Primul OpenAI resource pentru chat
+                  CHAT_ENDPOINT=$(echo $OPENAI_RESOURCES | jq -r '.[0].properties.endpoint')
+                  CHAT_RESOURCE_NAME=$(echo $OPENAI_RESOURCES | jq -r '.[0].name')
+                  CHAT_API_KEY=$(az cognitiveservices account keys list --name $CHAT_RESOURCE_NAME --resource-group $(resourceGroupName) --query key1 --output tsv)
+                  
+                  echo "##vso[task.setvariable variable=azureOpenAIEndpoint;]$CHAT_ENDPOINT"
+                  echo "##vso[task.setvariable variable=azureOpenAIApiKey;isSecret=true]$CHAT_API_KEY"
+                  
+                  # Al doilea pentru embeddings (dacă există)
+                  if [ "$(echo $OPENAI_RESOURCES | jq length)" -gt 1 ]; then
+                    EMBEDDING_ENDPOINT=$(echo $OPENAI_RESOURCES | jq -r '.[1].properties.endpoint')
+                    EMBEDDING_RESOURCE_NAME=$(echo $OPENAI_RESOURCES | jq -r '.[1].name')
+                    EMBEDDING_API_KEY=$(az cognitiveservices account keys list --name $EMBEDDING_RESOURCE_NAME --resource-group $(resourceGroupName) --query key1 --output tsv)
+                    
+                    echo "##vso[task.setvariable variable=azureEmbeddingEndpoint;]$EMBEDDING_ENDPOINT"
+                    echo "##vso[task.setvariable variable=azureEmbeddingApiKey;isSecret=true]$EMBEDDING_API_KEY"
+                  fi
+                fi
+                
+                # Caută storage accounts
+                STORAGE_ACCOUNTS=$(az storage account list --resource-group $(resourceGroupName) --query "[?contains(name, 'narada')]" --output json)
+                if [ "$(echo $STORAGE_ACCOUNTS | jq length)" -gt 0 ]; then
+                  STORAGE_NAME=$(echo $STORAGE_ACCOUNTS | jq -r '.[0].name')
+                  STORAGE_CONNECTION=$(az storage account show-connection-string --name $STORAGE_NAME --resource-group $(resourceGroupName) --query connectionString --output tsv)
+                  
+                  echo "##vso[task.setvariable variable=azureStorageConnection;isSecret=true]$STORAGE_CONNECTION"
+                fi
+                
+                echo "✅ AI Services configuration loaded"
+          
+          # Create Key Vault and store secrets
+          - task: AzureCLI@2
+            displayName: 'Setup Key Vault with Secrets'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "🔐 Creating Key Vault..."
+                az keyvault create \
+                  --name $(keyVaultName) \
+                  --resource-group $(resourceGroupName) \
+                  --location $(location) \
+                  --sku standard
+                
+                # Add secrets to Key Vault
+                echo "Adding secrets to Key Vault..."
+                
+                # Database secrets
+                az keyvault secret set --vault-name $(keyVaultName) --name "postgres-user" --value "narada_user"
+                az keyvault secret set --vault-name $(keyVaultName) --name "postgres-password" --value "narada_password"
+                az keyvault secret set --vault-name $(keyVaultName) --name "postgres-db" --value "narada_sessions"
+                
+                # AI secrets (from variables)
+                if [ ! -z "$(azureOpenAIApiKey)" ]; then
+                  az keyvault secret set --vault-name $(keyVaultName) --name "azure-openai-api-key" --value "$(azureOpenAIApiKey)"
+                  az keyvault secret set --vault-name $(keyVaultName) --name "azure-openai-endpoint" --value "$(azureOpenAIEndpoint)"
+                fi
+                
+                if [ ! -z "$(azureEmbeddingApiKey)" ]; then
+                  az keyvault secret set --vault-name $(keyVaultName) --name "azure-embedding-api-key" --value "$(azureEmbeddingApiKey)"
+                  az keyvault secret set --vault-name $(keyVaultName) --name "azure-embedding-endpoint" --value "$(azureEmbeddingEndpoint)"
+                fi
+                
+                if [ ! -z "$(azureStorageConnection)" ]; then
+                  az keyvault secret set --vault-name $(keyVaultName) --name "azure-storage-connection" --value "$(azureStorageConnection)"
+                fi
+                
+                echo "✅ Key Vault configured with secrets"
+          
+          # Create Container Apps Environment
+          - task: AzureCLI@2
+            displayName: 'Create Container Apps Environment'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "🌐 Creating Container Apps environment..."
+                az containerapp env create \
+                  --name $(containerAppEnvironment) \
+                  --resource-group $(resourceGroupName) \
+                  --location $(location)
+          
+          # Deploy Database Container
+          - task: AzureCLI@2
+            displayName: 'Deploy PostgreSQL Container'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "🗄️ Deploying PostgreSQL..."
+                az containerapp create \
+                  --name narada-postgres \
+                  --resource-group $(resourceGroupName) \
+                  --environment $(containerAppEnvironment) \
+                  --image postgres:15-alpine \
+                  --target-port 5432 \
+                  --ingress internal \
+                  --min-replicas 1 \
+                  --max-replicas 1 \
+                  --cpu 0.25 \
+                  --memory 0.5Gi \
+                  --env-vars \
+                    POSTGRES_USER=narada_user \
+                    POSTGRES_PASSWORD=narada_password \
+                    POSTGRES_DB=narada_sessions
+          
+          # Deploy ChromaDB Container
+          - task: AzureCLI@2
+            displayName: 'Deploy ChromaDB Container'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "🔍 Deploying ChromaDB..."
+                az containerapp create \
+                  --name narada-chroma \
+                  --resource-group $(resourceGroupName) \
+                  --environment $(containerAppEnvironment) \
+                  --image chromadb/chroma:1.0.8 \
+                  --target-port 8000 \
+                  --ingress internal \
+                  --min-replicas 1 \
+                  --max-replicas 1 \
+                  --cpu 0.25 \
+                  --memory 0.5Gi \
+                  --env-vars \
+                    IS_PERSISTENT=TRUE \
+                    ALLOW_RESET=TRUE
+          
+          # Deploy Backend Container App
+          - task: AzureCLI@2
+            displayName: 'Deploy Backend API'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "⚡ Deploying Backend API..."
+                
+                # Get registry credentials
+                ACR_USERNAME=$(az acr credential show --name $(containerRegistryName) --query username --output tsv)
+                ACR_PASSWORD=$(az acr credential show --name $(containerRegistryName) --query passwords[0].value --output tsv)
+                ACR_LOGIN_SERVER=$(az acr show --name $(containerRegistryName) --query loginServer --output tsv)
+                
+                # Get secrets from Key Vault
+                OPENAI_KEY=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-api-key --query value --output tsv)
+                OPENAI_ENDPOINT=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-endpoint --query value --output tsv)
+                
+                az containerapp create \
+                  --name narada-backend \
+                  --resource-group $(resourceGroupName) \
+                  --environment $(containerAppEnvironment) \
+                  --image $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) \
+                  --target-port 8080 \
+                  --ingress external \
+                  --min-replicas 1 \
+                  --max-replicas 3 \
+                  --cpu 0.5 \
+                  --memory 1Gi \
+                  --registry-server $ACR_LOGIN_SERVER \
+                  --registry-username $ACR_USERNAME \
+                  --registry-password $ACR_PASSWORD \
+                  --secrets \
+                    openai-api-key="$OPENAI_KEY" \
+                    openai-endpoint="$OPENAI_ENDPOINT" \
+                  --env-vars \
+                    PYTHONUNBUFFERED=1 \
+                    DATABASE_URL="postgresql://narada_user:narada_password@narada-postgres:5432/narada_sessions" \
+                    CHROMA_DB_HOST=narada-chroma \
+                    CHROMA_DB_PORT=8000 \
+                    AZURE_OPENAI_API_KEY=secretref:openai-api-key \
+                    AZURE_OPENAI_ENDPOINT=secretref:openai-endpoint \
+                    AZURE_OPENAI_API_VERSION=2024-12-01-preview \
+                    AZURE_OPENAI_DEPLOYMENT_NAME=gpt-35-turbo
+                
+                # Get backend URL
+                BACKEND_FQDN=$(az containerapp show --name narada-backend --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn --output tsv)
+                echo "##vso[task.setvariable variable=backendUrl;]https://$BACKEND_FQDN"
+          
+          # Deploy Frontend Container App
+          - task: AzureCLI@2
+            displayName: 'Deploy Frontend'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "🎨 Deploying Frontend..."
+                
+                ACR_USERNAME=$(az acr credential show --name $(containerRegistryName) --query username --output tsv)
+                ACR_PASSWORD=$(az acr credential show --name $(containerRegistryName) --query passwords[0].value --output tsv)
+                ACR_LOGIN_SERVER=$(az acr show --name $(containerRegistryName) --query loginServer --output tsv)
+                
+                az containerapp create \
+                  --name narada-frontend \
+                  --resource-group $(resourceGroupName) \
+                  --environment $(containerAppEnvironment) \
+                  --image $ACR_LOGIN_SERVER/$(frontendImageName):$(imageTag) \
+                  --target-port 80 \
+                  --ingress external \
+                  --min-replicas 1 \
+                  --max-replicas 3 \
+                  --cpu 0.25 \
+                  --memory 0.5Gi \
+                  --registry-server $ACR_LOGIN_SERVER \
+                  --registry-username $ACR_USERNAME \
+                  --registry-password $ACR_PASSWORD \
+                  --env-vars \
+                    NODE_ENV=production
+                
+                # Get frontend URL
+                FRONTEND_FQDN=$(az containerapp show --name narada-frontend --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn --output tsv)
+                echo "##vso[task.setvariable variable=frontendUrl;]https://$FRONTEND_FQDN"
+          
+          # Display deployment results
+          - task: AzureCLI@2
+            displayName: 'Deployment Summary'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "🎉 Deployment completed successfully!"
+                echo "📱 Frontend URL: $(frontendUrl)"
+                echo "🔗 Backend API: $(backendUrl)"
+                echo "🔐 Key Vault: $(keyVaultName)"
+                echo "🐳 Container Registry: $(containerRegistryName)"
