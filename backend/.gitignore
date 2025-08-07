@@ -1,4 +1,4 @@
-# Python
+# Python specific
 __pycache__/
 *.py[cod]
 *$py.class
@@ -20,31 +20,22 @@ wheels/
 .installed.cfg
 *.egg
 
-# Virtual Environment
+# Python Virtual Environments
 venv/
 env/
 ENV/
-.env
+.venv/
 .python-version
 
-# IDE specific files
-.idea/
-.vscode/
-*.swp
-*.swo
+# Python Testing & Coverage
+.pytest_cache/
+.coverage
+htmlcov/
 
-# Logs
-*.log
-
-# Local configuration
-.env.local
+# Python specific env files
 .env.development.local
 .env.test.local
 .env.production.local
 
-# macOS
-.DS_Store
-/.venv/
-/data/
-/.coverage
-/htmlcov/
+# Backend data directory
+data/

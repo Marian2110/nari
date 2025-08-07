@@ -1,5 +1,5 @@
 # Multi-stage build for Vue.js frontend
-FROM node:18-alpine AS build-stage
+FROM node:22-alpine AS build-stage
 
 # Set working directory
 WORKDIR /app

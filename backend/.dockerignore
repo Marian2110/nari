@@ -1,0 +1,36 @@
+# Python virtual environment (cea mai mare problemă - 1.4GB)
+.venv/
+venv/
+env/
+
+# Python bytecode and cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Development files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Git files
+.git/
+.gitignore
+
+# Environment files (vor fi handle-uite prin docker-compose env_file)
+.env
+.env.local
+
+# Data și uploads (vor fi montate ca volume-uri)
+data/
+uploads/
+
+# Documentation
+README.md

@@ -1,4 +1,17 @@
-venv/
-.venv/
+# IDE & Editors (common for all projects)
 .idea/
 .vscode/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs (common)
+*.log
+
+# Environment files (common)
+.env
+.env.local
+.env.*.local

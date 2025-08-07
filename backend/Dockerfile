@@ -17,7 +17,7 @@ ENV ANONYMIZED_TELEMETRY=False
 COPY ./app /app/app
 COPY ./main.py /app/main.py
 
-# Expose port 8000 to the outside world
+# Expose port 8080 to the outside world
 EXPOSE 8080
 
 # Command to run the application
