@@ -200,37 +200,76 @@ stages:
               scriptType: 'bash'
               scriptLocation: 'inlineScript'
               inlineScript: |
-                echo "🔐 Creating Key Vault..."
-                az keyvault create \
-                  --name $(keyVaultName) \
-                  --resource-group $(resourceGroupName) \
-                  --location $(location) \
-                  --sku standard
+                echo "🔐 Setting up Key Vault..."
                 
-                # Add secrets to Key Vault
+                # Check if Key Vault already exists
+                if az keyvault show --name $(keyVaultName) --resource-group $(resourceGroupName) >/dev/null 2>&1; then
+                  echo "✅ Key Vault $(keyVaultName) already exists"
+                else
+                  echo "🆕 Creating new Key Vault..."
+                  az keyvault create \
+                    --name $(keyVaultName) \
+                    --resource-group $(resourceGroupName) \
+                    --location $(location) \
+                    --sku standard
+                  
+                  # Grant permissions to Managed Identity (fix RBAC issue)
+                  echo "🔑 Granting Key Vault permissions to Managed Identity..."
+                  az role assignment create \
+                    --assignee "4edfe675-222b-4806-b272-559e7ee33fe7" \
+                    --role "Key Vault Secrets Officer" \
+                    --scope "/subscriptions/2d09387a-a754-4ceb-b018-f32815d117cc/resourceGroups/$(resourceGroupName)/providers/Microsoft.KeyVault/vaults/$(keyVaultName)" || true
+                  
+                  # Wait for permissions to propagate
+                  echo "Waiting for permissions to propagate..."
+                  sleep 30
+                fi
+                
+                # Add secrets to Key Vault (with retry logic)
                 echo "Adding secrets to Key Vault..."
                 
+                # Function to add secret with retry
+                add_secret_with_retry() {
+                  local secret_name=$1
+                  local secret_value=$2
+                  local max_attempts=3
+                  local attempt=1
+                  
+                  while [ $attempt -le $max_attempts ]; do
+                    if az keyvault secret set --vault-name $(keyVaultName) --name "$secret_name" --value "$secret_value" >/dev/null 2>&1; then
+                      echo "✅ Added secret: $secret_name"
+                      return 0
+                    else
+                      echo "⚠️ Attempt $attempt failed for $secret_name, retrying..."
+                      attempt=$((attempt + 1))
+                      sleep 10
+                    fi
+                  done
+                  echo "❌ Failed to add secret: $secret_name after $max_attempts attempts"
+                  return 1
+                }
+                
                 # Database secrets
-                az keyvault secret set --vault-name $(keyVaultName) --name "postgres-user" --value "narada_user"
-                az keyvault secret set --vault-name $(keyVaultName) --name "postgres-password" --value "narada_password"
-                az keyvault secret set --vault-name $(keyVaultName) --name "postgres-db" --value "narada_sessions"
+                add_secret_with_retry "postgres-user" "narada_user" || true
+                add_secret_with_retry "postgres-password" "narada_password" || true
+                add_secret_with_retry "postgres-db" "narada_sessions" || true
                 
                 # AI secrets (from variables)
                 if [ ! -z "$(azureOpenAIApiKey)" ]; then
-                  az keyvault secret set --vault-name $(keyVaultName) --name "azure-openai-api-key" --value "$(azureOpenAIApiKey)"
-                  az keyvault secret set --vault-name $(keyVaultName) --name "azure-openai-endpoint" --value "$(azureOpenAIEndpoint)"
+                  add_secret_with_retry "azure-openai-api-key" "$(azureOpenAIApiKey)" || true
+                  add_secret_with_retry "azure-openai-endpoint" "$(azureOpenAIEndpoint)" || true
                 fi
                 
                 if [ ! -z "$(azureEmbeddingApiKey)" ]; then
-                  az keyvault secret set --vault-name $(keyVaultName) --name "azure-embedding-api-key" --value "$(azureEmbeddingApiKey)"
-                  az keyvault secret set --vault-name $(keyVaultName) --name "azure-embedding-endpoint" --value "$(azureEmbeddingEndpoint)"
+                  add_secret_with_retry "azure-embedding-api-key" "$(azureEmbeddingApiKey)" || true
+                  add_secret_with_retry "azure-embedding-endpoint" "$(azureEmbeddingEndpoint)" || true
                 fi
                 
                 if [ ! -z "$(azureStorageConnection)" ]; then
-                  az keyvault secret set --vault-name $(keyVaultName) --name "azure-storage-connection" --value "$(azureStorageConnection)"
+                  add_secret_with_retry "azure-storage-connection" "$(azureStorageConnection)" || true
                 fi
                 
-                echo "✅ Key Vault configured with secrets"
+                echo "✅ Key Vault setup completed"
           
           # Create Container Apps Environment
           - task: AzureCLI@2
@@ -255,21 +294,36 @@ stages:
               scriptLocation: 'inlineScript'
               inlineScript: |
                 echo "🗄️ Deploying PostgreSQL..."
-                az containerapp create \
-                  --name narada-postgres \
-                  --resource-group $(resourceGroupName) \
-                  --environment $(containerAppEnvironment) \
-                  --image postgres:15-alpine \
-                  --target-port 5432 \
-                  --ingress internal \
-                  --min-replicas 1 \
-                  --max-replicas 1 \
-                  --cpu 0.25 \
-                  --memory 0.5Gi \
-                  --env-vars \
-                    POSTGRES_USER=narada_user \
-                    POSTGRES_PASSWORD=narada_password \
-                    POSTGRES_DB=narada_sessions
+                
+                # Check if PostgreSQL container app already exists
+                if az containerapp show --name narada-postgres --resource-group $(resourceGroupName) >/dev/null 2>&1; then
+                  echo "✅ PostgreSQL container app already exists, updating..."
+                  az containerapp update \
+                    --name narada-postgres \
+                    --resource-group $(resourceGroupName) \
+                    --image postgres:15-alpine \
+                    --env-vars \
+                      POSTGRES_USER=narada_user \
+                      POSTGRES_PASSWORD=narada_password \
+                      POSTGRES_DB=narada_sessions
+                else
+                  echo "🆕 Creating new PostgreSQL container app..."
+                  az containerapp create \
+                    --name narada-postgres \
+                    --resource-group $(resourceGroupName) \
+                    --environment $(containerAppEnvironment) \
+                    --image postgres:15-alpine \
+                    --target-port 5432 \
+                    --ingress internal \
+                    --min-replicas 1 \
+                    --max-replicas 1 \
+                    --cpu 0.25 \
+                    --memory 0.5Gi \
+                    --env-vars \
+                      POSTGRES_USER=narada_user \
+                      POSTGRES_PASSWORD=narada_password \
+                      POSTGRES_DB=narada_sessions
+                fi
           
           # Deploy ChromaDB Container
           - task: AzureCLI@2
@@ -280,20 +334,34 @@ stages:
               scriptLocation: 'inlineScript'
               inlineScript: |
                 echo "🔍 Deploying ChromaDB..."
-                az containerapp create \
-                  --name narada-chroma \
-                  --resource-group $(resourceGroupName) \
-                  --environment $(containerAppEnvironment) \
-                  --image chromadb/chroma:1.0.8 \
-                  --target-port 8000 \
-                  --ingress internal \
-                  --min-replicas 1 \
-                  --max-replicas 1 \
-                  --cpu 0.25 \
-                  --memory 0.5Gi \
-                  --env-vars \
-                    IS_PERSISTENT=TRUE \
-                    ALLOW_RESET=TRUE
+                
+                # Check if ChromaDB container app already exists
+                if az containerapp show --name narada-chroma --resource-group $(resourceGroupName) >/dev/null 2>&1; then
+                  echo "✅ ChromaDB container app already exists, updating..."
+                  az containerapp update \
+                    --name narada-chroma \
+                    --resource-group $(resourceGroupName) \
+                    --image chromadb/chroma:1.0.8 \
+                    --env-vars \
+                      IS_PERSISTENT=TRUE \
+                      ALLOW_RESET=TRUE
+                else
+                  echo "🆕 Creating new ChromaDB container app..."
+                  az containerapp create \
+                    --name narada-chroma \
+                    --resource-group $(resourceGroupName) \
+                    --environment $(containerAppEnvironment) \
+                    --image chromadb/chroma:1.0.8 \
+                    --target-port 8000 \
+                    --ingress internal \
+                    --min-replicas 1 \
+                    --max-replicas 1 \
+                    --cpu 0.25 \
+                    --memory 0.5Gi \
+                    --env-vars \
+                      IS_PERSISTENT=TRUE \
+                      ALLOW_RESET=TRUE
+                fi
           
           # Deploy Backend Container App
           - task: AzureCLI@2
