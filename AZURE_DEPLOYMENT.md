@@ -113,9 +113,9 @@ az cognitiveservices account list --resource-group RG_ERDC_Gen_AI_Hackaton_Team2
 ## 📱 După Deployment
 
 Pipeline-ul va afișa la final:
-- **Frontend URL**: `https://narada-frontend-xxxxx.germanywc.azurecontainerapps.io`
-- **Backend API**: `https://narada-backend-xxxxx.germanywc.azurecontainerapps.io`
-- **Health check**: `https://backend-url/api/v1/health`
+- **Frontend URL**: `https://narada-frontend.mangograss-4ae75c78.germanywestcentral.azurecontainerapps.io`
+- **Backend API**: `https://narada-backend.mangograss-4ae75c78.germanywestcentral.azurecontainerapps.io`
+- **Health check**: `https://narada-backend.mangograss-4ae75c78.germanywestcentral.azurecontainerapps.io/api/v1/health`
 
 ## 🛠️ Debugging și Logs
 

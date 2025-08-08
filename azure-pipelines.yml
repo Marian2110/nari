@@ -17,10 +17,10 @@ variables:
   resourceGroupName: 'RG_ERDC_Gen_AI_Hackaton_Team2'
   location: 'germanywestcentral'
   
-  # Container Apps Configuration (FIXED - reuse existing resources)
-  containerRegistryName: 'naradaregistry01'
-  containerAppEnvironment: 'narada-env-01'
-  keyVaultName: 'narada-kv-01'
+  # Container Apps Configuration (USES ACTIVE RESOURCES)
+  containerRegistryName: 'naradaregistry4'  # Active registry with images
+  containerAppEnvironment: 'narada-env-2'   # Active environment with running apps
+  keyVaultName: 'narada-kv-5'              # Active Key Vault with populated secrets
   
   # Docker Images
   backendImageName: 'narada-backend'
