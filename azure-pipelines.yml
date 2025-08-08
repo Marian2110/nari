@@ -17,10 +17,10 @@ variables:
   resourceGroupName: 'RG_ERDC_Gen_AI_Hackaton_Team2'
   location: 'germanywestcentral'
   
-  # Container Apps Configuration
-  containerRegistryName: 'naradaregistry$(Build.BuildId)'
-  containerAppEnvironment: 'narada-env-$(Build.BuildId)'
-  keyVaultName: 'narada-kv-$(Build.BuildId)'
+  # Container Apps Configuration (FIXED - reuse existing resources)
+  containerRegistryName: 'naradaregistry01'
+  containerAppEnvironment: 'narada-env-01'
+  keyVaultName: 'narada-kv-01'
   
   # Docker Images
   backendImageName: 'narada-backend'
@@ -56,21 +56,28 @@ stages:
           echo "Logged in to Azure"
           az account show
     
-    # Create Azure Container Registry
+    # Create or reuse Azure Container Registry
     - task: AzureCLI@2
-      displayName: 'Create Container Registry'
+      displayName: 'Setup Container Registry'
       inputs:
         azureSubscription: $(azureSubscription)
         scriptType: 'bash'
         scriptLocation: 'inlineScript'
         inlineScript: |
-          echo "Creating Container Registry..."
-          az acr create \
-            --resource-group $(resourceGroupName) \
-            --name $(containerRegistryName) \
-            --sku Basic \
-            --admin-enabled true \
-            --location $(location)
+          echo "🐳 Setting up Container Registry..."
+          
+          # Check if registry already exists
+          if az acr show --name $(containerRegistryName) --resource-group $(resourceGroupName) > /dev/null 2>&1; then
+            echo "✅ Container Registry $(containerRegistryName) already exists"
+          else
+            echo "🆕 Creating new Container Registry..."
+            az acr create \
+              --resource-group $(resourceGroupName) \
+              --name $(containerRegistryName) \
+              --sku Basic \
+              --admin-enabled true \
+              --location $(location)
+          fi
           
           # Get registry credentials
           ACR_LOGIN_SERVER=$(az acr show --name $(containerRegistryName) --resource-group $(resourceGroupName) --query loginServer --output tsv)
@@ -81,7 +88,7 @@ stages:
           echo "##vso[task.setvariable variable=acrUsername;]$ACR_USERNAME"
           echo "##vso[task.setvariable variable=acrPassword;isSecret=true]$ACR_PASSWORD"
           
-          echo "Container Registry created: $ACR_LOGIN_SERVER"
+          echo "✅ Container Registry ready: $ACR_LOGIN_SERVER"
     
     # Build and Push Backend Image using Azure CLI
     - task: AzureCLI@2
@@ -273,17 +280,24 @@ stages:
           
           # Create Container Apps Environment
           - task: AzureCLI@2
-            displayName: 'Create Container Apps Environment'
+            displayName: 'Setup Container Apps Environment'
             inputs:
               azureSubscription: $(azureSubscription)
               scriptType: 'bash'
               scriptLocation: 'inlineScript'
               inlineScript: |
-                echo "🌐 Creating Container Apps environment..."
-                az containerapp env create \
-                  --name $(containerAppEnvironment) \
-                  --resource-group $(resourceGroupName) \
-                  --location $(location)
+                echo "🌐 Setting up Container Apps environment..."
+                
+                # Check if environment already exists
+                if az containerapp env show --name $(containerAppEnvironment) --resource-group $(resourceGroupName) > /dev/null 2>&1; then
+                  echo "✅ Container Apps Environment $(containerAppEnvironment) already exists"
+                else
+                  echo "🆕 Creating new Container Apps Environment..."
+                  az containerapp env create \
+                    --name $(containerAppEnvironment) \
+                    --resource-group $(resourceGroupName) \
+                    --location $(location)
+                fi
           
           # Deploy Database Container
           - task: AzureCLI@2
