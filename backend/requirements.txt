@@ -7,7 +7,7 @@ python-multipart==0.0.6
 pydantic==2.8.2
 python-dotenv==1.0.1
 httpx==0.27.0
-pillow==10.4.0
+pillow==11.3.0
 sqlalchemy==2.0.31
 psycopg2-binary==2.9.9
 
@@ -18,10 +18,14 @@ langchain-community==0.2.7
 langchain-openai==0.1.17
 langchain-core==0.2.22  # VERSIUNE CORECTATĂ
 
-# Vector Database
-chromadb==1.0.8
+# Vector Database & Caching
+# Using PostgreSQL with pgvector extension
+pgvector==0.2.5
+# Redis for caching (local development + Azure Cache for Redis)
+redis==5.0.1
 
 # Document Processing
+# Traditional document processing
 unstructured==0.14.9
 psutil==5.9.8
 pypdf==4.2.0
@@ -31,6 +35,17 @@ python-docx==1.1.2
 docx2txt==0.8
 sentence-transformers==3.0.1
 azure-storage-blob==12.20.0
+
+# Docling - Advanced document understanding
+docling==2.44.0
+transformers==4.47.1  # Required for HybridChunker tokenization
+
+# Additional PDF processing dependencies
+pdfminer.six==20250506
+pillow-heif==1.1.0
+matplotlib==3.10.5
+opencv-python==4.8.1.78
+layoutparser==0.3.4
 
 # Testing
 pytest==8.2.2

@@ -33,12 +33,16 @@ class Settings(BaseModel):
     AZURE_STORAGE_CONNECTION_STRING: str = os.getenv("AZURE_STORAGE_CONNECTION_STRING", "")
     AZURE_STORAGE_CONTAINER_NAME: str = os.getenv("AZURE_STORAGE_CONTAINER_NAME", "documents")
 
-    # ChromaDB settings - always use Docker container
-    CHROMA_DB_HOST: str = os.getenv("CHROMA_DB_HOST", "chroma")
-    CHROMA_DB_PORT: int = int(os.getenv("CHROMA_DB_PORT", "8000"))
-
     # PostgreSQL settings
     DATABASE_URL: str = os.getenv("DATABASE_URL")
+    
+    # Redis Cache settings (local development + Azure Cache for Redis)
+    REDIS_HOST: str = os.getenv("REDIS_HOST", "localhost")
+    REDIS_PORT: int = int(os.getenv("REDIS_PORT", "6379"))
+    REDIS_PASSWORD: str = os.getenv("REDIS_PASSWORD", "")
+    REDIS_SSL: bool = os.getenv("REDIS_SSL", "false").lower() == "true"
+    REDIS_DB: int = int(os.getenv("REDIS_DB", "0"))
+    CACHE_TTL_SECONDS: int = int(os.getenv("CACHE_TTL_SECONDS", str(7 * 24 * 3600)))  # 7 days default
 
     class Config:
         env_file = ".env"

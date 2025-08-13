@@ -39,3 +39,7 @@ htmlcov/
 
 # Backend data directory
 data/
+
+# Cache directories
+cache/
+cache_*/

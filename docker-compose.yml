@@ -1,7 +1,26 @@
 services:
-  # PostgreSQL Database
+  # Redis Cache (local development)
+  redis:
+    image: redis:7.2-alpine
+    ports:
+      - "6379:6379"
+    networks:
+      - narada-network
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    # Optional: Redis configuration
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      timeout: 3s
+      interval: 30s
+      retries: 3
+      start_period: 10s
+
+  # PostgreSQL Database with pgvector support
   postgres:
-    image: postgres:15-alpine
+    image: pgvector/pgvector:pg15
     ports:
       - "5433:5432"
     networks:
@@ -20,27 +39,6 @@ services:
       retries: 3
       start_period: 40s
 
-  # ChromaDB Vector Database
-  chroma:
-    image: chromadb/chroma:1.0.8
-    container_name: chroma_db
-    ports:
-      - "8001:8000"
-    networks:
-      - narada-network
-    volumes:
-      - chroma_data:/chroma/chroma
-    environment:
-      - IS_PERSISTENT=TRUE
-      - ALLOW_RESET=TRUE
-    healthcheck:
-      test: [ "CMD", "/bin/bash", "-c", "cat < /dev/null > /dev/tcp/localhost/8000" ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-    restart: unless-stopped
-
   # Backend API
   backend:
     build: 
@@ -51,7 +49,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      chroma:
+      redis:
         condition: service_healthy
     networks:
       - narada-network
@@ -61,8 +59,9 @@ services:
     environment:
       - PYTHONUNBUFFERED=1
       - DATABASE_URL=postgresql://narada_user:narada_password@postgres:5432/narada_sessions
-      - CHROMA_DB_HOST=chroma
-      - CHROMA_DB_PORT=8000
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_SSL=false
     volumes:
       - backend_data:/app/data
     healthcheck:
@@ -103,9 +102,9 @@ volumes:
   postgres_data:
     driver: local
     name: narada_postgres_data
-  chroma_data:
-    driver: local
-    name: narada_chroma_data
   backend_data:
     driver: local
     name: narada_backend_data
+  redis_data:
+    driver: local
+    name: narada_redis_data
