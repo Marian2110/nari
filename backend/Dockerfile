@@ -4,6 +4,13 @@ FROM python:3.11-slim
 # Set the working directory in the container
 WORKDIR /app
 
+# Install system dependencies needed for building Python packages
+RUN apt-get update && apt-get install -y \
+    gcc \
+    g++ \
+    python3-dev \
+    && rm -rf /var/lib/apt/lists/*
+
 # Copy the dependencies file to the working directory
 COPY requirements.txt .
 
@@ -16,11 +23,15 @@ ENV ANONYMIZED_TELEMETRY=False
 # Copy the rest of the application's code to the working directory
 COPY ./app /app/app
 COPY ./main.py /app/main.py
+COPY ./create_tables.py /app/create_tables.py
+COPY ./start.sh /app/start.sh
+
+# Make start script executable
+RUN chmod +x /app/start.sh
 
 # Expose port 8080 to the outside world
 EXPOSE 8080
 
-# Command to run the application
-# Use 0.0.0.0 to make it accessible from outside the container
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080"]
+# Command to run the startup script
+CMD ["/app/start.sh"]
 

@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""
+Script to create database tables
+"""
+import os
+import sys
+
+# Add the backend directory to the Python path
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from app.models.database import create_tables
+
+if __name__ == "__main__":
+    print("Creating database tables...")
+    try:
+        create_tables()
+        print("✅ Database tables created successfully!")
+    except Exception as e:
+        print(f"❌ Error creating tables: {e}")
+        sys.exit(1)
