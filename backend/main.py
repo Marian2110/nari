@@ -1,4 +1,8 @@
 import logging
+import os
+
+# Fix tokenizers parallelism warning
+os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware

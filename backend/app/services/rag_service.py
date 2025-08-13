@@ -4,7 +4,7 @@ RAG (Retrieval Augmented Generation) service for enhancing LLM responses with do
 import logging
 from typing import Dict, Any
 
-from app.services.document_service import DocumentProcessingService
+from app.services.document_processing_service import DocumentProcessingService
 
 logger = logging.getLogger(__name__)
 
@@ -167,10 +167,11 @@ class RAGService:
         
         # Process vector results
         for doc in vector_results:
-            doc_id = f"{doc['metadata']['source']}_{hash(doc['content'])}"
+            source = doc.get('source', 'unknown')
+            doc_id = f"{source}_{hash(doc['content'])}"
             combined_docs[doc_id] = {
                 'content': doc['content'],
-                'metadata': doc['metadata'],
+                'source': source,
                 'vector_score': doc['score'],
                 'keyword_score': 0.0,  # Default
                 'doc_obj': doc
@@ -178,7 +179,8 @@ class RAGService:
         
         # Process keyword matches and boost scores
         for match in keyword_matches:
-            doc_id = f"{match['metadata']['source']}_{hash(match['content'])}"
+            source = match.get('source', 'unknown')
+            doc_id = f"{source}_{hash(match['content'])}"
             if doc_id in combined_docs:
                 # Document found in both - boost it
                 combined_docs[doc_id]['keyword_score'] = match.get('keyword_score', 0.8)
@@ -186,7 +188,7 @@ class RAGService:
                 # Keyword-only match
                 combined_docs[doc_id] = {
                     'content': match['content'],
-                    'metadata': match['metadata'],
+                    'source': source,
                     'vector_score': 0.3,  # Lower base score for keyword-only
                     'keyword_score': match.get('keyword_score', 0.8),
                     'doc_obj': match
@@ -266,7 +268,7 @@ class RAGService:
         expanded_query = self.expand_query_with_synonyms(enhanced_query)
         
         # STEP 3: Vector Similarity Search
-        vector_results = self.document_service.similarity_search(expanded_query, k=self.top_k_results)
+        vector_results = self.document_service.search_documents(expanded_query, k=self.top_k_results)
         logger.info(f"🚀 RAG: Vector search returned {len(vector_results)} results")
         
         if not use_hybrid:
@@ -344,7 +346,7 @@ class RAGService:
         
         for doc in sorted_docs:
             content = doc['content']
-            source = doc['metadata']['source']
+            source = doc.get('source', 'unknown')
             
             # Rough token estimation (4 chars = 1 token for Romanian)
             doc_header = f"Document: {source}\nContent: "
@@ -424,7 +426,7 @@ class RAGService:
             sources = []
             seen_sources = set()
             for doc in filtered_docs:
-                source_name = doc["metadata"]["source"]
+                source_name = doc.get("source", "unknown")
                 if source_name not in seen_sources:
                     sources.append({
                         "filename": source_name,
@@ -525,7 +527,7 @@ class RAGService:
                 
                 # Check if we can use relaxed threshold for follow-ups
                 logger.debug(f"🤖 RAG: Trying relaxed threshold ({self.follow_up_threshold}) for follow-up question")
-                relevant_docs = self.document_service.similarity_search(query, k=self.top_k_results)
+                relevant_docs = self.document_service.search_documents(query, k=self.top_k_results)
                 relaxed_docs = [doc for doc in relevant_docs if doc["score"] >= self.follow_up_threshold]
                 logger.debug(f"🤖 RAG: {len(relaxed_docs)} documents passed relaxed threshold")
                 
@@ -533,7 +535,7 @@ class RAGService:
                     sources = []
                     seen_sources = set()
                     for doc in relaxed_docs:
-                        source_name = doc["metadata"]["source"]
+                        source_name = doc.get("source", "unknown")
                         if source_name not in seen_sources:
                             sources.append({
                                 "filename": source_name,
@@ -544,7 +546,7 @@ class RAGService:
                     
                     logger.info(f"🤖 RAG: Follow-up question enhanced with relaxed context: {len(relaxed_docs)} chunks from {len(sources)} sources")
                     
-                    context = "\n\n".join([f"Document: {doc['metadata']['source']}\nContent: {doc['content']}"
+                    context = "\n\n".join([f"Document: {doc.get('source', 'unknown')}\nContent: {doc['content']}"
                                            for doc in relaxed_docs])
                     
                     return {
