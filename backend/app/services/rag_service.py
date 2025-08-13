@@ -17,16 +17,21 @@ class RAGService:
         self.document_service = document_service
         self.top_k_results = 8  # Increased for more options
         
-        # IMPROVED THRESHOLDS - much more permissive
-        self.similarity_threshold = 0.4  # Reduced from 0.7 - main threshold
-        self.follow_up_threshold = 0.25  # Reduced from 0.5 - for follow-ups
-        self.high_confidence_threshold = 0.6  # New - for high confidence answers
-        self.medium_confidence_threshold = 0.4  # New - for medium confidence
+        # SIMILARITY THRESHOLDS - Optimized for pure vector scores (higher quality)
+        self.similarity_threshold = 0.70  # Base threshold - raised for vector-only search
+        self.high_confidence_threshold = 0.85   # High confidence answers (vector scores)
+        self.medium_confidence_threshold = 0.70  # Same as base threshold
+        
+        # MARGIN RULE for ambiguity detection
+        self.margin_threshold = 0.02  # Minimum gap between top results (lowered for educational content)
+        
+        # RERANKING THRESHOLDS
+        self.rerank_threshold = 60  # Azure OpenAI rerank score (0-100)
         
         # CONTEXT MANAGEMENT
         self.max_context_tokens = 3000  # Token limit for context
 
-        self.no_context_message = "Nu am găsit informații relevante în documentele mele pentru această întrebare. Te rog să reformulezi sau să încerci o altă întrebare legată de materialele educaționale disponibile."
+        self.no_context_message = "Nu am suficiente informații pentru a răspunde la această întrebare. Te rog să reformulezi întrebarea sau să încerci o altă întrebare legată de subiectele educaționale pe care le cunosc."
         
         # QUERY PREPROCESSING - Educational patterns
         self.educational_patterns = {
@@ -248,66 +253,59 @@ class RAGService:
         logger.info(f"🔍 RAG: Extracted {len(keywords)} keywords from query: {keywords}")
         return keywords
     
-    async def advanced_query_processing(self, query: str, persona: str = 'elev', use_hybrid: bool = True) -> Dict[str, Any]:
-        """Advanced query processing cu toate funcționalitățile Phase 2
+    async def advanced_query_processing(self, query: str, persona: str = 'elev', use_hybrid: bool = False) -> Dict[str, Any]:
+        """Simplified query processing using original user query for maximum precision
         
         Args:
-            query: Query original
-            persona: Persona utilizatorului
-            use_hybrid: Activează hybrid search
+            query: Query original (used as-is)
+            persona: Persona utilizatorului (not used in processing but kept for compatibility)
+            use_hybrid: Disabled by default for cleaner results
             
         Returns:
             Dictionary cu rezultate procesate și metadate
         """
-        logger.info(f"🚀 RAG: Starting advanced query processing for: '{query[:50]}{'...' if len(query) > 50 else ''}'")
+        logger.info(f"🚀 RAG: Starting clean query processing for: '{query[:50]}{'...' if len(query) > 50 else ''}'")
         
-        # STEP 1: Query Preprocessing
-        enhanced_query = self.preprocess_query(query, persona)
+        # STEP 1: Use original query directly - NO enhancement or expansion
+        # This prevents semantic noise and false positives
+        clean_query = query.strip()
+        logger.info(f"🚀 RAG: Using original query without enhancement: '{clean_query}'")
         
-        # STEP 2: Query Expansion with Synonyms
-        expanded_query = self.expand_query_with_synonyms(enhanced_query)
-        
-        # STEP 3: Vector Similarity Search
-        vector_results = self.document_service.search_documents(expanded_query, k=self.top_k_results)
+        # STEP 2: Vector Similarity Search with original query
+        vector_results = self.document_service.search_documents(clean_query, k=self.top_k_results)
         logger.info(f"🚀 RAG: Vector search returned {len(vector_results)} results")
         
         if not use_hybrid:
-            # Return vector results only
+            # Return vector results only - cleaner and more precise
             return {
                 'results': vector_results,
                 'method': 'vector_only',
                 'original_query': query,
-                'enhanced_query': enhanced_query,
-                'expanded_query': expanded_query
+                'processed_query': clean_query
             }
         
-        # STEP 4: Keyword Extraction for Hybrid Search
+        # STEP 3: Optional Hybrid Search (disabled by default)
         keywords = self.extract_keywords(query)
         
-        # STEP 5: Simulate Keyword Matching (basic implementation)
-        # În producție, aceasta ar trebui să fie o căutare reală în text
+        # Simulate Keyword Matching
         keyword_results = []
         if keywords:
             for doc in vector_results:
-                # Calculate keyword score based on term frequency
                 content_lower = doc['content'].lower()
                 keyword_score = 0.0
                 
                 for keyword in keywords:
                     if keyword in content_lower:
-                        # Simple TF calculation
                         tf = content_lower.count(keyword) / len(content_lower.split())
-                        keyword_score += tf * 0.5  # Weight factor
+                        keyword_score += tf * 0.5
                 
-                # Normalize keyword score
                 if keyword_score > 0:
                     doc_copy = doc.copy()
-                    doc_copy['keyword_score'] = min(keyword_score, 1.0)  # Cap at 1.0
+                    doc_copy['keyword_score'] = min(keyword_score, 1.0)
                     keyword_results.append(doc_copy)
         
         logger.info(f"🚀 RAG: Keyword matching found {len(keyword_results)} results")
         
-        # STEP 6: Hybrid Search Combination
         if keyword_results:
             hybrid_results = self.hybrid_search(vector_results, keyword_results, alpha=0.7)
         else:
@@ -320,12 +318,106 @@ class RAGService:
             'results': hybrid_results,
             'method': 'hybrid' if keyword_results else 'vector_fallback',
             'original_query': query,
-            'enhanced_query': enhanced_query,
-            'expanded_query': expanded_query,
+            'processed_query': clean_query,
             'keywords': keywords,
             'vector_count': len(vector_results),
             'keyword_count': len(keyword_results)
         }
+    
+    def apply_margin_rule(self, documents: list) -> list:
+        """Apply margin rule to detect ambiguous results where top documents have similar scores.
+        
+        Args:
+            documents: List of documents sorted by score (descending)
+            
+        Returns:
+            Filtered documents that pass margin rule
+        """
+        if len(documents) < 2:
+            return documents
+        
+        top_score = documents[0]['score']
+        second_score = documents[1]['score']
+        
+        # If top result is below threshold, reject all
+        if top_score < self.similarity_threshold:
+            logger.info(f"🎯 RAG: Top score {top_score:.3f} below threshold {self.similarity_threshold}")
+            return []
+        
+        # Apply margin rule: if top two results are too close, it indicates ambiguity
+        margin = top_score - second_score
+        if margin < self.margin_threshold:
+            logger.warning(f"🎯 RAG: Small margin detected: {margin:.3f} (required: {self.margin_threshold})")
+            logger.info(f"🎯 RAG: Top scores: {top_score:.3f}, {second_score:.3f}")
+            
+            # NEW LOGIC: For hybrid results, check original vector scores for true quality assessment
+            # Hybrid scores can be diluted, but original vector scores show true document relevance
+            top_vector_score = documents[0].get('vector_score', top_score)
+            
+            if top_vector_score >= 0.85:  # High original vector score indicates strong relevance
+                logger.info(f"🎯 RAG: High original vector score ({top_vector_score:.3f}) with small hybrid margin - accepting")
+                return documents
+            elif top_score >= self.high_confidence_threshold:
+                logger.info(f"🎯 RAG: High hybrid score with small margin - accepting (indicates multiple good documents)")
+                return documents
+            
+            # For medium scores + small margin, be more selective
+            high_confidence_docs = [doc for doc in documents if doc['score'] >= self.high_confidence_threshold]
+            if not high_confidence_docs:
+                logger.info(f"🎯 RAG: Medium scores + small margin = true ambiguity, rejecting")
+                return []
+            return high_confidence_docs
+        
+        logger.info(f"🎯 RAG: Clear margin detected: {margin:.3f} - accepting normal filtering")
+        return documents
+    
+    def apply_advanced_filtering(self, query: str, documents: list) -> list:
+        """Apply comprehensive filtering rules to prevent false positives.
+        
+        Args:
+            query: User's question
+            documents: Retrieved documents
+            
+        Returns:
+            Filtered documents that pass all criteria
+        """
+        if not documents:
+            return documents
+        
+        logger.info(f"🔍 RAG: Applying advanced filtering to {len(documents)} documents")
+        
+        # Sort by score descending for margin rule
+        sorted_docs = sorted(documents, key=lambda x: x['score'], reverse=True)
+        
+        # Step 1: Apply margin rule
+        margin_filtered = self.apply_margin_rule(sorted_docs)
+        logger.info(f"🔍 RAG: Margin rule: {len(margin_filtered)}/{len(documents)} documents passed")
+        
+        if not margin_filtered:
+            return []
+        
+        # Step 2: Apply similarity threshold
+        threshold_filtered = [doc for doc in margin_filtered if doc['score'] >= self.similarity_threshold]
+        logger.info(f"🔍 RAG: Threshold filter ({self.similarity_threshold}): {len(threshold_filtered)}/{len(margin_filtered)} documents passed")
+        
+        if not threshold_filtered:
+            # Log detailed info about why documents were rejected
+            max_score = max(doc['score'] for doc in margin_filtered) if margin_filtered else 0
+            logger.warning(f"🔍 RAG: ⚠️ All documents below threshold! Max score: {max_score:.3f} vs required {self.similarity_threshold}")
+            return []
+        
+        # Step 3: Apply quality-based filtering for all queries
+        # If we have multiple documents, prefer higher quality ones
+        if len(threshold_filtered) > 1:
+            # Check if we have high-quality results
+            high_quality_docs = [doc for doc in threshold_filtered if doc['score'] >= self.high_confidence_threshold]
+            
+            if len(high_quality_docs) >= 1:
+                # If we have high-quality results, prefer them over medium-quality ones
+                logger.info(f"🔍 RAG: Found {len(high_quality_docs)} high-quality documents, using them instead of all {len(threshold_filtered)}")
+                return high_quality_docs
+        
+        return threshold_filtered
     
     def intelligent_context_truncation(self, filtered_docs: list, max_tokens: int = 3000) -> str:
         """Intelligent truncation care păstrează cele mai relevante informații
@@ -405,17 +497,12 @@ class RAGService:
                 medium_conf = [doc for doc in relevant_docs if doc["score"] >= self.medium_confidence_threshold]
                 logger.info(f"🤖 RAG: Confidence tiers - High: {len(high_conf)}, Medium: {len(medium_conf)}, Total: {len(relevant_docs)}")
             
-            filtered_docs = [doc for doc in relevant_docs if doc["score"] >= self.similarity_threshold]
-            logger.info(f"🤖 RAG: {len(filtered_docs)} of {len(relevant_docs)} documents passed similarity threshold ({self.similarity_threshold})")
-            
-            # Log threshold filtering details if no docs pass
-            if relevant_docs and not filtered_docs:
-                max_score = max(doc["score"] for doc in relevant_docs)
-                logger.warning(f"🤖 RAG: ⚠️  All documents below threshold! Highest score: {max_score:.3f} vs required {self.similarity_threshold}")
-                logger.info(f"🤖 RAG: 💡 Consider lowering threshold or improving query preprocessing")
+            # APPLY ADVANCED FILTERING to prevent false positives
+            filtered_docs = self.apply_advanced_filtering(query, relevant_docs)
+            logger.info(f"🤖 RAG: Advanced filtering result: {len(filtered_docs)} documents passed all criteria")
 
             if not filtered_docs:
-                logger.info(f"🤖 RAG: No relevant documents found for query - returning no-context response")
+                logger.info(f"🤖 RAG: No documents passed advanced filtering - returning no-context response")
                 return {
                     "has_context": False,
                     "context": "",
@@ -471,158 +558,14 @@ class RAGService:
             return original_system_prompt
 
         enhanced_prompt = f"{original_system_prompt}\n\n" \
-                          f"INSTRUCȚIUNI IMPORTANTE: Răspunde EXCLUSIV pe baza informațiilor furnizate în CONTEXT. " \
-                          f"NU folosi cunoștințele generale sau informații care nu se găsesc în context. " \
-                          f"Dacă informațiile din context nu sunt suficiente pentru a răspunde la întrebare, " \
-                          f"spune direct că nu ai informații disponibile pentru a răspunde.\n\n" \
-                          f"CONTEXT:\n{context_data['context']}\n\n" \
-                          f"Menționează sursa în răspunsul tău într-un mod natural, de exemplu 'Conform [sursa],...'. " \
-                          f"Răspunde în stilul personajului specificat în prompt-ul inițial, dar STRICT cu informațiile din CONTEXT."
+                          f"INSTRUCȚIUNI STRICTE: Folosește EXCLUSIV sursele de mai jos. Dacă nu există informație relevantă, " \
+                          f"spune explicit «Nu am informații relevante» — nu specula și nu extinde informații dincolo de ele. " \
+                          f"NU folosi cunoștințele tale generale. Dacă întrebarea nu poate fi răspunsă cu informațiile furnizate, " \
+                          f"refuză să răspunzi și explică că nu ai suficiente informații în sursele disponibile.\n\n" \
+                          f"SURSE DOCUMENTARE:\n{context_data['context']}\n\n" \
+                          f"Citează sursa pentru fiecare afirmație în mod natural (ex: 'Conform [document],...'). " \
+                          f"Răspunde doar pe baza informațiilor de mai sus - nu adăuga nimic din exterior."
 
         return enhanced_prompt
 
-    async def enhance_prompt_with_conversation_context(
-            self, 
-            query: str, 
-            conversation_messages: list, 
-            previous_sources: list = None,
-            persona: str = 'elev'
-    ) -> Dict[str, Any]:
-        """
-        Enhanced context retrieval that considers conversation flow.
-        
-        Args:
-            query: Current user question
-            conversation_messages: Previous messages in the conversation
-            previous_sources: Sources used in previous responses
             
-        Returns:
-            Dictionary with enhanced context and conversation-aware logic
-        """
-        logger.info(f"🤖 RAG: Starting conversation-aware context enhancement for query: '{query[:100]}{'...' if len(query) > 100 else ''}'")
-        
-        try:
-            # Check if this is the first message in conversation
-            user_messages = [msg for msg in conversation_messages if msg.get('role') == 'user']
-            is_first_question = len(user_messages) <= 1
-            logger.debug(f"🤖 RAG: Is first question: {is_first_question} (total user messages: {len(user_messages)})")
-            logger.debug(f"🤖 RAG: Previous sources available: {len(previous_sources) if previous_sources else 0}")
-            
-            # Get current context
-            current_context = await self.enhance_prompt_with_context(query, persona)
-            
-            # If first question and no context found, return no-context response
-            if is_first_question and not current_context["has_context"]:
-                logger.info(f"🤖 RAG: First question without context - returning no-context response")
-                return current_context
-            
-            # For follow-up questions, be more lenient
-            if not is_first_question:
-                logger.debug(f"🤖 RAG: Processing follow-up question")
-                
-                # If we have context from current query, use it
-                if current_context["has_context"]:
-                    logger.info(f"🤖 RAG: Follow-up question found new context with {len(current_context['sources'])} sources")
-                    return current_context
-                
-                # Check if we can use relaxed threshold for follow-ups
-                logger.debug(f"🤖 RAG: Trying relaxed threshold ({self.follow_up_threshold}) for follow-up question")
-                relevant_docs = self.document_service.search_documents(query, k=self.top_k_results)
-                relaxed_docs = [doc for doc in relevant_docs if doc["score"] >= self.follow_up_threshold]
-                logger.debug(f"🤖 RAG: {len(relaxed_docs)} documents passed relaxed threshold")
-                
-                if relaxed_docs:
-                    sources = []
-                    seen_sources = set()
-                    for doc in relaxed_docs:
-                        source_name = doc.get("source", "unknown")
-                        if source_name not in seen_sources:
-                            sources.append({
-                                "filename": source_name,
-                                "content": doc["content"],
-                                "score": doc["score"]
-                            })
-                            seen_sources.add(source_name)
-                    
-                    logger.info(f"🤖 RAG: Follow-up question enhanced with relaxed context: {len(relaxed_docs)} chunks from {len(sources)} sources")
-                    
-                    context = "\n\n".join([f"Document: {doc.get('source', 'unknown')}\nContent: {doc['content']}"
-                                           for doc in relaxed_docs])
-                    
-                    return {
-                        "has_context": True,
-                        "context": context,
-                        "sources": sources,
-                        "no_context_message": None,
-                        "is_follow_up": True
-                    }
-                
-                # If we have previous sources, allow conversation to continue
-                if previous_sources:
-                    logger.info(f"🤖 RAG: Allowing conversation to continue based on {len(previous_sources)} previous sources")
-                    return {
-                        "has_context": False,
-                        "context": "",
-                        "sources": [],
-                        "allow_conversation": True,  # Signal to allow LLM to respond
-                        "is_follow_up": True,
-                        "no_context_message": None
-                    }
-                    
-                logger.debug(f"🤖 RAG: Follow-up question has no context and no previous sources - falling back to standard behavior")
-            
-            # Fallback to standard behavior
-            logger.debug(f"🤖 RAG: Using standard context behavior")
-            return current_context
-            
-        except Exception as e:
-            logger.error(f"❌ RAG: Error in conversation context enhancement: {str(e)}")
-            return {
-                "has_context": False,
-                "context": "",
-                "sources": [],
-                "no_context_message": self.no_context_message
-            }
-            
-    def format_conversation_prompt(
-            self, 
-            original_system_prompt: str, 
-            context_data: Dict[str, Any], 
-            conversation_messages: list
-    ) -> str:
-        """
-        Format prompt for conversation context, considering follow-up questions.
-        
-        Args:
-            original_system_prompt: Original system prompt
-            context_data: Context data from conversation enhancement
-            conversation_messages: Previous conversation messages
-            
-        Returns:
-            Enhanced system prompt for conversation
-        """
-        if context_data.get("has_context"):
-            # Standard RAG response with context
-            base_instruction = "EXCLUSIV pe baza informațiilor furnizate în CONTEXT" if not context_data.get("is_follow_up") else "prioritar pe baza informațiilor din CONTEXT, dar poți să elaborezi logic pe tema discutată"
-            
-            enhanced_prompt = f"{original_system_prompt}\n\n" \
-                              f"INSTRUCȚIUNI IMPORTANTE: Răspunde {base_instruction}. " \
-                              f"Dacă informațiile din context nu sunt suficiente pentru a răspunde la întrebare, " \
-                              f"spune direct că nu ai informații disponibile pentru a răspunde.\n\n" \
-                              f"CONTEXT:\n{context_data['context']}\n\n" \
-                              f"Menționează sursa în răspunsul tău într-un mod natural, de exemplu 'Conform [sursa],...'. " \
-                              f"Răspunde în stilul personajului specificat în prompt-ul inițial."
-            
-            return enhanced_prompt
-            
-        elif context_data.get("allow_conversation"):
-            # Allow conversation to continue for follow-ups
-            enhanced_prompt = f"{original_system_prompt}\n\n" \
-                              f"INSTRUCȚIUNI: Aceasta este o întrebare de continuare a conversației. " \
-                              f"Răspunde în contextul discuției anterioare, menținând consistența cu informațiile " \
-                              f"prezentate anterior. Dacă întrebarea iese din domeniul materialelor educaționale, " \
-                              f"redirecționează politicos conversația înapoi la subiectul principal."
-            
-            return enhanced_prompt
-        
-        return original_system_prompt

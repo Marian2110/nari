@@ -35,56 +35,58 @@ async def _handle_rag_logic(
         system_prompt: str,
         persona: str = 'elev'
 ) -> tuple:
-    """Handle RAG logic and return enhanced prompt and sources.
+    """Handle RAG logic with chat history context + strict Vector Store responses.
     
     Returns:
-        tuple: (system_prompt, sources) or (None, context_data) if no context found
+        tuple: (enhanced_prompt, sources) - always includes chat history when available
+        tuple: (None, context_data) - if no Vector Store context found
         Raises: Exception if critical RAG error should return 500
     """
+    # ALWAYS extract conversation history for context
+    conversation_messages, previous_sources = _extract_conversation_history(chat_history, session_id)
+    is_new_conversation = len(conversation_messages) == 0
+    
+    logging.debug(f"🔍 Session {session_id}: {'New conversation' if is_new_conversation else f'Continuing conversation with {len(conversation_messages)} messages'}")
+    
     if not use_rag:
-        logging.debug(f"🔍 RAG disabled, using default system prompt for session {session_id}")
-        return system_prompt, []
+        logging.debug(f"🔍 RAG disabled, using default system prompt with chat history for session {session_id}")
+        enhanced_prompt = _add_conversation_context(system_prompt, conversation_messages)
+        return enhanced_prompt, []
 
     logging.info(f"🔍 Starting RAG processing for session {session_id} query: '{user_query[:100]}{'...' if len(user_query) > 100 else ''}'")
 
     try:
-        # Try conversation-aware RAG first
-        try:
-            logging.debug(f"🔍 Extracting conversation history for session {session_id}")
-            conversation_messages, previous_sources = _extract_conversation_history(chat_history, session_id)
-
-            logging.debug(f"🔍 Calling conversation-aware RAG with {len(conversation_messages)} messages and {len(previous_sources)} previous sources")
-            context_data = await rag_service.enhance_prompt_with_conversation_context(
-                user_query, conversation_messages, previous_sources, persona
-            )
-
-            # Handle no-context response
-            if _should_return_no_context(context_data):
-                logging.info(f"🔍 No relevant context found for query, returning no-context response")
-                return None, context_data
-
-            if context_data["has_context"] or context_data.get("allow_conversation", False):
-                enhanced_prompt = rag_service.format_conversation_prompt(
-                    system_prompt, context_data, conversation_messages
-                )
-                sources = context_data.get("sources", [])
-                logging.info(f"🔍 Enhanced prompt with conversation context - Sources: {len(sources)}, Allow conversation: {context_data.get('allow_conversation', False)}")
-                return enhanced_prompt, sources
-
-        except Exception as conv_error:
-            logging.warning(f"🔍 Conversation-aware RAG failed, falling back to simple RAG: {str(conv_error)}")
-            try:
-                return await _fallback_to_simple_rag(rag_service, user_query, system_prompt, persona)
-            except Exception as fallback_error:
-                logging.error(f"🔍 Both conversation and fallback RAG failed: {str(fallback_error)}")
-                raise Exception(f"RAG service unavailable: {str(fallback_error)}")
-
+        # Get Vector Store context - STRICT mode
+        context_data = await rag_service.enhance_prompt_with_context(user_query, persona)
+        
+        # STRICT MODE: Handle no-context response
+        if _should_return_no_context(context_data):
+            logging.info(f"🔍 No relevant context found in Vector Store, returning no-context response (STRICT MODE)")
+            # For no-context, we still want to include chat history in the response
+            if not is_new_conversation:
+                # Add conversational context to the no-context response
+                context_data["conversation_messages"] = conversation_messages
+                context_data["has_conversation_context"] = True
+            return None, context_data
+        
+        # STRICT MODE: Only proceed if we have actual context from Vector Store
+        if context_data["has_context"]:
+            # Add both Vector Store context AND chat history
+            base_enhanced_prompt = rag_service.format_enhanced_prompt(system_prompt, context_data)
+            final_prompt = _add_conversation_context(base_enhanced_prompt, conversation_messages)
+            
+            sources = context_data.get("sources", [])
+            logging.info(f"🔍 Enhanced prompt with Vector Store context + chat history - Sources: {len(sources)}, Messages: {len(conversation_messages)}")
+            return final_prompt, sources
+            
     except Exception as e:
         logging.error(f"🔍 Critical error in RAG processing for session {session_id}: {str(e)}")
         raise  # Re-raise for 500 status code handling
 
-    logging.debug(f"🔍 No context enhancement applied, using default system prompt")
-    return system_prompt, []
+    # Fallback - should not reach here
+    logging.debug(f"🔍 Fallback: using default system prompt with chat history")
+    enhanced_prompt = _add_conversation_context(system_prompt, conversation_messages)
+    return enhanced_prompt, []
 
 
 def _extract_conversation_history(chat_history: ChatHistoryService, session_id: str) -> tuple:
@@ -112,33 +114,60 @@ def _extract_conversation_history(chat_history: ChatHistoryService, session_id: 
 
 
 def _should_return_no_context(context_data: dict) -> bool:
-    """Check if we should return a no-context response."""
+    """Check if we should return a no-context response - STRICT MODE."""
     return (not context_data["has_context"] and
-            not context_data.get("allow_conversation", False) and
             context_data.get("no_context_message"))
 
 
-async def _fallback_to_simple_rag(rag_service: RAGService, user_query: str, system_prompt: str, persona: str = 'elev') -> tuple:
-    """Fallback to simple RAG when conversation-aware RAG fails."""
-    logging.debug(f"🔍 Trying fallback simple RAG for query: '{user_query[:100]}{'...' if len(user_query) > 100 else ''}'")
+def _add_conversation_context(base_prompt: str, conversation_messages: list) -> str:
+    """Add conversation history to the system prompt for context.
     
-    context_data = await rag_service.enhance_prompt_with_context(user_query, persona)
+    Args:
+        base_prompt: The base system prompt (may already include Vector Store context)
+        conversation_messages: List of previous conversation messages
+    
+    Returns:
+        Enhanced prompt with conversation context
+    """
+    if not conversation_messages:
+        return base_prompt
+    
+    # Prepare conversation history (limit to last 8 messages to avoid token overflow)
+    recent_messages = conversation_messages[-8:]
+    conversation_context = "\n".join([
+        f"{msg['role'].upper()}: {msg['content']}"
+        for msg in recent_messages
+    ])
+    
+    # Add conversation context to the prompt
+    enhanced_prompt = f"{base_prompt}\n\n" \
+                      f"CONTEXT CONVERSAȚIONAL: Pentru consistență și continuitate, iată conversația anterioară:\n" \
+                      f"{conversation_context}\n\n" \
+                      f"Răspunde la întrebarea curentă ținând cont de fluxul conversației și de informațiile de mai sus."
+    
+    return enhanced_prompt
 
-    if not context_data["has_context"]:
-        logging.info(f"🔍 Simple RAG also found no context, returning no-context response")
-        return None, context_data
 
-    enhanced_prompt = rag_service.format_enhanced_prompt(system_prompt, context_data)
-    sources = context_data["sources"]
-    logging.info(f"🔍 Fallback RAG successful: enhanced prompt with {len(sources)} document sources")
-    return enhanced_prompt, sources
-
-
-def _create_no_context_response(response_content: str, session_id: str, persona: str) -> StreamingResponse:
-    """Create a streaming response for no-context scenarios."""
+def _create_no_context_response(response_content: str, session_id: str, persona: str, context_data: dict = None) -> StreamingResponse:
+    """Create a streaming response for no-context scenarios.
+    
+    Args:
+        response_content: The no-context message to send
+        session_id: Session ID for headers
+        persona: Persona for headers  
+        context_data: Optional context data that may include conversation messages
+    """
 
     async def no_context_generator():
-        yield f"data: {json.dumps({'text': response_content})}\n\n"
+        # If we have conversation context, we might want to provide a more contextual response
+        final_message = response_content
+        
+        # Check if this is a continuing conversation with context
+        if context_data and context_data.get("has_conversation_context"):
+            # For continuing conversations, we can be more conversational in the no-context response
+            final_message = "Nu am găsit informații specifice în documentele mele pentru această întrebare, dar pot să continui conversația pe baza celor discutate anterior. Te rog să reformulezi întrebarea sau să încerci o altă întrebare legată de subiectele educaționale."
+        
+        yield f"data: {json.dumps({'text': final_message})}\n\n"
         yield f"data: {json.dumps({'text': '', 'done': True, 'has_context': False})}\n\n"
 
     return StreamingResponse(
@@ -149,19 +178,22 @@ def _create_no_context_response(response_content: str, session_id: str, persona:
 
 
 def _prepare_sources_for_db(sources: list) -> list:
-    """Prepare sources data for database storage."""
+    """Prepare sources data for database storage.
+    
+    Now stores full content to avoid truncation issues when loading sessions.
+    """
     if not sources:
         return None
 
     sources_for_db = []
     for src in sources:
         if isinstance(src, dict):
+            # Store full content instead of truncating
             content = src.get("content", "")
-            if len(content) > 200:
-                content = content[:200] + "..."
             sources_for_db.append({
                 "filename": src.get("filename", ""),
-                "content": content
+                "content": content,
+                "score": src.get("score", 0.0)  # Include score if available
             })
         else:
             # Legacy format with just filename strings
@@ -291,8 +323,13 @@ async def process_chat_message(
         if rag_result[0] is None:
             context_data = rag_result[1]
             response_content = context_data["no_context_message"]
+            
+            # Use different message for continuing conversations
+            if context_data.get("has_conversation_context"):
+                response_content = "Nu am găsit informații specifice în documentele mele pentru această întrebare, dar pot să continui conversația pe baza celor discutate anterior. Te rog să reformulezi întrebarea sau să încerci o altă întrebare legată de subiectele educaționale."
+            
             chat_history.add_message(final_session_id, "assistant", response_content)
-            return _create_no_context_response(response_content, final_session_id, persona)
+            return _create_no_context_response(response_content, final_session_id, persona, context_data)
 
         enhanced_prompt, sources = rag_result
     except Exception as rag_error:
