@@ -260,6 +260,11 @@ stages:
                 add_secret_with_retry "postgres-user" "narada_user" || true
                 add_secret_with_retry "postgres-password" "narada_password" || true
                 add_secret_with_retry "postgres-db" "narada_sessions" || true
+                add_secret_with_retry "postgres-flexible-host" "narada-postgres-db.postgres.database.azure.com" || true
+                
+                # Redis secrets
+                add_secret_with_retry "redis-host" "narada-redis" || true
+                add_secret_with_retry "redis-port" "6379" || true
                 
                 # AI secrets (from variables)
                 if [ ! -z "$(azureOpenAIApiKey)" ]; then
@@ -299,82 +304,68 @@ stages:
                     --location $(location)
                 fi
           
-          # Deploy Database Container
+          # Ensure PostgreSQL Flexible Server is running
           - task: AzureCLI@2
-            displayName: 'Deploy PostgreSQL Container'
+            displayName: 'Setup PostgreSQL Flexible Server'
             inputs:
               azureSubscription: $(azureSubscription)
               scriptType: 'bash'
               scriptLocation: 'inlineScript'
               inlineScript: |
-                echo "🗄️ Deploying PostgreSQL..."
+                echo "🗄️ Checking PostgreSQL Flexible Server..."
                 
-                # Check if PostgreSQL container app already exists
-                if az containerapp show --name narada-postgres --resource-group $(resourceGroupName) >/dev/null 2>&1; then
-                  echo "✅ PostgreSQL container app already exists, updating..."
-                  az containerapp update \
-                    --name narada-postgres \
-                    --resource-group $(resourceGroupName) \
-                    --image postgres:15-alpine \
-                    --env-vars \
-                      POSTGRES_USER=narada_user \
-                      POSTGRES_PASSWORD=narada_password \
-                      POSTGRES_DB=narada_sessions
+                # Check if PostgreSQL Flexible Server exists and start it
+                POSTGRES_STATE=$(az postgres flexible-server show --name narada-postgres-db --resource-group $(resourceGroupName) --query "state" --output tsv 2>/dev/null || echo "NotFound")
+                
+                if [ "$POSTGRES_STATE" = "NotFound" ]; then
+                  echo "❌ PostgreSQL Flexible Server not found. Please create it manually first."
+                  exit 1
+                elif [ "$POSTGRES_STATE" = "Stopped" ]; then
+                  echo "🚀 Starting PostgreSQL Flexible Server..."
+                  az postgres flexible-server start --name narada-postgres-db --resource-group $(resourceGroupName)
+                  echo "✅ PostgreSQL Flexible Server started"
                 else
-                  echo "🆕 Creating new PostgreSQL container app..."
-                  az containerapp create \
-                    --name narada-postgres \
-                    --resource-group $(resourceGroupName) \
-                    --environment $(containerAppEnvironment) \
-                    --image postgres:15-alpine \
-                    --target-port 5432 \
-                    --ingress internal \
-                    --min-replicas 1 \
-                    --max-replicas 1 \
-                    --cpu 0.25 \
-                    --memory 0.5Gi \
-                    --env-vars \
-                      POSTGRES_USER=narada_user \
-                      POSTGRES_PASSWORD=narada_password \
-                      POSTGRES_DB=narada_sessions
+                  echo "✅ PostgreSQL Flexible Server is already running"
+                fi
+                
+                # Verify pgvector extension is available
+                PGVECTOR_AVAILABLE=$(az postgres flexible-server parameter show --server-name narada-postgres-db --resource-group $(resourceGroupName) --name azure.extensions --query "value" --output tsv | grep -o "vector" || echo "")
+                if [ "$PGVECTOR_AVAILABLE" = "vector" ]; then
+                  echo "✅ pgvector extension is available"
+                else
+                  echo "⚠️ pgvector extension not found, please enable it manually"
                 fi
           
-          # Deploy ChromaDB Container
+          # Deploy Redis Cache Container
           - task: AzureCLI@2
-            displayName: 'Deploy ChromaDB Container'
+            displayName: 'Deploy Redis Cache'
             inputs:
               azureSubscription: $(azureSubscription)
               scriptType: 'bash'
               scriptLocation: 'inlineScript'
               inlineScript: |
-                echo "🔍 Deploying ChromaDB..."
+                echo "🔄 Deploying Redis Cache..."
                 
-                # Check if ChromaDB container app already exists
-                if az containerapp show --name narada-chroma --resource-group $(resourceGroupName) >/dev/null 2>&1; then
-                  echo "✅ ChromaDB container app already exists, updating..."
+                # Check if Redis container app already exists
+                if az containerapp show --name narada-redis --resource-group $(resourceGroupName) >/dev/null 2>&1; then
+                  echo "✅ Redis container app already exists, updating..."
                   az containerapp update \
-                    --name narada-chroma \
+                    --name narada-redis \
                     --resource-group $(resourceGroupName) \
-                    --image chromadb/chroma:1.0.8 \
-                    --env-vars \
-                      IS_PERSISTENT=TRUE \
-                      ALLOW_RESET=TRUE
+                    --image redis:7.2-alpine
                 else
-                  echo "🆕 Creating new ChromaDB container app..."
+                  echo "🆕 Creating new Redis container app..."
                   az containerapp create \
-                    --name narada-chroma \
+                    --name narada-redis \
                     --resource-group $(resourceGroupName) \
                     --environment $(containerAppEnvironment) \
-                    --image chromadb/chroma:1.0.8 \
-                    --target-port 8000 \
+                    --image redis:7.2-alpine \
+                    --target-port 6379 \
                     --ingress internal \
                     --min-replicas 1 \
                     --max-replicas 1 \
                     --cpu 0.25 \
-                    --memory 0.5Gi \
-                    --env-vars \
-                      IS_PERSISTENT=TRUE \
-                      ALLOW_RESET=TRUE
+                    --memory 0.5Gi
                 fi
           
           # Deploy Backend Container App
@@ -396,32 +387,53 @@ stages:
                 OPENAI_KEY=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-api-key --query value --output tsv)
                 OPENAI_ENDPOINT=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-endpoint --query value --output tsv)
                 
-                az containerapp create \
-                  --name narada-backend \
-                  --resource-group $(resourceGroupName) \
-                  --environment $(containerAppEnvironment) \
-                  --image $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) \
-                  --target-port 8080 \
-                  --ingress external \
-                  --min-replicas 1 \
-                  --max-replicas 3 \
-                  --cpu 0.5 \
-                  --memory 1Gi \
-                  --registry-server $ACR_LOGIN_SERVER \
-                  --registry-username $ACR_USERNAME \
-                  --registry-password $ACR_PASSWORD \
-                  --secrets \
-                    openai-api-key="$OPENAI_KEY" \
-                    openai-endpoint="$OPENAI_ENDPOINT" \
-                  --env-vars \
-                    PYTHONUNBUFFERED=1 \
-                    DATABASE_URL="postgresql://narada_user:narada_password@narada-postgres:5432/narada_sessions" \
-                    CHROMA_DB_HOST=narada-chroma \
-                    CHROMA_DB_PORT=8000 \
-                    AZURE_OPENAI_API_KEY=secretref:openai-api-key \
-                    AZURE_OPENAI_ENDPOINT=secretref:openai-endpoint \
-                    AZURE_OPENAI_API_VERSION=2024-12-01-preview \
-                    AZURE_OPENAI_DEPLOYMENT_NAME=gpt-35-turbo
+                # Check if backend already exists (update vs create)
+                if az containerapp show --name narada-backend --resource-group $(resourceGroupName) >/dev/null 2>&1; then
+                  echo "✅ Updating existing backend container app..."
+                  az containerapp update \
+                    --name narada-backend \
+                    --resource-group $(resourceGroupName) \
+                    --image $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) \
+                    --set-env-vars \
+                      PYTHONUNBUFFERED=1 \
+                      DATABASE_URL="postgresql://narada_user:narada_password@narada-postgres-db.postgres.database.azure.com:5432/narada_sessions?sslmode=require" \
+                      REDIS_HOST=narada-redis \
+                      REDIS_PORT=6379 \
+                      REDIS_SSL=false \
+                      AZURE_OPENAI_API_KEY="$OPENAI_KEY" \
+                      AZURE_OPENAI_ENDPOINT="$OPENAI_ENDPOINT" \
+                      AZURE_OPENAI_API_VERSION=2024-12-01-preview \
+                      AZURE_OPENAI_DEPLOYMENT_NAME=gpt-35-turbo
+                else
+                  echo "🆕 Creating new backend container app..."
+                  az containerapp create \
+                    --name narada-backend \
+                    --resource-group $(resourceGroupName) \
+                    --environment $(containerAppEnvironment) \
+                    --image $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) \
+                    --target-port 8080 \
+                    --ingress external \
+                    --min-replicas 1 \
+                    --max-replicas 3 \
+                    --cpu 0.5 \
+                    --memory 1Gi \
+                    --registry-server $ACR_LOGIN_SERVER \
+                    --registry-username $ACR_USERNAME \
+                    --registry-password $ACR_PASSWORD \
+                    --secrets \
+                      openai-api-key="$OPENAI_KEY" \
+                      openai-endpoint="$OPENAI_ENDPOINT" \
+                    --env-vars \
+                      PYTHONUNBUFFERED=1 \
+                      DATABASE_URL="postgresql://narada_user:narada_password@narada-postgres-db.postgres.database.azure.com:5432/narada_sessions?sslmode=require" \
+                      REDIS_HOST=narada-redis \
+                      REDIS_PORT=6379 \
+                      REDIS_SSL=false \
+                      AZURE_OPENAI_API_KEY=secretref:openai-api-key \
+                      AZURE_OPENAI_ENDPOINT=secretref:openai-endpoint \
+                      AZURE_OPENAI_API_VERSION=2024-12-01-preview \
+                      AZURE_OPENAI_DEPLOYMENT_NAME=gpt-35-turbo
+                fi
                 
                 # Get backend URL
                 BACKEND_FQDN=$(az containerapp show --name narada-backend --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn --output tsv)
@@ -441,22 +453,34 @@ stages:
                 ACR_PASSWORD=$(az acr credential show --name $(containerRegistryName) --query passwords[0].value --output tsv)
                 ACR_LOGIN_SERVER=$(az acr show --name $(containerRegistryName) --query loginServer --output tsv)
                 
-                az containerapp create \
-                  --name narada-frontend \
-                  --resource-group $(resourceGroupName) \
-                  --environment $(containerAppEnvironment) \
-                  --image $ACR_LOGIN_SERVER/$(frontendImageName):$(imageTag) \
-                  --target-port 80 \
-                  --ingress external \
-                  --min-replicas 1 \
-                  --max-replicas 3 \
-                  --cpu 0.25 \
-                  --memory 0.5Gi \
-                  --registry-server $ACR_LOGIN_SERVER \
-                  --registry-username $ACR_USERNAME \
-                  --registry-password $ACR_PASSWORD \
-                  --env-vars \
-                    NODE_ENV=production
+                # Check if frontend already exists (update vs create)
+                if az containerapp show --name narada-frontend --resource-group $(resourceGroupName) >/dev/null 2>&1; then
+                  echo "✅ Updating existing frontend container app..."
+                  az containerapp update \
+                    --name narada-frontend \
+                    --resource-group $(resourceGroupName) \
+                    --image $ACR_LOGIN_SERVER/$(frontendImageName):$(imageTag) \
+                    --set-env-vars \
+                      NODE_ENV=production
+                else
+                  echo "🆕 Creating new frontend container app..."
+                  az containerapp create \
+                    --name narada-frontend \
+                    --resource-group $(resourceGroupName) \
+                    --environment $(containerAppEnvironment) \
+                    --image $ACR_LOGIN_SERVER/$(frontendImageName):$(imageTag) \
+                    --target-port 80 \
+                    --ingress external \
+                    --min-replicas 1 \
+                    --max-replicas 3 \
+                    --cpu 0.25 \
+                    --memory 0.5Gi \
+                    --registry-server $ACR_LOGIN_SERVER \
+                    --registry-username $ACR_USERNAME \
+                    --registry-password $ACR_PASSWORD \
+                    --env-vars \
+                      NODE_ENV=production
+                fi
                 
                 # Get frontend URL
                 FRONTEND_FQDN=$(az containerapp show --name narada-frontend --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn --output tsv)
