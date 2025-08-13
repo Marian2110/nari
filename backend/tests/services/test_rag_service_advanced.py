@@ -5,7 +5,7 @@ Testează Query Expansion, Hybrid Search, Advanced Processing
 from unittest.mock import MagicMock, patch
 import pytest
 
-from app.services.document_service import DocumentProcessingService
+from app.services.document_processing_service import DocumentProcessingService
 from app.services.rag_service import RAGService
 
 

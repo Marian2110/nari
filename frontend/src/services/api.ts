@@ -2,11 +2,11 @@ import axios from 'axios'
 
 // Determine base URL based on environment
 const getBaseURL = () => {
-  // In production (Docker), use the nginx proxy
+  // In production (Docker), use direct backend URL
   if (import.meta.env.PROD) {
-    return '/api/v1'
+    return 'https://narada-backend.mangograss-4ae75c78.germanywestcentral.azurecontainerapps.io/api/v1'
   }
-  // In development, use direct backend URL
+  // In development, use local backend URL
   return 'http://localhost:8080/api/v1'
 }
 
@@ -183,10 +183,10 @@ export const chatAPI = {
 
 // Documents API
 export const documentsAPI = {
-  // Upload a single document
+  // Upload a single document (sent as array to unified endpoint)
   async uploadDocument(file: File): Promise<DocumentUploadResponse> {
     const formData = new FormData()
-    formData.append('file', file)
+    formData.append('files', file)
 
     const response = await api.post('/documents/upload', formData, {
       headers: {
@@ -196,14 +196,14 @@ export const documentsAPI = {
     return response.data
   },
 
-  // Upload multiple documents
+  // Upload multiple documents (using same unified endpoint)
   async uploadDocuments(files: File[]) {
     const formData = new FormData()
     files.forEach((file) => {
       formData.append('files', file)
     })
 
-    const response = await api.post('/documents/upload-batch', formData, {
+    const response = await api.post('/documents/upload', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
