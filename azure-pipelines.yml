@@ -387,6 +387,13 @@ stages:
                 OPENAI_KEY=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-api-key --query value --output tsv)
                 OPENAI_ENDPOINT=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-endpoint --query value --output tsv)
                 
+                # Get Redis configuration from Key Vault
+                REDIS_HOST=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-host --query value --output tsv)
+                REDIS_PORT=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-port --query value --output tsv)
+                REDIS_PASSWORD=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-password --query value --output tsv)
+                REDIS_SSL=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-ssl --query value --output tsv)
+                REDIS_DB=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-db --query value --output tsv)
+                
                 # Check if backend already exists (update vs create)
                 if az containerapp show --name narada-backend --resource-group $(resourceGroupName) >/dev/null 2>&1; then
                   echo "✅ Updating existing backend container app..."
@@ -398,9 +405,11 @@ stages:
                       PYTHONUNBUFFERED=1 \
                       UVICORN_RELOAD=false \
                       DATABASE_URL="postgresql://narada_user:narada_password@narada-postgres-db.postgres.database.azure.com:5432/narada_sessions?sslmode=require" \
-                      REDIS_HOST=narada-redis \
-                      REDIS_PORT=6379 \
-                      REDIS_SSL=false \
+                      REDIS_HOST="$REDIS_HOST" \
+                      REDIS_PORT="$REDIS_PORT" \
+                      REDIS_PASSWORD="$REDIS_PASSWORD" \
+                      REDIS_SSL="$REDIS_SSL" \
+                      REDIS_DB="$REDIS_DB" \
                       AZURE_OPENAI_API_KEY="$OPENAI_KEY" \
                       AZURE_OPENAI_ENDPOINT="$OPENAI_ENDPOINT" \
                       AZURE_OPENAI_API_VERSION=2024-12-01-preview \
