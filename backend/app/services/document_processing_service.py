@@ -430,7 +430,37 @@ class DocumentProcessingService:
                 stats = doc_stats[source]
                 stats['chunk_count'] += 1
                 stats['content_types'].add(doc.get('content_type', 'text'))
-                stats['pages'].update(doc.get('pages', []))
+                
+                # Handle pages - it might be a string representation of a list or already a list
+                pages = doc.get('pages', [])
+                if isinstance(pages, str):
+                    try:
+                        import ast
+                        pages = ast.literal_eval(pages) if pages and pages != '[]' else []
+                    except (ValueError, SyntaxError):
+                        # If parsing fails, try to handle as a simple list representation
+                        if pages.startswith('[') and pages.endswith(']'):
+                            try:
+                                # Remove brackets and split by comma, then convert to int
+                                page_str = pages[1:-1]  # Remove brackets
+                                if page_str.strip():  # Only if there's content
+                                    pages = [int(x.strip()) for x in page_str.split(',') if x.strip().isdigit()]
+                                else:
+                                    pages = []
+                            except:
+                                pages = []
+                        else:
+                            pages = []
+                elif isinstance(pages, list):
+                    # Pages is already a list, use it as is
+                    pass
+                else:
+                    # If it's neither string nor list, convert to empty list
+                    pages = []
+                
+                if isinstance(pages, list):
+                    stats['pages'].update(pages)
+                
                 stats['has_tables'] = stats['has_tables'] or doc.get('has_tables', False)
                 stats['has_formulas'] = stats['has_formulas'] or doc.get('has_formulas', False)
             
