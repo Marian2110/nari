@@ -179,13 +179,29 @@ class PostgresVectorStore:
                 
                 result = []
                 for doc in documents:
-                    result.append({
+                    # Parse extended metadata from JSON if available
+                    extended_metadata = {}
+                    if doc.metadata_json:
+                        try:
+                            import ast
+                            extended_metadata = ast.literal_eval(doc.metadata_json)
+                        except Exception as parse_error:
+                            logger.debug(f"Failed to parse metadata JSON for doc {doc.id}: {parse_error}")
+                            extended_metadata = {}
+                    
+                    # Build base metadata
+                    doc_dict = {
                         'id': str(doc.id),
                         'content': doc.content,
                         'source': doc.metadata_source,
                         'file_type': doc.metadata_file_type,
                         'created_at': doc.created_at
-                    })
+                    }
+                    
+                    # Merge extended metadata into the result
+                    doc_dict.update(extended_metadata)
+                    
+                    result.append(doc_dict)
                 
                 logger.info(f"📁 Retrieved {len(result)} documents from PostgreSQL vector store")
                 return result
