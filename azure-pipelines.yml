@@ -396,6 +396,7 @@ stages:
                     --image $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) \
                     --set-env-vars \
                       PYTHONUNBUFFERED=1 \
+                      UVICORN_RELOAD=false \
                       DATABASE_URL="postgresql://narada_user:narada_password@narada-postgres-db.postgres.database.azure.com:5432/narada_sessions?sslmode=require" \
                       REDIS_HOST=narada-redis \
                       REDIS_PORT=6379 \

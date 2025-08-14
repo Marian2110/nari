@@ -386,15 +386,33 @@ class DocumentProcessingService:
         
         if metadata.get('pages'):
             pages = metadata['pages']
-            if len(pages) == 1:
-                parts.append(f"Page {pages[0]}")
-            else:
-                parts.append(f"Pages {min(pages)}-{max(pages)}")
+            # Ensure pages is a list before processing
+            if isinstance(pages, list) and pages:
+                if len(pages) == 1:
+                    parts.append(f"Page {pages[0]}")
+                else:
+                    parts.append(f"Pages {min(pages)}-{max(pages)}")
+            elif isinstance(pages, str) and pages:
+                # Try to parse string representation
+                try:
+                    import ast
+                    parsed_pages = ast.literal_eval(pages)
+                    if isinstance(parsed_pages, list) and parsed_pages:
+                        if len(parsed_pages) == 1:
+                            parts.append(f"Page {parsed_pages[0]}")
+                        else:
+                            parts.append(f"Pages {min(parsed_pages)}-{max(parsed_pages)}")
+                except:
+                    # If parsing fails, skip pages info
+                    pass
         
         if metadata.get('headings'):
-            # Show last 2 heading levels
-            headings = metadata['headings'][-2:]
-            parts.append(" > ".join(headings))
+            headings = metadata['headings']
+            # Ensure headings is a list
+            if isinstance(headings, list) and headings:
+                # Show last 2 heading levels
+                last_headings = headings[-2:]
+                parts.append(" > ".join(last_headings))
         
         if metadata.get('content_type') != 'text':
             parts.append(f"[{metadata['content_type'].title()}]")

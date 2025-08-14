@@ -15,6 +15,7 @@ class Settings(BaseModel):
     APP_NAME: str = os.getenv("APP_NAME", "Narada Chatbot")
     DEBUG: bool = os.getenv("DEBUG", "False").lower() == "true"
     API_PREFIX: str = "/api/v1"
+    UVICORN_RELOAD: bool = os.getenv("UVICORN_RELOAD", "false").lower() == "true"
 
     # Azure OpenAI settings
     AZURE_OPENAI_API_KEY: str = os.getenv("AZURE_OPENAI_API_KEY", "")

@@ -4,11 +4,23 @@ FROM python:3.11-slim
 # Set the working directory in the container
 WORKDIR /app
 
-# Install system dependencies needed for building Python packages
+# Install system dependencies needed for building Python packages and graphics libraries
 RUN apt-get update && apt-get install -y \
     gcc \
     g++ \
     python3-dev \
+    libgl1-mesa-dri \
+    libgl1-mesa-dev \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender-dev \
+    libgomp1 \
+    ffmpeg \
+    libsm6 \
+    libxext6 \
+    libfontconfig1 \
+    libxrender1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy the dependencies file to the working directory

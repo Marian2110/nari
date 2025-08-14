@@ -1,13 +1,13 @@
 #!/bin/bash
 echo "🚀 Starting Narada Backend..."
 
-echo "📋 Creating database tables..."
+echo "🔧 Verifying database tables..."
 python create_tables.py
 
 if [ $? -eq 0 ]; then
-    echo "✅ Database tables created successfully!"
+    echo "✅ Database tables verified successfully!"
 else
-    echo "❌ Failed to create database tables!"
+    echo "❌ Failed to verify database tables!"
     exit 1
 fi
 
