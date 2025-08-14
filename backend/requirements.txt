@@ -39,6 +39,7 @@ azure-storage-blob==12.20.0
 # Docling - Advanced document understanding
 docling==2.44.0
 transformers==4.47.1  # Required for HybridChunker tokenization
+easyocr==1.7.0  # OCR engine for document processing
 
 # Additional PDF processing dependencies
 pdfminer.six==20250506
