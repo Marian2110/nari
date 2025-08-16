@@ -13,18 +13,13 @@
           </div>
         </div>
 
-        <!-- Persona Selector -->
-        <div class="flex items-center space-x-4">
+        <!-- Persona Display (for existing conversations) -->
+        <div class="flex items-center space-x-4" v-if="messages.length > 0">
           <div class="flex items-center space-x-2">
             <label class="text-sm font-medium text-gray-700">Persona:</label>
-            <select
-                v-model="selectedPersona"
-                class="rounded-md border-gray-300 text-sm focus:border-primary-500 focus:ring-primary-500"
-            >
-              <option value="elev">Elev</option>
-              <option value="profesor">Profesor</option>
-              <option value="parinte">Părinte</option>
-            </select>
+            <span class="px-3 py-2 bg-gray-100 border border-gray-300 rounded-md text-sm font-medium text-gray-700">
+              {{ getPersonaDisplayName(currentPersona) }}
+            </span>
           </div>
 
           <div class="flex items-center space-x-2">
@@ -42,18 +37,85 @@
     <!-- Chat Messages -->
     <div class="flex-1 overflow-y-auto px-6 py-4" ref="messagesContainer">
       <div class="max-w-4xl mx-auto space-y-4">
-        <!-- Welcome Message -->
-        <div v-if="messages.length === 0" class="text-center py-12">
-          <div class="w-16 h-16 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <ChatBubbleLeftRightIcon class="w-8 h-8 text-primary-600"/>
+        <!-- Welcome Message with Persona Selector -->
+        <div v-if="messages.length === 0" class="text-center py-16">
+          <div class="w-20 h-20 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-6">
+            <ChatBubbleLeftRightIcon class="w-10 h-10 text-primary-600"/>
           </div>
-          <h3 class="text-lg font-medium text-gray-900 mb-2">
-            Bun venit la Narada Chatbot!
+          <h3 class="text-2xl font-bold text-gray-900 mb-3">
+            Bun venit la Narada!
           </h3>
-          <p class="text-gray-600 max-w-md mx-auto">
-            Sunt aici să te ajut cu întrebările tale educaționale.
-            Selectează persona potrivită și începe conversația.
+          <p class="text-gray-600 max-w-lg mx-auto mb-8 text-lg">
+            Asistentul tău educațional inteligent, gata să te ajute cu orice întrebare.
           </p>
+          
+          <!-- Persona Selector -->
+          <div class="max-w-md mx-auto">
+            <h4 class="text-lg font-semibold text-gray-800 mb-4">
+              Cu cine vorbești astăzi?
+            </h4>
+            <div class="grid grid-cols-1 gap-3">
+              <label 
+                v-for="persona in [{ id: 'elev', name: 'Elev', icon: '🎓', desc: 'Sunt un elev și am nevoie de ajutor cu lecțiile' }, 
+                                  { id: 'profesor', name: 'Profesor', icon: '👨‍🏫', desc: 'Sunt profesor și caut resurse educaționale' }, 
+                                  { id: 'parinte', name: 'Părinte', icon: '👨‍👩‍👧‍👦', desc: 'Sunt părinte și vreau să ajut copilul meu' }]"
+                :key="persona.id"
+                :for="persona.id"
+                class="relative cursor-pointer"
+              >
+                <input 
+                  :id="persona.id"
+                  v-model="selectedPersona" 
+                  :value="persona.id" 
+                  type="radio" 
+                  name="persona" 
+                  class="sr-only"
+                />
+                <div :class="[
+                  'flex items-center p-4 border-2 rounded-xl transition-all duration-200',
+                  selectedPersona === persona.id 
+                    ? 'border-primary-500 bg-primary-50 shadow-md transform scale-105' 
+                    : 'border-gray-200 bg-white hover:border-primary-300 hover:bg-primary-25'
+                ]">
+                  <div class="text-2xl mr-4">{{ persona.icon }}</div>
+                  <div class="flex-1 text-left">
+                    <div :class="[
+                      'font-semibold',
+                      selectedPersona === persona.id ? 'text-primary-700' : 'text-gray-900'
+                    ]">
+                      {{ persona.name }}
+                    </div>
+                    <div :class="[
+                      'text-sm mt-1',
+                      selectedPersona === persona.id ? 'text-primary-600' : 'text-gray-500'
+                    ]">
+                      {{ persona.desc }}
+                    </div>
+                  </div>
+                  <div v-if="selectedPersona === persona.id" class="text-primary-500">
+                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                      <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+                    </svg>
+                  </div>
+                </div>
+              </label>
+            </div>
+            
+            <!-- RAG Option -->
+            <div class="mt-6 p-4 bg-gray-50 rounded-lg">
+              <label class="flex items-center cursor-pointer">
+                <input
+                  v-model="useRag"
+                  type="checkbox"
+                  class="rounded border-gray-300 text-primary-600 focus:ring-primary-500 mr-3"
+                />
+                <div class="flex-1">
+                  <div class="font-medium text-gray-900">Folosește documentele încărcate</div>
+                  <div class="text-sm text-gray-600">Răspunsurile vor fi bazate pe materialele educaționale disponibile</div>
+                </div>
+              </label>
+            </div>
+          </div>
         </div>
 
         <!-- Messages -->
@@ -222,6 +284,7 @@ const newMessage = ref('')
 const isStreaming = ref(false)
 const streamingMessage = ref('')
 const selectedPersona = ref<'elev' | 'profesor' | 'parinte'>('elev')
+const currentPersona = ref<'elev' | 'profesor' | 'parinte' | null>(null) // For existing sessions
 const useRag = ref(true)
 const currentSessionId = ref<string>('')
 const messagesContainer = ref<HTMLElement>()
@@ -251,10 +314,22 @@ watch(() => props.sessionId, (newSessionId) => {
   }
 })
 
+// Get persona display name
+const getPersonaDisplayName = (persona: string | null): string => {
+  const displayNames = {
+    'elev': 'Elev',
+    'profesor': 'Profesor', 
+    'parinte': 'Părinte'
+  }
+  return displayNames[persona as keyof typeof displayNames] || 'Necunoscut'
+}
+
 // Load session messages
 const loadSessionMessages = async (sessionId: string) => {
   try {
     const response = await chatAPI.getSessionMessages(sessionId)
+    // Set current persona from session data
+    currentPersona.value = response.persona
     messages.value = response.messages.map((msg: any) => ({
       role: msg.role,
       content: msg.content,
@@ -264,6 +339,7 @@ const loadSessionMessages = async (sessionId: string) => {
   } catch (error) {
     console.error('Failed to load session messages:', error)
     messages.value = []
+    currentPersona.value = null
   }
 }
 
@@ -341,6 +417,11 @@ const sendMessage = async () => {
   newMessage.value = ''
 
   await scrollToBottom()
+
+  // Set current persona if this is the first message (new conversation)
+  if (messages.value.length === 1) {
+    currentPersona.value = selectedPersona.value
+  }
 
   const request: ChatRequest = {
     messages: messages.value,

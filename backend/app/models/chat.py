@@ -11,7 +11,12 @@ class ChatMessage(BaseModel):
 
 class RequestBody(BaseModel):
     messages: List[ChatMessage]
-    persona: Literal["elev", "profesor", "parinte", "student", "teacher", "parent"]
+    persona: Optional[Literal["elev", "profesor", "parinte"]] = None
+
+
+class CreateSessionRequest(BaseModel):
+    persona: Literal["elev", "profesor", "parinte"]
+    title: Optional[str] = None
 
 
 class ChatResponse(BaseModel):

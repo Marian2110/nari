@@ -299,16 +299,30 @@ async def process_chat_message(
 
     # Initialize variables
     final_session_id = session_id or str(uuid.uuid4())
-    persona = request_body.persona
     user_query = request_body.messages[-1].content
-
-    logging.info(f"💬 Processing chat message - Session: {final_session_id}, Persona: {persona}, RAG: {use_rag}")
-    logging.debug(f"💬 User query: '{user_query[:100]}{'...' if len(user_query) > 100 else ''}'")
 
     # Initialize services
     chat_history = ChatHistoryService(db)
-    session = chat_history.get_or_create_session(final_session_id, persona)
-    logging.debug(f"💬 Session created/retrieved: {session.session_id} (title: '{session.title}')")
+    
+    # Check if session exists or needs persona from request body
+    session = chat_history.get_session(final_session_id)
+    if session:
+        # Use existing session's persona
+        persona = session.persona
+        logging.info(f"💬 Processing chat message - Existing Session: {final_session_id}, Persona: {persona}, RAG: {use_rag}")
+    else:
+        # New session - need persona from request body
+        if not request_body.persona:
+            return JSONResponse(
+                content={"error": "Persona is required for new chat sessions. Please specify 'elev', 'profesor', or 'parinte'."},
+                status_code=400
+            )
+        persona = request_body.persona
+        session = chat_history.create_session(final_session_id, persona)
+        logging.info(f"💬 Processing chat message - New Session: {final_session_id}, Persona: {persona}, RAG: {use_rag}")
+    
+    logging.debug(f"💬 User query: '{user_query[:100]}{'...' if len(user_query) > 100 else ''}'")
+    logging.debug(f"💬 Session: {session.session_id} (title: '{session.title}', persona: '{session.persona}')")
     
     chat_history.add_message(final_session_id, "user", user_query)
     logging.debug(f"💬 User message saved to database")
