@@ -22,14 +22,6 @@
             </span>
           </div>
 
-          <div class="flex items-center space-x-2">
-            <label class="text-sm font-medium text-gray-700">RAG:</label>
-            <input
-                v-model="useRag"
-                type="checkbox"
-                class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-            />
-          </div>
         </div>
       </div>
     </header>
@@ -97,21 +89,6 @@
                       <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
                     </svg>
                   </div>
-                </div>
-              </label>
-            </div>
-            
-            <!-- RAG Option -->
-            <div class="mt-6 p-4 bg-gray-50 rounded-lg">
-              <label class="flex items-center cursor-pointer">
-                <input
-                  v-model="useRag"
-                  type="checkbox"
-                  class="rounded border-gray-300 text-primary-600 focus:ring-primary-500 mr-3"
-                />
-                <div class="flex-1">
-                  <div class="font-medium text-gray-900">Folosește documentele încărcate</div>
-                  <div class="text-sm text-gray-600">Răspunsurile vor fi bazate pe materialele educaționale disponibile</div>
                 </div>
               </label>
             </div>
@@ -285,7 +262,6 @@ const isStreaming = ref(false)
 const streamingMessage = ref('')
 const selectedPersona = ref<'elev' | 'profesor' | 'parinte'>('elev')
 const currentPersona = ref<'elev' | 'profesor' | 'parinte' | null>(null) // For existing sessions
-const useRag = ref(true)
 const currentSessionId = ref<string>('')
 const messagesContainer = ref<HTMLElement>()
 const messageInput = ref<HTMLTextAreaElement>()
@@ -474,7 +450,6 @@ const sendMessage = async () => {
           isStreaming.value = false
           scrollToBottom()
         },
-        useRag.value,
         currentSessionId.value
     )
   } catch (error) {

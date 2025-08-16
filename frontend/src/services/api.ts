@@ -80,12 +80,9 @@ export const chatAPI = {
     onMessage: (data: any) => void,
     onError: (error: any) => void,
     onComplete: () => void,
-    useRag: boolean = true,
     sessionId?: string
   ): Promise<void> {
-    const params = new URLSearchParams({
-      use_rag: useRag.toString(),
-    })
+    const params = new URLSearchParams()
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',

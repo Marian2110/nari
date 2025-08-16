@@ -27,7 +27,6 @@ router = APIRouter(tags=["chat"])
 # ===== HELPER FUNCTIONS =====
 
 async def _handle_rag_logic(
-        use_rag: bool,
         rag_service: RAGService,
         chat_history: ChatHistoryService,
         session_id: str,
@@ -48,11 +47,6 @@ async def _handle_rag_logic(
     
     logging.debug(f"🔍 Session {session_id}: {'New conversation' if is_new_conversation else f'Continuing conversation with {len(conversation_messages)} messages'}")
     
-    if not use_rag:
-        logging.debug(f"🔍 RAG disabled, using default system prompt with chat history for session {session_id}")
-        enhanced_prompt = _add_conversation_context(system_prompt, conversation_messages)
-        return enhanced_prompt, []
-
     logging.info(f"🔍 Starting RAG processing for session {session_id} query: '{user_query[:100]}{'...' if len(user_query) > 100 else ''}'")
 
     try:
@@ -280,7 +274,6 @@ async def process_chat_message(
         rag_service: RAGService = Depends(get_rag_service),
         openai_service: OpenAIService = Depends(get_openai_service),
         personas_service: PersonasService = Depends(get_personas_service),
-        use_rag: bool = Query(True, description="Whether to use RAG"),
         session_id: str = Header(None, alias="session_id")
 ):
     """
@@ -309,7 +302,7 @@ async def process_chat_message(
     if session:
         # Use existing session's persona
         persona = session.persona
-        logging.info(f"💬 Processing chat message - Existing Session: {final_session_id}, Persona: {persona}, RAG: {use_rag}")
+        logging.info(f"💬 Processing chat message - Existing Session: {final_session_id}, Persona: {persona}")
     else:
         # New session - need persona from request body
         if not request_body.persona:
@@ -319,7 +312,7 @@ async def process_chat_message(
             )
         persona = request_body.persona
         session = chat_history.create_session(final_session_id, persona)
-        logging.info(f"💬 Processing chat message - New Session: {final_session_id}, Persona: {persona}, RAG: {use_rag}")
+        logging.info(f"💬 Processing chat message - New Session: {final_session_id}, Persona: {persona}")
     
     logging.debug(f"💬 User query: '{user_query[:100]}{'...' if len(user_query) > 100 else ''}'")
     logging.debug(f"💬 Session: {session.session_id} (title: '{session.title}', persona: '{session.persona}')")
@@ -335,7 +328,7 @@ async def process_chat_message(
     # Handle RAG logic
     try:
         rag_result = await _handle_rag_logic(
-            use_rag, rag_service, chat_history, final_session_id, user_query, system_prompt, persona
+            rag_service, chat_history, final_session_id, user_query, system_prompt, persona
         )
 
         # Check if no context was found
