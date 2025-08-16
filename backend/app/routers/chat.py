@@ -3,7 +3,7 @@ import json
 import logging
 import uuid
 
-from fastapi import APIRouter, Query, Depends, Header
+from fastapi import APIRouter, Query, Depends, Header, Request
 from fastapi.responses import StreamingResponse, JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -220,13 +220,19 @@ async def _create_streaming_generator(
         system_prompt: str,
         model_params: dict,
         sources: list,
-        session_id: str
+        session_id: str,
+        request: Request
 ):
-    """Create the streaming response generator."""
+    """Create the streaming response generator with client disconnect detection."""
     full_response = ""
     chunk_count = 0
     
     logging.info(f"🌊 Starting streaming response for session {session_id} with {len(sources)} sources")
+
+    # Send sources early in the stream if available
+    if sources:
+        yield f"data: {json.dumps({'sources': sources})}\n\n"
+        logging.debug(f"🌊 Sent {len(sources)} sources early in stream")
 
     try:
         # Stream chat completion
@@ -238,25 +244,38 @@ async def _create_streaming_generator(
                 max_tokens=model_params["max_tokens"],
                 temperature=model_params["temperature"]
         ):
+            # Check if client disconnected
+            if await request.is_disconnected():
+                logging.info(f"🚫 Client disconnected for session {session_id}, stopping generation")
+                # Save partial response with interrupted marker
+                if full_response.strip():
+                    interrupted_response = full_response + " (Răspuns întrerupt)"
+                    sources_for_db = _prepare_sources_for_db(sources)
+                    chat_history.add_message(session_id, "assistant", interrupted_response, sources_for_db)
+                    logging.info(f"🚫 Saved interrupted response ({len(interrupted_response)} chars) for session {session_id}")
+                break
+                
             if text_chunk:
                 full_response += text_chunk
                 chunk_count += 1
                 yield f"data: {json.dumps({'text': text_chunk})}\n\n"
                 await asyncio.sleep(0.01)
 
-        logging.info(f"🌊 Streaming completed for session {session_id}: {chunk_count} chunks, {len(full_response)} chars")
-        
-        # Save complete response to database
-        sources_for_db = _prepare_sources_for_db(sources)
-        chat_history.add_message(session_id, "assistant", full_response, sources_for_db)
-        logging.debug(f"🌊 Assistant response saved to database for session {session_id}")
+        # Only save complete response if client didn't disconnect
+        if not await request.is_disconnected():
+            logging.info(f"🌊 Streaming completed for session {session_id}: {chunk_count} chunks, {len(full_response)} chars")
+            
+            # Save complete response to database
+            sources_for_db = _prepare_sources_for_db(sources)
+            chat_history.add_message(session_id, "assistant", full_response, sources_for_db)
+            logging.debug(f"🌊 Assistant response saved to database for session {session_id}")
 
-        # Send completion signal with sources
-        completion_data = {'text': '', 'done': True}
-        if sources:
-            completion_data['sources'] = sources
-            logging.debug(f"🌊 Sending {len(sources)} sources with completion signal")
-        yield f"data: {json.dumps(completion_data)}\n\n"
+            # Send completion signal with sources
+            completion_data = {'text': '', 'done': True}
+            if sources:
+                completion_data['sources'] = sources
+                logging.debug(f"🌊 Sending {len(sources)} sources with completion signal")
+            yield f"data: {json.dumps(completion_data)}\n\n"
 
     except Exception as ex:
         logging.error(f"❌ Error in streaming for session {session_id}: {str(ex)}")
@@ -270,6 +289,7 @@ async def _create_streaming_generator(
 @router.post("/chat")
 async def process_chat_message(
         request_body: RequestBody,
+        request: Request,
         db: Session = Depends(get_db),
         rag_service: RAGService = Depends(get_rag_service),
         openai_service: OpenAIService = Depends(get_openai_service),
@@ -359,7 +379,7 @@ async def process_chat_message(
     return StreamingResponse(
         _create_streaming_generator(
             openai_service, chat_history, request_body, enhanced_prompt,
-            model_params, sources, final_session_id
+            model_params, sources, final_session_id, request
         ),
         media_type="text/event-stream",
         headers=_get_streaming_headers(final_session_id, persona)

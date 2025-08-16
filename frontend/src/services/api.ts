@@ -80,7 +80,8 @@ export const chatAPI = {
     onMessage: (data: any) => void,
     onError: (error: any) => void,
     onComplete: () => void,
-    sessionId?: string
+    sessionId?: string,
+    signal?: AbortSignal
   ): Promise<void> {
     const params = new URLSearchParams()
 
@@ -100,6 +101,7 @@ export const chatAPI = {
         method: 'POST',
         headers,
         body: JSON.stringify(request),
+        signal: signal
       })
 
       if (!fetchResponse.ok) {

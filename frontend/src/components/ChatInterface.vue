@@ -124,6 +124,7 @@
                         :key="idx"
                         @click="showSourceModal(source)"
                         class="inline-flex items-center px-2 py-1 rounded-full text-xs bg-primary-50 text-primary-700 hover:bg-primary-100 transition-colors cursor-pointer"
+                        :style="{ backgroundColor: '#fdf2f8 !important', color: '#9B2577 !important' }"
                         :title="`Click pentru a vedea conținutul din ${source.filename || 'document'}`"
                     >
                       <DocumentIcon class="w-3 h-3 mr-1"/>
@@ -133,8 +134,56 @@
                 </div>
               </div>
             </div>
-            <div v-else>
-              {{ message.content }}
+            <div v-else class="relative group">
+              <div v-if="!isEditingLastMessage || !isLastUserMessage(index)" class="flex items-start justify-between">
+                <div class="flex-1">{{ message.content }}</div>
+                <button
+                  v-if="message.role === 'user' && isLastUserMessage(index) && messages.length > 0"
+                  @click="startEditLastMessage(message.content)"
+                  class="opacity-0 group-hover:opacity-100 transition-all duration-200 ml-3 px-2 py-1 text-xs font-medium text-gray-500 hover:text-white hover:bg-gray-600 rounded-md border border-gray-300 hover:border-gray-600"
+                  title="Editează mesajul"
+                >
+                  <svg class="w-3 h-3 mr-1 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                  </svg>
+                  Edit
+                </button>
+              </div>
+              
+              <!-- Edit mode -->
+              <div v-if="isEditingLastMessage && isLastUserMessage(index)" class="mt-3 p-4 bg-gray-50 rounded-lg border border-gray-200">
+                <textarea
+                  v-model="editedMessage"
+                  class="w-full p-3 border-0 bg-transparent text-gray-900 placeholder-gray-500 resize-none focus:outline-none text-base leading-relaxed"
+                  :rows="Math.max(3, Math.ceil(editedMessage.length / 70))"
+                  placeholder="Editează mesajul..."
+                  :style="{ color: '#111827 !important', backgroundColor: 'transparent !important' }"
+                  @keydown.enter.prevent="saveEditedMessage"
+                  @keydown.escape.prevent="cancelEdit"
+                  autofocus
+                ></textarea>
+                <div class="flex items-center justify-between pt-3 mt-3 border-t border-gray-200">
+                  <div class="text-xs text-gray-500">
+                    Apasă Enter pentru salvare, Escape pentru anulare
+                  </div>
+                  <div class="flex space-x-2">
+                    <button
+                      @click="cancelEdit"
+                      class="px-3 py-1.5 text-gray-600 hover:text-gray-800 text-sm transition-colors"
+                    >
+                      ✕ Anulează
+                    </button>
+                    <button
+                      @click="saveEditedMessage"
+                      :disabled="!editedMessage.trim()"
+                      class="px-3 py-1.5 bg-primary-600 text-white text-sm rounded hover:bg-primary-700 disabled:opacity-50 transition-colors"
+                      :style="{ backgroundColor: '#9B2577 !important' }"
+                    >
+                      ✓ Salvează
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -148,10 +197,22 @@
               </div>
               <div class="flex-1">
                 <div v-html="formatMessage(streamingMessage)" class="prose prose-sm max-w-none"></div>
-                <div class="flex items-center space-x-1 mt-2">
-                  <div class="w-2 h-2 bg-primary-400 rounded-full animate-pulse"></div>
-                  <div class="w-2 h-2 bg-primary-400 rounded-full animate-pulse" style="animation-delay: 0.2s;"></div>
-                  <div class="w-2 h-2 bg-primary-400 rounded-full animate-pulse" style="animation-delay: 0.4s;"></div>
+                <div class="flex items-center justify-between mt-3">
+                  <div class="flex items-center space-x-1">
+                    <div class="w-2 h-2 bg-primary-400 rounded-full animate-pulse"></div>
+                    <div class="w-2 h-2 bg-primary-400 rounded-full animate-pulse" style="animation-delay: 0.2s;"></div>
+                    <div class="w-2 h-2 bg-primary-400 rounded-full animate-pulse" style="animation-delay: 0.4s;"></div>
+                    <span class="text-xs text-gray-500 ml-3">Se generează...</span>
+                  </div>
+                  <div class="ml-6">
+                    <button
+                    @click="stopGeneration"
+                    class="inline-flex items-center px-3 py-1.5 border border-red-200 text-xs font-medium rounded-md text-red-700 bg-red-50 hover:bg-red-100 hover:border-red-300 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-1 transition-all duration-200"
+                  >
+                    <XMarkIcon class="w-3 h-3 mr-1.5" />
+                    Oprește
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -170,9 +231,10 @@
                 :disabled="isStreaming"
                 placeholder="Scrie întrebarea ta aici..."
                 rows="1"
-                class="block w-full rounded-lg border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 resize-none"
+                class="block w-full rounded-lg border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 resize-none bg-white text-gray-900 placeholder-gray-500"
                 @keydown.enter.prevent="handleEnterKey"
                 ref="messageInput"
+                :style="{ color: '#111827 !important', backgroundColor: '#ffffff !important' }"
             ></textarea>
           </div>
           <button
@@ -220,6 +282,7 @@
               <button
                 @click="downloadSourceDocument"
                 class="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500"
+                :style="{ color: '#374151 !important', backgroundColor: '#ffffff !important' }"
               >
                 <ArrowDownTrayIcon class="w-4 h-4 mr-2" />
                 Descarcă Documentul
@@ -264,6 +327,10 @@ const currentPersona = ref<'elev' | 'profesor' | 'parinte' | null>(null) // For 
 const currentSessionId = ref<string>('')
 const messagesContainer = ref<HTMLElement>()
 const messageInput = ref<HTMLTextAreaElement>()
+const isEditingLastMessage = ref(false)
+const editedMessage = ref('')
+const abortController = ref<AbortController | null>(null)
+const currentStreamingSources = ref<any[]>([])
 
 // Modal state
 const showModal = ref(false)
@@ -297,6 +364,17 @@ const getPersonaDisplayName = (persona: string | null): string => {
     'parinte': 'Părinte'
   }
   return displayNames[persona as keyof typeof displayNames] || 'Necunoscut'
+}
+
+// Check if this is the last user message
+const isLastUserMessage = (index: number): boolean => {
+  // Find the last user message in the array
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    if (messages.value[i].role === 'user') {
+      return i === index
+    }
+  }
+  return false
 }
 
 // Load session messages
@@ -378,6 +456,151 @@ const downloadSourceDocument = async () => {
   }
 }
 
+// Stop generation
+const stopGeneration = () => {
+  if (abortController.value) {
+    abortController.value.abort()
+  }
+  
+  // Save the partial response immediately for display
+  if (streamingMessage.value.trim()) {
+    const assistantMessage: ChatMessage & { sources?: any[] } = {
+      role: 'assistant',
+      content: streamingMessage.value + ' (Răspuns întrerupt)'
+    }
+    
+    // Include sources if available
+    if (currentStreamingSources.value.length > 0) {
+      assistantMessage.sources = currentStreamingSources.value
+    }
+    
+    messages.value.push(assistantMessage)
+  }
+  
+  // Reset streaming state
+  isStreaming.value = false
+  streamingMessage.value = ''
+  currentStreamingSources.value = []
+  abortController.value = null
+  scrollToBottom()
+}
+
+// Edit last message functions
+const startEditLastMessage = (content: string) => {
+  isEditingLastMessage.value = true
+  editedMessage.value = content
+}
+
+const cancelEdit = () => {
+  isEditingLastMessage.value = false
+  editedMessage.value = ''
+}
+
+const saveEditedMessage = async () => {
+  if (!editedMessage.value.trim()) return
+  
+  // Find the last user message
+  let lastUserMessageIndex = -1
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    if (messages.value[i].role === 'user') {
+      lastUserMessageIndex = i
+      break
+    }
+  }
+  
+  if (lastUserMessageIndex >= 0) {
+    messages.value[lastUserMessageIndex].content = editedMessage.value.trim()
+    
+    // Remove any assistant responses that come after the last user message
+    messages.value = messages.value.slice(0, lastUserMessageIndex + 1)
+    
+    // Reset edit state
+    isEditingLastMessage.value = false
+    editedMessage.value = ''
+    
+    // Re-send the conversation with the edited message
+    const request: ChatRequest = {
+      messages: messages.value,
+      persona: currentPersona.value || selectedPersona.value
+    }
+
+    isStreaming.value = true
+    streamingMessage.value = ''
+    currentStreamingSources.value = []
+    abortController.value = new AbortController()
+
+    try {
+      await chatAPI.streamChat(
+          request,
+          // onMessage
+          (data) => {
+            // Store sources if received (early or at completion)
+            if (data.sources) {
+              currentStreamingSources.value = data.sources
+            }
+            
+            if (data.text) {
+              streamingMessage.value += data.text
+              scrollToBottom()
+            }
+
+            if (data.done) {
+              const assistantMessage: ChatMessage & { sources?: any[] } = {
+                role: 'assistant',
+                content: streamingMessage.value
+              }
+
+              if (data.sources) {
+                assistantMessage.sources = data.sources
+              }
+
+              messages.value.push(assistantMessage)
+              streamingMessage.value = ''
+              isStreaming.value = false
+              abortController.value = null
+              scrollToBottom()
+            }
+          },
+        // onError
+        (error) => {
+          console.error('Chat error:', error)
+          // Don't show error message if stream was manually aborted
+          if (error.name !== 'AbortError') {
+            const errorMessage: ChatMessage = {
+              role: 'assistant',
+              content: 'A apărut o eroare în procesarea mesajului editat. Te rugăm să încerci din nou.'
+            }
+            messages.value.push(errorMessage)
+          }
+          isStreaming.value = false
+          streamingMessage.value = ''
+          abortController.value = null
+          scrollToBottom()
+        },
+          // onComplete
+          () => {
+            isStreaming.value = false
+            abortController.value = null
+            scrollToBottom()
+          },
+          currentSessionId.value,
+          abortController.value?.signal
+      )
+    } catch (error) {
+      console.error('Failed to send edited message:', error)
+      const errorMessage: ChatMessage = {
+        role: 'assistant',
+        content: 'Nu am putut trimite mesajul editat. Verifică conexiunea și încearcă din nou.'
+      }
+      messages.value.push(errorMessage)
+      isStreaming.value = false
+      streamingMessage.value = ''
+      abortController.value = null
+      scrollToBottom()
+    }
+  }
+}
+
 // Send message
 const sendMessage = async () => {
   if (!newMessage.value.trim() || isStreaming.value) return
@@ -405,12 +628,19 @@ const sendMessage = async () => {
 
   isStreaming.value = true
   streamingMessage.value = ''
+  currentStreamingSources.value = []
+  abortController.value = new AbortController()
 
   try {
     await chatAPI.streamChat(
         request,
         // onMessage
         (data) => {
+          // Store sources if received (early or at completion)
+          if (data.sources) {
+            currentStreamingSources.value = data.sources
+          }
+          
           if (data.text) {
             streamingMessage.value += data.text
             scrollToBottom()
@@ -424,32 +654,41 @@ const sendMessage = async () => {
 
             if (data.sources) {
               assistantMessage.sources = data.sources
+              currentStreamingSources.value = data.sources // Store for potential manual stop
             }
 
             messages.value.push(assistantMessage)
             streamingMessage.value = ''
             isStreaming.value = false
+            currentStreamingSources.value = [] // Clear after successful completion
+            abortController.value = null
             scrollToBottom()
           }
         },
         // onError
         (error) => {
           console.error('Chat error:', error)
-          const errorMessage: ChatMessage = {
-            role: 'assistant',
-            content: 'A apărut o eroare în procesarea mesajului. Te rugăm să încerci din nou.'
+          // Don't show error message if stream was manually aborted
+          if (error.name !== 'AbortError') {
+            const errorMessage: ChatMessage = {
+              role: 'assistant',
+              content: 'A apărut o eroare în procesarea mesajului. Te rugăm să încerci din nou.'
+            }
+            messages.value.push(errorMessage)
           }
-          messages.value.push(errorMessage)
           isStreaming.value = false
           streamingMessage.value = ''
+          abortController.value = null
           scrollToBottom()
         },
         // onComplete
         () => {
           isStreaming.value = false
+          abortController.value = null
           scrollToBottom()
         },
-        currentSessionId.value
+        currentSessionId.value,
+        abortController.value?.signal
     )
   } catch (error) {
     console.error('Failed to send message:', error)
@@ -460,6 +699,7 @@ const sendMessage = async () => {
     messages.value.push(errorMessage)
     isStreaming.value = false
     streamingMessage.value = ''
+    abortController.value = null
     scrollToBottom()
   }
 }
@@ -479,5 +719,89 @@ const sendMessage = async () => {
 .prose ul, .prose ol {
   margin-top: 0.25rem;
   margin-bottom: 0.25rem;
+}
+
+/* Force colors for Dark Reader compatibility */
+textarea, input[type="text"], input[type="search"] {
+  background-color: #ffffff !important;
+  color: #111827 !important;
+}
+
+textarea::placeholder, input::placeholder {
+  color: #6b7280 !important;
+  opacity: 1 !important;
+}
+
+/* Fix modal backgrounds */
+.bg-white {
+  background-color: #ffffff !important;
+}
+
+/* Ensure proper text colors in messages */
+.text-gray-900 {
+  color: #111827 !important;
+}
+
+.text-white {
+  color: #ffffff !important;
+}
+
+/* Fix white buttons with gray text for Dark Reader */
+button.bg-white, 
+button[class*="bg-white"],
+button.text-gray-700 {
+  background-color: #ffffff !important;
+  color: #374151 !important;
+}
+
+/* Fix edit/cancel buttons */
+button.bg-gray-300 {
+  background-color: #d1d5db !important;
+  color: #374151 !important;
+}
+
+/* Ensure primary buttons stay correct */
+button.bg-primary-600,
+button[class*="bg-primary"] {
+  color: #ffffff !important;
+}
+
+/* Fix primary light buttons (sources) - using Narada brand colors */
+.bg-primary-50 {
+  background-color: #fdf2f8 !important;
+}
+
+.text-primary-700 {
+  color: #9B2577 !important;
+}
+
+button.bg-primary-50 {
+  background-color: #fdf2f8 !important;
+  color: #9B2577 !important;
+}
+
+/* Target sources buttons specifically */
+button.bg-primary-50.text-primary-700 {
+  background-color: #fdf2f8 !important;
+  color: #9B2577 !important;
+}
+
+/* Target inline-flex buttons with bg-primary-50 */
+button.inline-flex.bg-primary-50 {
+  background-color: #fdf2f8 !important;
+  color: #9B2577 !important;
+}
+
+/* Additional hover state fix */
+button.bg-primary-50:hover,
+button.bg-primary-50.hover\:bg-primary-100:hover {
+  background-color: #fce7f3 !important;
+  color: #9B2577 !important;
+}
+
+/* Fix Stop button specifically */
+button:has(.w-3.h-3) {
+  background-color: #ffffff !important;
+  color: #374151 !important;
 }
 </style>
