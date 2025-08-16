@@ -3,12 +3,13 @@ import {ref} from 'vue'
 import {ChatBubbleLeftRightIcon, DocumentIcon} from '@heroicons/vue/24/outline'
 import ChatSidebar from './components/ChatSidebar.vue'
 import DocumentManager from './components/DocumentManager.vue'
+import NaradaLogo from './components/NaradaLogo.vue'
 
 const activeTab = ref('chat')
 </script>
 
 <template>
-  <div class="h-screen flex flex-col bg-gray-50">
+  <div class="h-screen flex flex-col bg-gradient-to-br from-primary-50 via-white to-secondary-100">
     <!-- Tab Navigation -->
     <div class="bg-white border-b border-gray-200">
       <nav class="flex space-x-8 px-6" aria-label="Tabs">

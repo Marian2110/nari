@@ -1,15 +1,13 @@
 <template>
-  <div class="flex flex-col h-full bg-gray-50">
+  <div class="flex flex-col h-full bg-transparent">
     <!-- Header -->
     <header class="bg-white shadow-sm border-b border-gray-200 px-6 py-4 flex-shrink-0">
       <div class="flex items-center justify-between">
-        <div class="flex items-center space-x-3">
-          <div class="w-8 h-8 bg-primary-600 rounded-full flex items-center justify-center">
-            <ChatBubbleLeftRightIcon class="w-5 h-5 text-white"/>
-          </div>
-          <div>
-            <h1 class="text-xl font-semibold text-gray-900">Narada Chatbot</h1>
-            <p class="text-sm text-gray-500">Asistent educațional inteligent</p>
+        <div class="flex flex-col items-center space-y-2 sm:flex-row sm:items-center sm:space-y-0 sm:space-x-3">
+          <NaradaLogo size="100px" />
+          <div class="text-center sm:text-left">
+            <h1 class="text-lg font-semibold text-gray-900">Asistent Educațional</h1>
+            <p class="text-sm text-gray-600">Powered by AI pentru învățare personalizată</p>
           </div>
         </div>
 
@@ -31,11 +29,11 @@
       <div class="max-w-4xl mx-auto space-y-4">
         <!-- Welcome Message with Persona Selector -->
         <div v-if="messages.length === 0" class="text-center py-16">
-          <div class="w-20 h-20 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-6">
-            <ChatBubbleLeftRightIcon class="w-10 h-10 text-primary-600"/>
+          <div class="flex justify-center mb-6">
+            <NaradaLogo size="150px" />
           </div>
           <h3 class="text-2xl font-bold text-gray-900 mb-3">
-            Bun venit la Narada!
+            Bun venit!
           </h3>
           <p class="text-gray-600 max-w-lg mx-auto mb-8 text-lg">
             Asistentul tău educațional inteligent, gata să te ajute cu orice întrebare.
@@ -245,6 +243,7 @@ import {nextTick, onMounted, ref, watch} from 'vue'
 import {ArrowDownTrayIcon, ArrowPathIcon, ChatBubbleLeftRightIcon, DocumentIcon, PaperAirplaneIcon, XMarkIcon} from '@heroicons/vue/24/outline'
 import {chatAPI, documentsAPI, type ChatMessage, type ChatRequest} from '../services/api'
 import {v4 as uuidv4} from 'uuid'
+import NaradaLogo from './NaradaLogo.vue'
 
 // Props
 interface Props {
