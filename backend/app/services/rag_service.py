@@ -5,6 +5,8 @@ import logging
 from typing import Dict, Any
 
 from app.services.document_processing_service import DocumentProcessingService
+from app.services.document_query_service import DocumentQueryService
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -12,9 +14,10 @@ logger = logging.getLogger(__name__)
 class RAGService:
     """Service for enhancing chatbot responses with document knowledge"""
 
-    def __init__(self, document_service: DocumentProcessingService):
+    def __init__(self, document_service: DocumentProcessingService, query_service: DocumentQueryService):
         """Initialize the RAG service"""
         self.document_service = document_service
+        self.query_service = query_service
         self.top_k_results = 8  # Increased for more options
         
         # SIMILARITY THRESHOLDS - Optimized for pure vector scores (higher quality)
@@ -271,8 +274,8 @@ class RAGService:
         clean_query = query.strip()
         logger.info(f"🚀 RAG: Using original query without enhancement: '{clean_query}'")
         
-        # STEP 2: Vector Similarity Search with original query
-        vector_results = self.document_service.search_documents(clean_query, k=self.top_k_results)
+        # STEP 2: Vector Similarity Search using DocumentQueryService (includes optional query rewrite)
+        vector_results = self.query_service.search_documents(clean_query, k=self.top_k_results)
         logger.info(f"🚀 RAG: Vector search returned {len(vector_results)} results")
         
         if not use_hybrid:
@@ -467,47 +470,86 @@ class RAGService:
         
         return final_context
 
-    async def enhance_prompt_with_context(self, query: str, persona: str = 'elev') -> Dict[str, Any]:
+    async def enhance_prompt_with_context(self, query: str, persona: str = 'elev', recent_chat: list = None, last_citations: list = None) -> Dict[str, Any]:
         """
         Enhance the prompt with relevant context from the vector store
 
         Args:
             query: The user's question
             persona: The user persona (elev, profesor, parinte)
+            recent_chat: Recent chat messages for context (optional)
+            last_citations: Recent document citations (optional)
 
         Returns:
             Dictionary with enhanced system prompt and context used
         """
         logger.info(f"🤖 RAG: Starting context enhancement for query: '{query[:100]}{'...' if len(query) > 100 else ''}'")
         
+        return await self._try_context_enhancement(query, persona, recent_chat, last_citations, is_retry=False)
+    
+    async def _try_context_enhancement(self, query: str, persona: str, recent_chat: list, last_citations: list, is_retry: bool = False) -> Dict[str, Any]:
+        """
+        Internal method to try context enhancement with optional retry logic
+        """
+        retry_prefix = "🔄 RAG (RETRY)" if is_retry else "🤖 RAG"
+        
         try:
             # ADVANCED QUERY PROCESSING - Phase 2 features
             processed_query = await self.advanced_query_processing(query, persona)
             
             relevant_docs = processed_query['results']
-            logger.debug(f"🤖 RAG: Found {len(relevant_docs)} documents from similarity search")
+            logger.debug(f"{retry_prefix}: Found {len(relevant_docs)} documents from similarity search")
 
             # ENHANCED LOGGING for debugging
             if relevant_docs:
                 scores = [doc["score"] for doc in relevant_docs]
-                logger.info(f"🤖 RAG: Score distribution: max={max(scores):.3f}, min={min(scores):.3f}, avg={sum(scores)/len(scores):.3f}")
+                logger.info(f"{retry_prefix}: Score distribution: max={max(scores):.3f}, min={min(scores):.3f}, avg={sum(scores)/len(scores):.3f}")
                 
                 # Log confidence tiers
                 high_conf = [doc for doc in relevant_docs if doc["score"] >= self.high_confidence_threshold]
                 medium_conf = [doc for doc in relevant_docs if doc["score"] >= self.medium_confidence_threshold]
-                logger.info(f"🤖 RAG: Confidence tiers - High: {len(high_conf)}, Medium: {len(medium_conf)}, Total: {len(relevant_docs)}")
+                logger.info(f"{retry_prefix}: Confidence tiers - High: {len(high_conf)}, Medium: {len(medium_conf)}, Total: {len(relevant_docs)}")
             
             # APPLY ADVANCED FILTERING to prevent false positives
             filtered_docs = self.apply_advanced_filtering(query, relevant_docs)
-            logger.info(f"🤖 RAG: Advanced filtering result: {len(filtered_docs)} documents passed all criteria")
+            logger.info(f"{retry_prefix}: Advanced filtering result: {len(filtered_docs)} documents passed all criteria")
 
+            # If no documents found and this is the first attempt, try with query enhancement
+            if not filtered_docs and not is_retry:
+                return await self._retry_with_enhanced_query(query, persona, recent_chat, last_citations)
+            
+            # Also retry for detected follow-up queries (regardless of scores)
+            if not is_retry and filtered_docs:
+                from app.services.query_rewriter import is_followup
+                if is_followup(query):
+                    logger.info(f"{retry_prefix}: Detected follow-up query '{query}', trying enhancement")
+                    enhanced_result = await self._retry_with_enhanced_query(query, persona, recent_chat, last_citations)
+                    # Only use enhanced result if it found results (even if scores are similar)
+                    if enhanced_result["has_context"]:
+                        enhanced_sources = len(enhanced_result.get("sources", []))
+                        original_sources = len(filtered_docs)
+                        logger.info(f"{retry_prefix}: Enhanced query found {enhanced_sources} sources vs {original_sources} original")
+                        return enhanced_result
+                    # Otherwise continue with original results
+                    logger.info(f"{retry_prefix}: Enhancement didn't improve results, using original")
+            
+            # Fallback: Also retry for very short queries with low-quality results
+            elif not is_retry and len(query.strip()) <= 15 and filtered_docs:
+                max_score = max(doc['score'] for doc in filtered_docs) if filtered_docs else 0
+                if max_score < 0.75:  # Lower threshold for very short queries
+                    logger.info(f"{retry_prefix}: Very short query '{query}' with low max score {max_score:.3f}, trying enhancement")
+                    enhanced_result = await self._retry_with_enhanced_query(query, persona, recent_chat, last_citations)
+                    if enhanced_result["has_context"]:
+                        return enhanced_result
+            
             if not filtered_docs:
-                logger.info(f"🤖 RAG: No documents passed advanced filtering - returning no-context response")
+                logger.info(f"{retry_prefix}: No documents passed filtering - returning no-context response")
                 return {
                     "has_context": False,
                     "context": "",
                     "sources": [],
-                    "no_context_message": self.no_context_message
+                    "no_context_message": self.no_context_message,
+                    "enhanced_attempted": is_retry
                 }
 
             sources = []
@@ -522,7 +564,7 @@ class RAGService:
                     })
                     seen_sources.add(source_name)
                     
-            logger.info(f"🤖 RAG: Successfully enhanced context with {len(filtered_docs)} chunks from {len(sources)} unique sources")
+            logger.info(f"{retry_prefix}: Successfully enhanced context with {len(filtered_docs)} chunks from {len(sources)} unique sources")
 
             # INTELLIGENT CONTEXT TRUNCATION
             context = self.intelligent_context_truncation(filtered_docs, self.max_context_tokens)
@@ -531,16 +573,76 @@ class RAGService:
                 "has_context": True,
                 "context": context,
                 "sources": sources,
-                "no_context_message": None
+                "no_context_message": None,
+                "enhanced_attempted": is_retry
             }
 
         except Exception as e:
-            logger.error(f"❌ RAG: Error enhancing prompt with context: {str(e)}")
+            logger.error(f"❌ {retry_prefix}: Error enhancing prompt with context: {str(e)}")
             return {
                 "has_context": False,
                 "context": "",
                 "sources": [],
-                "no_context_message": self.no_context_message
+                "no_context_message": self.no_context_message,
+                "enhanced_attempted": is_retry
+            }
+    
+    async def _retry_with_enhanced_query(self, original_query: str, persona: str, recent_chat: list, last_citations: list) -> Dict[str, Any]:
+        """
+        Retry search with an enhanced/rewritten query when no context found
+        """
+        # Only retry if we have query rewriter enabled and sufficient context
+        if not settings.QUERY_REWRITE_ENABLED:
+            logger.info("🔄 RAG: Query rewrite disabled, skipping retry")
+            return {
+                "has_context": False,
+                "context": "",
+                "sources": [],
+                "no_context_message": self.no_context_message,
+                "enhanced_attempted": False
+            }
+        
+        # Check if we have context for enhancement (chat history or citations)
+        if not recent_chat and not last_citations:
+            logger.info("🔄 RAG: No chat context available for query enhancement")
+            return {
+                "has_context": False,
+                "context": "",
+                "sources": [],
+                "no_context_message": self.no_context_message,
+                "enhanced_attempted": False
+            }
+        
+        try:
+            # Try to enhance the query
+            from app.services.query_rewriter import QueryRewriter
+            rewriter = QueryRewriter()
+            enhanced_query = rewriter.rewrite(original_query, recent_chat or [], last_citations or [], persona)
+            
+            # Only proceed if enhancement actually changed the query
+            if not enhanced_query or enhanced_query == original_query:
+                logger.info("🔄 RAG: Query enhancement didn't produce a different query")
+                return {
+                    "has_context": False,
+                    "context": "",
+                    "sources": [],
+                    "no_context_message": self.no_context_message,
+                    "enhanced_attempted": False
+                }
+            
+            logger.info(f"🔄 RAG: Retrying with enhanced query: '{original_query}' → '{enhanced_query}'")
+            
+            # Retry the search with enhanced query
+            return await self._try_context_enhancement(enhanced_query, persona, recent_chat, last_citations, is_retry=True)
+            
+        except Exception as e:
+            logger.warning(f"🔄 RAG: Query enhancement failed: {e}")
+            return {
+                "has_context": False,
+                "context": "",
+                "sources": [],
+                "no_context_message": self.no_context_message,
+                "enhanced_attempted": False
             }
 
     def format_enhanced_prompt(self, original_system_prompt: str, context_data: Dict[str, Any]) -> str:

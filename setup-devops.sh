@@ -56,7 +56,7 @@ else
       --description "Azure AI services configuration" \
       --variables \
         azureOpenAIApiVersion="2024-12-01-preview" \
-        azureOpenAIDeploymentName="gpt-35-turbo" \
+        azureOpenAIDeploymentName="gpt-4.1-mini" \
         azureEmbeddingApiVersion="2024-02-01" \
         azureEmbeddingModelName="text-embedding-3-small" \
         azureEmbeddingDeploymentName="text-embedding-3-small" \

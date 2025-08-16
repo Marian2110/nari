@@ -17,6 +17,11 @@ class Settings(BaseModel):
     API_PREFIX: str = "/api/v1"
     UVICORN_RELOAD: bool = os.getenv("UVICORN_RELOAD", "false").lower() == "true"
 
+    # Query Rewriter settings - simple retry mechanism when no context found
+    QUERY_REWRITE_ENABLED: bool = os.getenv("QUERY_REWRITE_ENABLED", "true").lower() == "true"
+    QUERY_REWRITE_MAX_HISTORY_TURNS: int = int(os.getenv("QUERY_REWRITE_MAX_HISTORY_TURNS", "3"))
+    QUERY_REWRITE_TEMPERATURE: float = float(os.getenv("QUERY_REWRITE_TEMPERATURE", "0.2"))
+
     # Azure OpenAI settings
     AZURE_OPENAI_API_KEY: str = os.getenv("AZURE_OPENAI_API_KEY", "")
     AZURE_OPENAI_ENDPOINT: str = os.getenv("AZURE_OPENAI_ENDPOINT", "")
@@ -44,6 +49,7 @@ class Settings(BaseModel):
     REDIS_SSL: bool = os.getenv("REDIS_SSL", "false").lower() == "true"
     REDIS_DB: int = int(os.getenv("REDIS_DB", "0"))
     CACHE_TTL_SECONDS: int = int(os.getenv("CACHE_TTL_SECONDS", str(7 * 24 * 3600)))  # 7 days default
+
 
     class Config:
         env_file = ".env"

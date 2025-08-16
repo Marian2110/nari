@@ -39,13 +39,6 @@ def get_openai_service() -> OpenAIService:
     return OpenAIService()
 
 
-def get_rag_service(
-        doc_service: DocumentProcessingService = Depends(get_document_service)
-) -> RAGService:
-    """Provides an instance of RAGService, injecting DocumentProcessingService."""
-    return RAGService(document_service=doc_service)
-
-
 @lru_cache(maxsize=None)
 def get_postgres_vector_store() -> PostgresVectorStore:
     """Provides a singleton instance of PostgresVectorStore with shared database engine."""
@@ -90,6 +83,13 @@ def get_document_query_service(
         _document_query_service_instance = DocumentQueryService(vector_store=vector_store, base_service=base_service)
     return _document_query_service_instance
 
+
+def get_rag_service(
+        doc_service: DocumentProcessingService = Depends(get_document_service),
+        query_service: DocumentQueryService = Depends(get_document_query_service)
+) -> RAGService:
+    """Provides an instance of RAGService, injecting DocumentProcessingService and DocumentQueryService."""
+    return RAGService(document_service=doc_service, query_service=query_service)
 
 # ===== TYPE ANNOTATIONS FOR DEPENDENCY INJECTION =====
 

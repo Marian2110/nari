@@ -56,8 +56,13 @@ async def _handle_rag_logic(
     logging.info(f"🔍 Starting RAG processing for session {session_id} query: '{user_query[:100]}{'...' if len(user_query) > 100 else ''}'")
 
     try:
-        # Get Vector Store context - STRICT mode
-        context_data = await rag_service.enhance_prompt_with_context(user_query, persona)
+        # Get Vector Store context - STRICT mode with conversation context for potential enhancement
+        context_data = await rag_service.enhance_prompt_with_context(
+            user_query, 
+            persona, 
+            recent_chat=conversation_messages, 
+            last_citations=previous_sources
+        )
         
         # STRICT MODE: Handle no-context response
         if _should_return_no_context(context_data):

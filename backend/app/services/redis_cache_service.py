@@ -45,6 +45,8 @@ class RedisCache:
     def _connect(self):
         """Connect to Redis (local or Azure)"""
         try:
+            logger.debug(f"🔗 Connecting to Redis at {settings.REDIS_HOST}:{settings.REDIS_PORT} (SSL: {settings.REDIS_SSL})")
+            
             if settings.REDIS_HOST == "localhost":
                 # Local Redis development
                 logger.info("🔗 Connecting to local Redis...")
@@ -66,6 +68,9 @@ class RedisCache:
                         'ssl_cert_reqs': ssl.CERT_NONE,  # Azure handles certificates
                         'ssl_check_hostname': False
                     }
+                    logger.info("🔐 Using SSL connection")
+                else:
+                    logger.info("🔓 Using plain connection (no SSL)")
 
                 self.redis_client = redis.Redis(
                     host=settings.REDIS_HOST,
@@ -73,18 +78,23 @@ class RedisCache:
                     password=settings.REDIS_PASSWORD or None,
                     db=settings.REDIS_DB,
                     decode_responses=False,
-                    socket_connect_timeout=10,
-                    socket_timeout=10,
+                    socket_connect_timeout=15,
+                    socket_timeout=15,
+                    retry_on_timeout=True,
+                    health_check_interval=30,
                     **ssl_params
                 )
 
             # Test connection
             self.redis_client.ping()
+            
             self.is_connected = True
             logger.info(f"✅ Redis connected successfully: {settings.REDIS_HOST}:{settings.REDIS_PORT}")
 
         except Exception as e:
-            logger.warning(f"⚠️ Redis connection failed: {e}")
+            import traceback
+            logger.error(f"❌ Redis connection failed: {type(e).__name__}: {str(e)}")
+            logger.error(f"📍 Full traceback: {traceback.format_exc()}")
             logger.warning("🔄 Using in-memory fallback cache")
             self.is_connected = False
 
@@ -103,7 +113,7 @@ class RedisCache:
             if self.is_connected:
                 serialized_chunks = pickle.dumps(chunks)
                 self.redis_client.setex(key, ttl, serialized_chunks)
-                logger.info(f"📦 Cached {len(chunks)} chunks for {file_hash} (TTL: {ttl}s)")
+                logger.debug(f"📦 Cached {len(chunks)} chunks for {file_hash} (TTL: {ttl}s)")
                 return True
             else:
                 # Fallback to in-memory
@@ -111,7 +121,7 @@ class RedisCache:
                     'data': chunks,
                     'expires': datetime.utcnow() + timedelta(seconds=ttl)
                 }
-                logger.info(f"📦 Cached {len(chunks)} chunks in memory for {file_hash}")
+                logger.debug(f"📦 Cached {len(chunks)} chunks in memory for {file_hash}")
                 return True
 
         except Exception as e:
@@ -127,7 +137,7 @@ class RedisCache:
                 data = self.redis_client.get(key)
                 if data:
                     chunks = pickle.loads(data)
-                    logger.info(f"📦 Retrieved {len(chunks)} cached chunks for {file_hash}")
+                    logger.debug(f"📦 Retrieved {len(chunks)} cached chunks for {file_hash}")
                     return chunks
             else:
                 # Check fallback cache
@@ -135,7 +145,7 @@ class RedisCache:
                     cached = self.fallback_cache[key]
                     if datetime.utcnow() < cached['expires']:
                         chunks = cached['data']
-                        logger.info(f"📦 Retrieved {len(chunks)} cached chunks from memory for {file_hash}")
+                        logger.debug(f"📦 Retrieved {len(chunks)} cached chunks from memory for {file_hash}")
                         return chunks
                     else:
                         # Expired
@@ -158,7 +168,7 @@ class RedisCache:
             if self.is_connected:
                 serialized_embeddings = pickle.dumps(embeddings)
                 self.redis_client.setex(key, ttl, serialized_embeddings)
-                logger.info(f"🔗 Cached {len(embeddings)} embeddings for {file_hash} (TTL: {ttl}s)")
+                logger.debug(f"🔗 Cached {len(embeddings)} embeddings for {file_hash} (TTL: {ttl}s)")
                 return True
             else:
                 # Fallback to in-memory
@@ -166,7 +176,7 @@ class RedisCache:
                     'data': embeddings,
                     'expires': datetime.utcnow() + timedelta(seconds=ttl)
                 }
-                logger.info(f"🔗 Cached {len(embeddings)} embeddings in memory for {file_hash}")
+                logger.debug(f"🔗 Cached {len(embeddings)} embeddings in memory for {file_hash}")
                 return True
 
         except Exception as e:
@@ -182,7 +192,7 @@ class RedisCache:
                 data = self.redis_client.get(key)
                 if data:
                     embeddings = pickle.loads(data)
-                    logger.info(f"🔗 Retrieved {len(embeddings)} cached embeddings for {file_hash}")
+                    logger.debug(f"🔗 Retrieved {len(embeddings)} cached embeddings for {file_hash}")
                     return embeddings
             else:
                 # Check fallback cache
@@ -190,7 +200,7 @@ class RedisCache:
                     cached = self.fallback_cache[key]
                     if datetime.utcnow() < cached['expires']:
                         embeddings = cached['data']
-                        logger.info(f"🔗 Retrieved {len(embeddings)} cached embeddings from memory for {file_hash}")
+                        logger.debug(f"🔗 Retrieved {len(embeddings)} cached embeddings from memory for {file_hash}")
                         return embeddings
                     else:
                         # Expired
@@ -215,7 +225,7 @@ class RedisCache:
                 serializable_metadata = self._prepare_metadata_for_json(metadata)
                 json_data = json.dumps(serializable_metadata)
                 self.redis_client.setex(key, ttl, json_data)
-                logger.info(f"📋 Cached job metadata for {job_id} (TTL: {ttl}s)")
+                logger.debug(f"📋 Cached job metadata for {job_id} (TTL: {ttl}s)")
                 return True
             else:
                 # Fallback to in-memory
@@ -223,7 +233,7 @@ class RedisCache:
                     'data': metadata,
                     'expires': datetime.utcnow() + timedelta(seconds=ttl)
                 }
-                logger.info(f"📋 Cached job metadata in memory for {job_id}")
+                logger.debug(f"📋 Cached job metadata in memory for {job_id}")
                 return True
 
         except Exception as e:
@@ -239,7 +249,7 @@ class RedisCache:
                 data = self.redis_client.get(key)
                 if data:
                     metadata = json.loads(data.decode('utf-8'))
-                    logger.info(f"📋 Retrieved cached job metadata for {job_id}")
+                    logger.debug(f"📋 Retrieved cached job metadata for {job_id}")
                     return metadata
             else:
                 # Check fallback cache
@@ -247,7 +257,7 @@ class RedisCache:
                     cached = self.fallback_cache[key]
                     if datetime.utcnow() < cached['expires']:
                         metadata = cached['data']
-                        logger.info(f"📋 Retrieved cached job metadata from memory for {job_id}")
+                        logger.debug(f"📋 Retrieved cached job metadata from memory for {job_id}")
                         return metadata
                     else:
                         # Expired

@@ -31,6 +31,16 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 
+# Reduce noisy third-party loggers in production (keep detail when DEBUG=True)
+if not settings.DEBUG:
+    for noisy in [
+        "docling",
+        "easyocr",
+        "azure.core.pipeline.policies.http_logging_policy",
+        "httpx",
+    ]:
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
 # Include routers
 app.include_router(chat.router, prefix=settings.API_PREFIX)
 app.include_router(health.router, prefix=settings.API_PREFIX)

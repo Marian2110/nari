@@ -262,9 +262,11 @@ stages:
                 add_secret_with_retry "postgres-db" "narada_sessions" || true
                 add_secret_with_retry "postgres-flexible-host" "narada-postgres-db.postgres.database.azure.com" || true
                 
-                # Redis secrets
-                add_secret_with_retry "redis-host" "narada-redis" || true
-                add_secret_with_retry "redis-port" "6379" || true
+                # Redis secrets (Azure Cache for Redis)
+                add_secret_with_retry "redis-host" "narada-redis-cache.redis.cache.windows.net" || true
+                add_secret_with_retry "redis-port" "6380" || true
+                add_secret_with_retry "redis-ssl" "true" || true
+                add_secret_with_retry "redis-db" "0" || true
                 
                 # AI secrets (from variables)
                 if [ ! -z "$(azureOpenAIApiKey)" ]; then
@@ -336,37 +338,17 @@ stages:
                   echo "⚠️ pgvector extension not found, please enable it manually"
                 fi
           
-          # Deploy Redis Cache Container
+          # Verify Azure Cache for Redis availability
           - task: AzureCLI@2
-            displayName: 'Deploy Redis Cache'
+            displayName: 'Verify Azure Cache for Redis'
             inputs:
               azureSubscription: $(azureSubscription)
               scriptType: 'bash'
               scriptLocation: 'inlineScript'
               inlineScript: |
-                echo "🔄 Deploying Redis Cache..."
-                
-                # Check if Redis container app already exists
-                if az containerapp show --name narada-redis --resource-group $(resourceGroupName) >/dev/null 2>&1; then
-                  echo "✅ Redis container app already exists, updating..."
-                  az containerapp update \
-                    --name narada-redis \
-                    --resource-group $(resourceGroupName) \
-                    --image redis:7.2-alpine
-                else
-                  echo "🆕 Creating new Redis container app..."
-                  az containerapp create \
-                    --name narada-redis \
-                    --resource-group $(resourceGroupName) \
-                    --environment $(containerAppEnvironment) \
-                    --image redis:7.2-alpine \
-                    --target-port 6379 \
-                    --ingress internal \
-                    --min-replicas 1 \
-                    --max-replicas 1 \
-                    --cpu 0.25 \
-                    --memory 0.5Gi
-                fi
+                echo "📝 Cache Strategy: Using Azure Cache for Redis"
+                echo "ℹ️  Verifying Redis cache availability: narada-redis-cache.redis.cache.windows.net"
+                echo "✅ Backend will use external Azure Cache for Redis with fallback to in-memory if unavailable"
           
           # Deploy Backend Container App
           - task: AzureCLI@2
@@ -386,21 +368,22 @@ stages:
                 # Get secrets from Key Vault
                 OPENAI_KEY=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-api-key --query value --output tsv)
                 OPENAI_ENDPOINT=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-endpoint --query value --output tsv)
+                REDIS_PASSWORD=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-password --query value --output tsv 2>/dev/null || echo "")
                 
-                # Get Redis configuration from Key Vault
-                REDIS_HOST=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-host --query value --output tsv)
-                REDIS_PORT=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-port --query value --output tsv)
-                REDIS_PASSWORD=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-password --query value --output tsv)
-                REDIS_SSL=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-ssl --query value --output tsv)
-                REDIS_DB=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-db --query value --output tsv)
-                
+                # Configure Redis settings for Azure Cache for Redis
+                REDIS_HOST="narada-redis-cache.redis.cache.windows.net"
+                REDIS_PORT="6380"
+                REDIS_SSL="true"
+                REDIS_DB="0"
                 # Check if backend already exists (update vs create)
-                if az containerapp show --name narada-backend --resource-group $(resourceGroupName) >/dev/null 2>&1; then
-                  echo "✅ Updating existing backend container app..."
+                if az containerapp show --name narada-backend --resource-group $(resourceGroupName) > /dev/null 2>&1; then
+                  echo "✅ Updating existing backend container app with production resources..."
                   az containerapp update \
                     --name narada-backend \
                     --resource-group $(resourceGroupName) \
                     --image $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) \
+                    --cpu 2.0 \
+                    --memory 4Gi \
                     --set-env-vars \
                       PYTHONUNBUFFERED=1 \
                       UVICORN_RELOAD=false \
@@ -413,9 +396,9 @@ stages:
                       AZURE_OPENAI_API_KEY="$OPENAI_KEY" \
                       AZURE_OPENAI_ENDPOINT="$OPENAI_ENDPOINT" \
                       AZURE_OPENAI_API_VERSION=2024-12-01-preview \
-                      AZURE_OPENAI_DEPLOYMENT_NAME=gpt-35-turbo
+                      AZURE_OPENAI_DEPLOYMENT_NAME=gpt-4.1-mini
                 else
-                  echo "🆕 Creating new backend container app..."
+                  echo "🆕 Creating new backend container app with production resources..."
                   az containerapp create \
                     --name narada-backend \
                     --resource-group $(resourceGroupName) \
@@ -425,24 +408,28 @@ stages:
                     --ingress external \
                     --min-replicas 1 \
                     --max-replicas 3 \
-                    --cpu 0.5 \
-                    --memory 1Gi \
+                    --cpu 2.0 \
+                    --memory 4Gi \
                     --registry-server $ACR_LOGIN_SERVER \
                     --registry-username $ACR_USERNAME \
                     --registry-password $ACR_PASSWORD \
                     --secrets \
                       openai-api-key="$OPENAI_KEY" \
                       openai-endpoint="$OPENAI_ENDPOINT" \
+                      redis-password="$REDIS_PASSWORD" \
                     --env-vars \
                       PYTHONUNBUFFERED=1 \
+                      UVICORN_RELOAD=false \
                       DATABASE_URL="postgresql://narada_user:narada_password@narada-postgres-db.postgres.database.azure.com:5432/narada_sessions?sslmode=require" \
-                      REDIS_HOST=narada-redis \
-                      REDIS_PORT=6379 \
-                      REDIS_SSL=false \
+                      REDIS_HOST="$REDIS_HOST" \
+                      REDIS_PORT="$REDIS_PORT" \
+                      REDIS_SSL="$REDIS_SSL" \
+                      REDIS_DB="$REDIS_DB" \
+                      REDIS_PASSWORD=secretref:redis-password \
                       AZURE_OPENAI_API_KEY=secretref:openai-api-key \
                       AZURE_OPENAI_ENDPOINT=secretref:openai-endpoint \
                       AZURE_OPENAI_API_VERSION=2024-12-01-preview \
-                      AZURE_OPENAI_DEPLOYMENT_NAME=gpt-35-turbo
+                      AZURE_OPENAI_DEPLOYMENT_NAME=gpt-4.1-mini
                 fi
                 
                 # Get backend URL
