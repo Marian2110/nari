@@ -1,5 +1,5 @@
 <template>
-  <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+  <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 min-h-full flex flex-col">
     <div class="mb-6">
       <h3 class="text-lg font-medium text-gray-900 mb-2">Gestionare Documente</h3>
       <p class="text-sm text-gray-600">
@@ -180,11 +180,11 @@
     </div>
 
     <!-- Documents List -->
-    <div v-if="documents.length > 0" class="mt-6">
+    <div v-if="documents.length > 0" class="mt-6 flex-1 flex flex-col">
       <h4 class="text-sm font-medium text-gray-900 mb-3">
         Documente încărcate ({{ documents.length }}):
       </h4>
-      <div class="space-y-2 max-h-64 overflow-y-auto">
+      <div class="space-y-2 flex-1 overflow-y-auto">
         <div
             v-for="(doc, index) in documents"
             :key="index"

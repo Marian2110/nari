@@ -487,6 +487,151 @@ async def sync_blobs_endpoint(
 
 
 
+# ===== ADMIN DASHBOARD ENDPOINTS =====
+
+@router.get("/documents/admin/dashboard")
+async def get_admin_dashboard(
+        document_query_service: DocumentQueryServiceDep,
+        document_service: ResilientDocumentService = Depends(get_resilient_document_service)
+):
+    """
+    Get consolidated admin dashboard data.
+    
+    Combines multiple admin endpoints into a single response for efficient dashboard loading:
+    - System overview and processing statistics
+    - Queue status and health metrics  
+    - Cache information and usage
+    - Document collection statistics
+    
+    Returns:
+        Comprehensive admin dashboard data
+    """
+    import logging
+    logging.info("📊 Loading admin dashboard data")
+    
+    try:
+        dashboard_data = {}
+        
+        # 1. Processing Statistics (from processing-stats endpoint)
+        try:
+            processing_stats = document_service.get_processing_stats()
+            processing_stats.update({
+                "system_status": "operational",
+                "resilience_enabled": True,
+                "features": {
+                    "caching": True,
+                    "retry_queue": True,
+                    "dead_letter_queue": True,
+                    "batch_processing": True
+                }
+            })
+            dashboard_data["processing_stats"] = processing_stats
+        except Exception as e:
+            logging.warning(f"Failed to get processing stats: {e}")
+            dashboard_data["processing_stats"] = {"error": str(e)}
+        
+        # 2. Queue Status (from SOLID architecture stats)
+        try:
+            stats = document_service.get_processing_stats()
+            queue_count = stats.get("queued_jobs", 0)
+            dlq_count = stats.get("dlq_jobs", 0)
+            
+            dashboard_data["queue_status"] = {
+                "retry_queue_count": queue_count,
+                "dead_letter_queue_count": dlq_count,
+                "system_health": "healthy" if dlq_count == 0 else "attention_needed"
+            }
+        except Exception as e:
+            logging.warning(f"Failed to get queue status: {e}")
+            dashboard_data["queue_status"] = {"error": str(e)}
+        
+        # 3. Cache Overview (simplified for SOLID architecture)
+        try:
+            # Get cache statistics from processing stats
+            processing_stats = document_service.get_processing_stats()
+            cache_connected = processing_stats.get("cache_connected", False)
+            cache_keys = processing_stats.get("cache_keys", 0)
+            memory_usage = processing_stats.get("memory_usage", "N/A")
+            
+            # Get cache directory info if available
+            cache_dir_info = {"path": str(document_service.cache_dir), "size_mb": 0, "file_count": 0}
+            
+            if hasattr(document_service, 'cache_dir'):
+                from pathlib import Path
+                cache_dir = Path(document_service.cache_dir)
+                if cache_dir.exists():
+                    total_size = sum(f.stat().st_size for f in cache_dir.rglob('*') if f.is_file())
+                    file_count = sum(1 for f in cache_dir.rglob('*') if f.is_file())
+                    cache_dir_info.update({
+                        "size_mb": round(total_size / (1024 * 1024), 2),
+                        "file_count": file_count
+                    })
+            
+            dashboard_data["cache_overview"] = {
+                "connected": cache_connected,
+                "keys": cache_keys,
+                "memory_usage": memory_usage,
+                "local_cache": cache_dir_info
+            }
+        except Exception as e:
+            logging.warning(f"Failed to get cache overview: {e}")
+            dashboard_data["cache_overview"] = {"error": str(e)}
+        
+        # 4. Document Statistics (from statistics endpoint)
+        try:
+            doc_stats = document_query_service.get_statistics()
+            dashboard_data["document_stats"] = {
+                "total_documents": doc_stats.get("total_documents", 0),
+                "total_chunks": doc_stats.get("total_chunks", 0),
+                "documents_with_tables": doc_stats.get("documents_with_tables", 0),
+                "documents_with_formulas": doc_stats.get("documents_with_formulas", 0),
+                "content_type_distribution": doc_stats.get("content_type_distribution", {})
+            }
+        except Exception as e:
+            logging.warning(f"Failed to get document stats: {e}")
+            dashboard_data["document_stats"] = {"error": str(e)}
+        
+        # 5. System Health Summary
+        health_score = 100
+        health_issues = []
+        
+        if dashboard_data.get("queue_status", {}).get("retry_queue_count", 0) > 0:
+            health_score -= 10
+            health_issues.append(f"Retry queue has {dashboard_data['queue_status']['retry_queue_count']} pending jobs")
+        
+        if dashboard_data.get("queue_status", {}).get("dead_letter_queue_count", 0) > 0:
+            health_score -= 30
+            health_issues.append(f"Dead letter queue has {dashboard_data['queue_status']['dead_letter_queue_count']} failed jobs")
+        
+        if dashboard_data.get("cache_overview", {}).get("total_size_mb", 0) > 1000:  # > 1GB
+            health_score -= 5
+            health_issues.append("Cache size is large, consider cleanup")
+        
+        dashboard_data["system_health"] = {
+            "score": max(0, health_score),
+            "status": "healthy" if health_score >= 90 else "warning" if health_score >= 70 else "critical",
+            "issues": health_issues
+        }
+        
+        logging.info(f"✅ Admin dashboard loaded successfully (health: {health_score}%)")
+        
+        return JSONResponse(
+            content={
+                "dashboard": dashboard_data,
+                "timestamp": str(__import__('datetime').datetime.now(__import__('datetime').timezone.utc)),
+                "summary": f"System health: {health_score}%, {len(health_issues)} issues detected"
+            },
+            status_code=200
+        )
+        
+    except Exception as e:
+        logging.error(f"❌ Failed to load admin dashboard: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Admin dashboard loading failed: {str(e)}"
+        )
+
+
 # ===== RESILIENCE ADMINISTRATION ENDPOINTS =====
 
 @router.post("/documents/admin/retry-queue")
@@ -522,50 +667,7 @@ async def process_retry_queue(
         )
 
 
-@router.get("/documents/admin/processing-stats")
-async def get_processing_stats(
-        document_service: ResilientDocumentService = Depends(get_resilient_document_service)
-):
-    """
-    Get comprehensive processing and resilience statistics.
-    
-    Provides insights into:
-    - Cache hit rates and efficiency
-    - Queue status and job counts
-    - Processing success/failure rates
-    - System performance metrics
-    """
-    import logging
-    logging.info("📊 Retrieving resilience statistics")
-    
-    try:
-        stats = document_service.get_processing_stats()
-        
-        # Add additional metadata
-        stats.update({
-            "system_status": "operational",
-            "resilience_enabled": True,
-            "features": {
-                "caching": True,
-                "retry_queue": True,
-                "dead_letter_queue": True,
-                "batch_processing": True
-            }
-        })
-        
-        return JSONResponse(
-            content={
-                "processing_statistics": stats,
-                "summary": "Resilient document processing system statistics"
-            },
-            status_code=200
-        )
-    except Exception as e:
-        logging.error(f"❌ Failed to get processing stats: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Stats retrieval failed: {str(e)}"
-        )
+# REMOVED: get_processing_stats endpoint - data now available in /admin/dashboard
 
 
 @router.get("/documents/admin/cache-info")
