@@ -8,7 +8,7 @@ import sys
 # Add the backend directory to the Python path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from app.models.database import create_tables
+from app.domain.entities.database import create_tables
 
 if __name__ == "__main__":
     print("🔧 Checking and ensuring database tables exist...")
