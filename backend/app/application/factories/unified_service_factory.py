@@ -38,6 +38,11 @@ from app.application.services.document_processing.postgres_vector_store_adapter 
 from app.application.services.document_processing.document_management_service import DocumentManagementService
 from app.services.postgres_vector_service import PostgresVectorStore
 
+# Import LLM interfaces and implementations
+from app.application.interfaces.llm_interfaces import ILLMService, ILLMServiceFactory
+from app.application.services.llm.azure_openai_llm_service import AzureOpenAILLMService
+from app.application.services.llm.openai_service_adapter import OpenAIServiceAdapter
+
 logger = logging.getLogger(__name__)
 
 
@@ -252,6 +257,31 @@ class UnifiedServiceFactory:
             
             self._service_cache[cache_key] = management_service
             logger.info("🏗️ Created complete document management service with all dependencies")
+        
+        return self._service_cache[cache_key]
+
+    # ==================== LLM SERVICES ====================
+
+    def create_llm_service(self) -> ILLMService:
+        """Create Azure OpenAI LLM service."""
+        cache_key = "llm_service"
+        
+        if cache_key not in self._service_cache:
+            llm_service = AzureOpenAILLMService()
+            self._service_cache[cache_key] = llm_service
+            logger.info("🏗️ Created Azure OpenAI LLM service")
+        
+        return self._service_cache[cache_key]
+
+    def create_openai_service_adapter(self) -> OpenAIServiceAdapter:
+        """Create OpenAI service adapter for backward compatibility."""
+        cache_key = "openai_service_adapter"
+        
+        if cache_key not in self._service_cache:
+            llm_service = self.create_llm_service()
+            adapter = OpenAIServiceAdapter(llm_service)
+            self._service_cache[cache_key] = adapter
+            logger.info("🏗️ Created OpenAI service adapter with dependency injection")
         
         return self._service_cache[cache_key]
 
