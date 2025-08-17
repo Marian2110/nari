@@ -6,6 +6,7 @@ from typing import Dict, Any
 
 from app.services.document_processing_service import DocumentProcessingService
 from app.services.document_query_service import DocumentQueryService
+from app.services.translation_service import TranslationService
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -18,12 +19,18 @@ class RAGService:
         """Initialize the RAG service"""
         self.document_service = document_service
         self.query_service = query_service
+        self.translation_service = TranslationService()
         self.top_k_results = 8  # Increased for more options
         
-        # SIMILARITY THRESHOLDS - Optimized for pure vector scores (higher quality)
-        self.similarity_threshold = 0.70  # Base threshold - raised for vector-only search
-        self.high_confidence_threshold = 0.85   # High confidence answers (vector scores)
-        self.medium_confidence_threshold = 0.70  # Same as base threshold
+        # CROSS-LINGUAL CONFIGURATION
+        self.cross_lingual_enabled = True
+        self.cross_lingual_threshold_adjustment = 0.15  # Lower threshold for translated queries
+        
+        # SIMILARITY THRESHOLDS - Ajustat pentru cross-lingual search
+        self.similarity_threshold = 0.55  # Reduced for cross-lingual matches
+        self.cross_lingual_threshold = 0.45  # Even lower for translated queries 
+        self.high_confidence_threshold = 0.75   # Reduced for multilingual context
+        self.medium_confidence_threshold = 0.55  # Same as base threshold
         
         # MARGIN RULE for ambiguity detection
         self.margin_threshold = 0.02  # Minimum gap between top results (lowered for educational content)
@@ -257,25 +264,29 @@ class RAGService:
         return keywords
     
     async def advanced_query_processing(self, query: str, persona: str = 'elev', use_hybrid: bool = False) -> Dict[str, Any]:
-        """Simplified query processing using original user query for maximum precision
+        """Advanced query processing cu suport cross-lingual pentru română ⟷ engleză
         
         Args:
-            query: Query original (used as-is)
-            persona: Persona utilizatorului (not used in processing but kept for compatibility)
-            use_hybrid: Disabled by default for cleaner results
+            query: Query original 
+            persona: Persona utilizatorului 
+            use_hybrid: Activează hybrid search (implicit False)
             
         Returns:
             Dictionary cu rezultate procesate și metadate
         """
-        logger.info(f"🚀 RAG: Starting clean query processing for: '{query[:50]}{'...' if len(query) > 50 else ''}'")
+        logger.info(f"🚀 RAG: Starting cross-lingual query processing for: '{query[:50]}{'...' if len(query) > 50 else ''}'")        
         
-        # STEP 1: Use original query directly - NO enhancement or expansion
-        # This prevents semantic noise and false positives
+        # STEP 1: Cross-lingual query generation dacă e activat
+        if self.cross_lingual_enabled:
+            return await self._cross_lingual_query_processing(query, persona, use_hybrid)
+        
+        # STEP 2: Fallback la procesare standard
         clean_query = query.strip()
         logger.info(f"🚀 RAG: Using original query without enhancement: '{clean_query}'")
         
-        # STEP 2: Vector Similarity Search using DocumentQueryService (includes optional query rewrite)
+        # STEP 3: Vector Similarity Search using DocumentQueryService
         vector_results = self.query_service.search_documents(clean_query, k=self.top_k_results)
+        logger.info(f"🚀 RAG: Vector search returned {len(vector_results)} results")
         logger.info(f"🚀 RAG: Vector search returned {len(vector_results)} results")
         
         if not use_hybrid:
@@ -327,6 +338,105 @@ class RAGService:
             'keyword_count': len(keyword_results)
         }
     
+    async def _cross_lingual_query_processing(self, query: str, persona: str = 'elev', use_hybrid: bool = False) -> Dict[str, Any]:
+        """Cross-lingual query processing pentru română ⟷ engleză"""
+        logger.info(f"🌐 RAG: Starting cross-lingual processing for: '{query[:50]}{'...' if len(query) > 50 else ''}'") 
+        
+        # Generate multiple query variants pentru cross-lingual search
+        cross_lingual_queries = await self.translation_service.create_cross_lingual_queries(query, persona)
+        
+        all_results = []
+        query_results = {}
+        
+        # Execute search pentru fiecare query variant
+        for i, query_info in enumerate(cross_lingual_queries):
+            variant_query = query_info["query"]
+            logger.info(f"🌐 RAG: Executing search {i+1}/{len(cross_lingual_queries)}: '{variant_query[:40]}...' [{query_info['type']}]")
+            
+            try:
+                # Execute vector search
+                variant_results = self.query_service.search_documents(variant_query, k=self.top_k_results)
+                
+                # Adjust scores based on query type and cross-lingual factors
+                adjusted_results = []
+                for doc in variant_results:
+                    # Calculate cross-lingual adjusted score
+                    adjusted_score = self.translation_service.calculate_cross_lingual_score(
+                        doc['score'], query_info
+                    )
+                    
+                    # Create adjusted document
+                    adjusted_doc = doc.copy()
+                    adjusted_doc['score'] = adjusted_score
+                    adjusted_doc['original_score'] = doc['score']
+                    adjusted_doc['query_variant'] = query_info['type']
+                    adjusted_doc['query_language'] = query_info['language']
+                    adjusted_doc['query_weight'] = query_info['weight']
+                    
+                    adjusted_results.append(adjusted_doc)
+                
+                query_results[variant_query] = adjusted_results
+                all_results.extend(adjusted_results)
+                
+                logger.info(f"🌐 RAG: Query variant '{query_info['type']}' returned {len(variant_results)} results (adjusted to {len(adjusted_results)})")
+                
+            except Exception as e:
+                logger.warning(f"🌐 RAG: Query variant failed: {variant_query[:30]}... - {e}")
+                continue
+        
+        if not all_results:
+            logger.warning(f"🌐 RAG: No results from any cross-lingual query variants")
+            return {
+                'results': [],
+                'method': 'cross_lingual_no_results',
+                'original_query': query,
+                'cross_lingual_queries': len(cross_lingual_queries),
+                'query_variants': query_results
+            }
+        
+        # Deduplicate și merge rezultate based on content similarity
+        final_results = self._deduplicate_cross_lingual_results(all_results)
+        
+        # Sort by adjusted score
+        final_results.sort(key=lambda x: x['score'], reverse=True)
+        
+        # Limit la top k
+        final_results = final_results[:self.top_k_results]
+        
+        logger.info(f"🌐 RAG: Cross-lingual processing complete: {len(all_results)} → {len(final_results)} final results")
+        
+        return {
+            'results': final_results,
+            'method': 'cross_lingual',
+            'original_query': query,
+            'cross_lingual_queries': len(cross_lingual_queries),
+            'total_raw_results': len(all_results),
+            'query_variants': {k: len(v) for k, v in query_results.items()}
+        }
+    
+    def _deduplicate_cross_lingual_results(self, results: list) -> list:
+        """Deduplicate results bazat pe similaritatea conținutului"""
+        if not results:
+            return results
+        
+        # Group by source and content hash pentru deduplicare
+        unique_results = {}
+        
+        for result in results:
+            # Create unique key based on source and content hash
+            source = result.get('source', 'unknown')
+            content_hash = hash(result.get('content', ''))
+            unique_key = f"{source}_{content_hash}"
+            
+            # Keep result with highest score
+            if unique_key not in unique_results or result['score'] > unique_results[unique_key]['score']:
+                unique_results[unique_key] = result
+        
+        deduplicated = list(unique_results.values())
+        
+        logger.info(f"🔄 RAG: Deduplicated {len(results)} → {len(deduplicated)} unique results")
+        return deduplicated
+    
     def apply_margin_rule(self, documents: list) -> list:
         """Apply margin rule to detect ambiguous results where top documents have similar scores.
         
@@ -342,9 +452,14 @@ class RAGService:
         top_score = documents[0]['score']
         second_score = documents[1]['score']
         
+        # Check if we have cross-lingual results for adaptive threshold
+        has_cross_lingual = any(doc.get('query_variant') for doc in documents)
+        active_threshold = self.cross_lingual_threshold if has_cross_lingual else self.similarity_threshold
+        
         # If top result is below threshold, reject all
-        if top_score < self.similarity_threshold:
-            logger.info(f"🎯 RAG: Top score {top_score:.3f} below threshold {self.similarity_threshold}")
+        if top_score < active_threshold:
+            threshold_label = "cross-lingual" if has_cross_lingual else "standard"
+            logger.info(f"🎯 RAG: Top score {top_score:.3f} below {threshold_label} threshold {active_threshold}")
             return []
         
         # Apply margin rule: if top two results are too close, it indicates ambiguity
@@ -399,9 +514,14 @@ class RAGService:
         if not margin_filtered:
             return []
         
-        # Step 2: Apply similarity threshold
-        threshold_filtered = [doc for doc in margin_filtered if doc['score'] >= self.similarity_threshold]
-        logger.info(f"🔍 RAG: Threshold filter ({self.similarity_threshold}): {len(threshold_filtered)}/{len(margin_filtered)} documents passed")
+        # Step 2: Apply adaptive similarity threshold (lower for cross-lingual)
+        # Check if we have cross-lingual results (with query_variant metadata)
+        has_cross_lingual = any(doc.get('query_variant') for doc in margin_filtered)
+        active_threshold = self.cross_lingual_threshold if has_cross_lingual else self.similarity_threshold
+        
+        threshold_filtered = [doc for doc in margin_filtered if doc['score'] >= active_threshold]
+        threshold_label = "cross-lingual" if has_cross_lingual else "standard"
+        logger.info(f"🔍 RAG: {threshold_label} threshold filter ({active_threshold}): {len(threshold_filtered)}/{len(margin_filtered)} documents passed")
         
         if not threshold_filtered:
             # Log detailed info about why documents were rejected
