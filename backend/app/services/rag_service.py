@@ -343,15 +343,15 @@ class RAGService:
         logger.info(f"🌐 RAG: Starting cross-lingual processing for: '{query[:50]}{'...' if len(query) > 50 else ''}'") 
         
         # Generate multiple query variants pentru cross-lingual search
-        cross_lingual_queries = await self.translation_service.create_cross_lingual_queries(query, persona)
+        cross_lingual_queries = await self.translation_service.create_query_variants(query, persona)
         
         all_results = []
         query_results = {}
         
         # Execute search pentru fiecare query variant
-        for i, query_info in enumerate(cross_lingual_queries):
-            variant_query = query_info["query"]
-            logger.info(f"🌐 RAG: Executing search {i+1}/{len(cross_lingual_queries)}: '{variant_query[:40]}...' [{query_info['type']}]")
+        for i, query_variant in enumerate(cross_lingual_queries):
+            variant_query = query_variant.query
+            logger.info(f"🌐 RAG: Executing search {i+1}/{len(cross_lingual_queries)}: '{variant_query[:40]}...' [{query_variant.variant_type}]")
             
             try:
                 # Execute vector search
@@ -361,24 +361,24 @@ class RAGService:
                 adjusted_results = []
                 for doc in variant_results:
                     # Calculate cross-lingual adjusted score
-                    adjusted_score = self.translation_service.calculate_cross_lingual_score(
-                        doc['score'], query_info
+                    adjusted_score = self.translation_service.calculate_adjusted_score(
+                        doc['score'], query_variant
                     )
                     
                     # Create adjusted document
                     adjusted_doc = doc.copy()
                     adjusted_doc['score'] = adjusted_score
                     adjusted_doc['original_score'] = doc['score']
-                    adjusted_doc['query_variant'] = query_info['type']
-                    adjusted_doc['query_language'] = query_info['language']
-                    adjusted_doc['query_weight'] = query_info['weight']
+                    adjusted_doc['query_variant'] = query_variant.variant_type
+                    adjusted_doc['query_language'] = query_variant.language.value if hasattr(query_variant.language, 'value') else str(query_variant.language)
+                    adjusted_doc['query_weight'] = query_variant.weight
                     
                     adjusted_results.append(adjusted_doc)
                 
                 query_results[variant_query] = adjusted_results
                 all_results.extend(adjusted_results)
                 
-                logger.info(f"🌐 RAG: Query variant '{query_info['type']}' returned {len(variant_results)} results (adjusted to {len(adjusted_results)})")
+                logger.info(f"🌐 RAG: Query variant '{query_variant.variant_type}' returned {len(variant_results)} results (adjusted to {len(adjusted_results)})")
                 
             except Exception as e:
                 logger.warning(f"🌐 RAG: Query variant failed: {variant_query[:30]}... - {e}")

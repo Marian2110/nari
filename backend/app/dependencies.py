@@ -65,30 +65,25 @@ def get_resilient_document_service(
     return ResilientDocumentService(base_service=base_service)
 
 
-# Global singleton instance
-_document_query_service_instance = None
-
-def get_document_query_service(
-    vector_store: PostgresVectorStore = Depends(get_postgres_vector_store),
-    base_service: DocumentProcessingService = Depends(get_document_service)
-) -> DocumentQueryService:
+@lru_cache(maxsize=None)
+def get_document_query_service() -> DocumentQueryService:
     """Provides a singleton instance of DocumentQueryService for lightweight operations
     
     This service is optimized for read operations like search, list, delete, statistics
     without the overhead of resilient processing infrastructure.
     """
-    global _document_query_service_instance
-    if _document_query_service_instance is None:
-        logger.info("🔧 Creating singleton DocumentQueryService instance")
-        _document_query_service_instance = DocumentQueryService(vector_store=vector_store, base_service=base_service)
-    return _document_query_service_instance
+    logger.info("🔧 Creating singleton DocumentQueryService instance")
+    vector_store = get_postgres_vector_store()
+    base_service = get_document_service()
+    return DocumentQueryService(vector_store=vector_store, base_service=base_service)
 
 
-def get_rag_service(
-        doc_service: DocumentProcessingService = Depends(get_document_service),
-        query_service: DocumentQueryService = Depends(get_document_query_service)
-) -> RAGService:
-    """Provides an instance of RAGService, injecting DocumentProcessingService and DocumentQueryService."""
+@lru_cache(maxsize=None)
+def get_rag_service() -> RAGService:
+    """Provides a singleton instance of RAGService with proper dependency injection."""
+    logger.info("🤖 Creating singleton RAGService instance")
+    doc_service = get_document_service()
+    query_service = get_document_query_service()
     return RAGService(document_service=doc_service, query_service=query_service)
 
 # ===== TYPE ANNOTATIONS FOR DEPENDENCY INJECTION =====

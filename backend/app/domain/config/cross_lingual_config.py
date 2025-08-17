@@ -58,10 +58,14 @@ class LanguageIndicators:
     """Language detection indicators"""
     
     ROMANIAN_INDICATORS = frozenset([
+        # With diacritics
         'cu', 'de', 'la', 'în', 'pe', 'să', 'că', 'și', 'pentru', 'este', 'sunt',
         'dacă', 'când', 'unde', 'cum', 'care', 'ce', 'cine', 'despre', 'către',
-        'prin', 'după', 'înainte', 'între', 'asupra', 'din', 'unei', 'unei',
-        'această', 'acestea', 'aceasta', 'aceste', 'unui', 'unor', 'toate'
+        'prin', 'după', 'înainte', 'între', 'asupra', 'din', 'unei', 'unor',
+        'această', 'acestea', 'aceasta', 'aceste', 'unui', 'toate',
+        'aș', 'vrea', 'doresc', 'vreau', 'studiez', 'învăț', 'merg', 'fac',
+        # Without diacritics (common user input)
+        'in', 'sa', 'ca', 'si', 'daca', 'cand', 'inainte', 'intre', 'as'
     ])
     
     ENGLISH_INDICATORS = frozenset([

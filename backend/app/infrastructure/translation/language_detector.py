@@ -59,15 +59,30 @@ class RuleBasedLanguageDetector(ILanguageDetector):
         return detected_language
 
     def _calculate_language_scores(self, words: list) -> Dict[str, float]:
-        """Calculate normalized language scores for the given words."""
-        romanian_matches = sum(1 for word in words if word in self.romanian_indicators)
-        english_matches = sum(1 for word in words if word in self.english_indicators)
-        
+        """Calculate normalized language scores for the given words with disambiguation."""
+        romanian_score = 0
+        english_score = 0
         total_words = len(words)
         
+        # Ambiguous words that exist in both languages
+        ambiguous_words = {'in'}
+        
+        for word in words:
+            # Handle ambiguous words with context
+            if word in ambiguous_words:
+                # Count "in" as Romanian if there are other Romanian indicators
+                if word == 'in' and any(w in self.romanian_indicators and w not in ambiguous_words for w in words):
+                    romanian_score += 1
+                elif word in self.english_indicators:
+                    english_score += 0.5  # Reduced weight for ambiguous words
+            elif word in self.romanian_indicators:
+                romanian_score += 1
+            elif word in self.english_indicators:
+                english_score += 1
+        
         return {
-            'romanian': romanian_matches / total_words,
-            'english': english_matches / total_words
+            'romanian': romanian_score / total_words,
+            'english': english_score / total_words
         }
 
     def _apply_detection_rules(self, scores: Dict[str, float], total_words: int) -> Language:
