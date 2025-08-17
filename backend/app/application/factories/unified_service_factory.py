@@ -24,6 +24,20 @@ from app.infrastructure.query_processing.query_processors import (
 )
 from app.infrastructure.search.search_strategies import SearchStrategyFactory
 
+# Import document processing interfaces and implementations
+from app.application.interfaces.document_processing import (
+    IDocumentProcessor, IEmbeddingService, IBlobStorageService,
+    IDocumentSearchService, IVectorStoreService, IDocumentManagementService,
+    IDocumentStatisticsService
+)
+from app.application.services.document_processing.docling_document_processor import DoclingDocumentProcessor
+from app.application.services.document_processing.azure_embedding_service import AzureOpenAIEmbeddingService
+from app.application.services.document_processing.azure_blob_storage_service import AzureBlobStorageService
+from app.application.services.document_processing.vector_document_search_service import VectorDocumentSearchService
+from app.application.services.document_processing.postgres_vector_store_adapter import PostgresVectorStoreAdapter
+from app.application.services.document_processing.document_management_service import DocumentManagementService
+from app.services.postgres_vector_service import PostgresVectorStore
+
 logger = logging.getLogger(__name__)
 
 
@@ -156,6 +170,90 @@ class UnifiedServiceFactory:
     def create_default_search_strategy(self) -> ISearchStrategy:
         """Create default search strategy."""
         return self.create_search_strategy(SearchMethod.VECTOR_ONLY)
+
+    # ==================== DOCUMENT PROCESSING SERVICES ====================
+
+    def create_document_processor(self) -> IDocumentProcessor:
+        """Create document processor using Docling."""
+        cache_key = "document_processor"
+        
+        if cache_key not in self._service_cache:
+            processor = DoclingDocumentProcessor()
+            self._service_cache[cache_key] = processor
+            logger.info("🏗️ Created Docling document processor")
+        
+        return self._service_cache[cache_key]
+
+    def create_embedding_service(self) -> IEmbeddingService:
+        """Create Azure OpenAI embedding service."""
+        cache_key = "embedding_service"
+        
+        if cache_key not in self._service_cache:
+            embedding_service = AzureOpenAIEmbeddingService()
+            self._service_cache[cache_key] = embedding_service
+            logger.info("🏗️ Created Azure OpenAI embedding service")
+        
+        return self._service_cache[cache_key]
+
+    def create_vector_store(self) -> IVectorStoreService:
+        """Create vector store service using PostgreSQL adapter."""
+        cache_key = "vector_store"
+        
+        if cache_key not in self._service_cache:
+            postgres_store = PostgresVectorStore()
+            vector_store = PostgresVectorStoreAdapter(postgres_store)
+            self._service_cache[cache_key] = vector_store
+            logger.info("🏗️ Created PostgreSQL vector store adapter")
+        
+        return self._service_cache[cache_key]
+
+    def create_blob_storage_service(self) -> IBlobStorageService:
+        """Create Azure blob storage service."""
+        cache_key = "blob_storage_service"
+        
+        if cache_key not in self._service_cache:
+            blob_service = AzureBlobStorageService()
+            self._service_cache[cache_key] = blob_service
+            logger.info("🏗️ Created Azure blob storage service")
+        
+        return self._service_cache[cache_key]
+
+    def create_document_search_service(self) -> IDocumentSearchService:
+        """Create document search service with vector capabilities."""
+        cache_key = "document_search_service"
+        
+        if cache_key not in self._service_cache:
+            embedding_service = self.create_embedding_service()
+            vector_store = self.create_vector_store()
+            search_service = VectorDocumentSearchService(embedding_service, vector_store)
+            self._service_cache[cache_key] = search_service
+            logger.info("🏗️ Created vector document search service")
+        
+        return self._service_cache[cache_key]
+
+    def create_document_management_service(self) -> IDocumentManagementService:
+        """Create complete document management service with all dependencies."""
+        cache_key = "document_management_service"
+        
+        if cache_key not in self._service_cache:
+            document_processor = self.create_document_processor()
+            embedding_service = self.create_embedding_service()
+            vector_store = self.create_vector_store()
+            search_service = self.create_document_search_service()
+            blob_storage = self.create_blob_storage_service()
+            
+            management_service = DocumentManagementService(
+                document_processor=document_processor,
+                embedding_service=embedding_service,
+                vector_store=vector_store,
+                search_service=search_service,
+                blob_storage=blob_storage
+            )
+            
+            self._service_cache[cache_key] = management_service
+            logger.info("🏗️ Created complete document management service with all dependencies")
+        
+        return self._service_cache[cache_key]
 
     def set_document_service(self, document_service) -> None:
         """Set document service dependency."""
