@@ -577,7 +577,7 @@ class RAGService:
                     truncated_content = content[:remaining_tokens * 4] + "..."
                     context_parts.append(f"{doc_header}{truncated_content}")
                     truncated_count += 1
-                    logger.info(f"📏 RAG: Truncated document chunk to fit token limit")
+                    logger.info("📏 RAG: Truncated document chunk to fit token limit")
                 
                 # Stop processing more documents
                 break
