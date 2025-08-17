@@ -6,7 +6,7 @@ import logging
 from typing import List, Dict, Any, Optional
 
 from app.application.interfaces.job_processing_interfaces import IProcessingCache
-from app.services.redis_cache_service import get_redis_cache
+from app.infrastructure.cache.redis_cache_service import get_redis_cache
 
 logger = logging.getLogger(__name__)
 

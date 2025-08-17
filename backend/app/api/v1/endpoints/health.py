@@ -2,8 +2,8 @@ from fastapi import APIRouter
 from typing import Dict, Any
 from sqlalchemy import text
 
-from app.services.redis_cache_service import get_redis_cache
-from app.models.database import engine
+from app.infrastructure.cache.redis_cache_service import get_redis_cache
+from app.domain.entities.database import engine
 
 router = APIRouter(tags=["health"])
 

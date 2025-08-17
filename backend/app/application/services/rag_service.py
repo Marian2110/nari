@@ -4,8 +4,8 @@ RAG (Retrieval Augmented Generation) service for enhancing LLM responses with do
 import logging
 from typing import Dict, Any
 
-from app.services.document_processing_service import DocumentProcessingService
-from app.services.document_query_service import DocumentQueryService
+from app.application.services.document_processing_service import DocumentProcessingService
+from app.application.services.document_query_service import DocumentQueryService
 from app.application.services.cross_lingual_service import CrossLingualService
 from app.core.config import settings
 
@@ -640,7 +640,7 @@ class RAGService:
             
             # Also retry for detected follow-up queries (regardless of scores)
             if not is_retry and filtered_docs:
-                from app.services.query_rewriter import is_followup
+                from app.infrastructure.search.query_rewriter import is_followup
                 if is_followup(query):
                     logger.info(f"{retry_prefix}: Detected follow-up query '{query}', trying enhancement")
                     enhanced_result = await self._retry_with_enhanced_query(query, persona, recent_chat, last_citations)
@@ -735,7 +735,7 @@ class RAGService:
         
         try:
             # Try to enhance the query
-            from app.services.query_rewriter import QueryRewriter
+            from app.infrastructure.search.query_rewriter import QueryRewriter
             rewriter = QueryRewriter()
             enhanced_query = rewriter.rewrite(original_query, recent_chat or [], last_citations or [], persona)
             

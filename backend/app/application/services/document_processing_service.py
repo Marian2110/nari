@@ -20,7 +20,7 @@ from langchain_core.embeddings import Embeddings
 from openai import AzureOpenAI
 
 from app.core.config import settings
-from app.services.postgres_vector_service import PostgresVectorStore
+from app.infrastructure.database.postgres_vector_service import PostgresVectorStore
 
 logger = logging.getLogger(__name__)
 

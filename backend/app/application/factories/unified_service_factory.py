@@ -36,7 +36,7 @@ from app.application.services.document_processing.azure_blob_storage_service imp
 from app.application.services.document_processing.vector_document_search_service import VectorDocumentSearchService
 from app.application.services.document_processing.postgres_vector_store_adapter import PostgresVectorStoreAdapter
 from app.application.services.document_processing.document_management_service import DocumentManagementService
-from app.services.postgres_vector_service import PostgresVectorStore
+from app.infrastructure.database.postgres_vector_service import PostgresVectorStore
 
 # Import LLM interfaces and implementations
 from app.application.interfaces.llm_interfaces import ILLMService, ILLMServiceFactory

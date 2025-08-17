@@ -5,9 +5,9 @@ from typing import List, Optional, Union
 from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, Query, BackgroundTasks
 from fastapi.responses import JSONResponse, FileResponse
 
-from app.dependencies import get_blob_sync_service, get_resilient_document_service, get_document_query_service, ResilientDocumentServiceDep, DocumentQueryServiceDep
-from app.services.blob_sync_service import BlobSyncService
-from app.services.resilient_document_service import ResilientDocumentService
+from app.core.dependencies import get_blob_sync_service, get_resilient_document_service, get_document_query_service, ResilientDocumentServiceDep, DocumentQueryServiceDep
+from app.infrastructure.storage.blob_sync_service import BlobSyncService
+from app.application.services.resilient_document_service import ResilientDocumentService
 
 router = APIRouter(tags=["documents"])
 

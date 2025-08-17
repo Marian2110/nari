@@ -4,7 +4,7 @@ Service for synchronising documents between Blob Storage and Vector Store
 import logging
 from typing import Dict, Any, Set
 
-from app.services.document_processing_service import DocumentProcessingService
+from app.application.services.document_processing_service import DocumentProcessingService
 
 logger = logging.getLogger(__name__)
 

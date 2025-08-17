@@ -10,7 +10,7 @@ from abc import ABC
 from app.domain.interfaces.query_processing_interfaces import (
     ISearchStrategy, SearchResult, SearchMethod
 )
-from app.services.document_query_service import DocumentQueryService
+from app.application.services.document_query_service import DocumentQueryService
 
 logger = logging.getLogger(__name__)
 

@@ -11,7 +11,7 @@ from sqlalchemy import text, Column, String, DateTime, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import sessionmaker
 
-from app.models.database import engine, Base as DatabaseBase
+from app.domain.entities.database import engine, Base as DatabaseBase
 
 logger = logging.getLogger(__name__)
 

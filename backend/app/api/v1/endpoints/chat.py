@@ -8,13 +8,13 @@ from fastapi.responses import StreamingResponse, JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.dependencies import get_personas_service, get_openai_service, get_rag_service
-from app.models.chat import RequestBody
-from app.models.database import get_db
-from app.services.chat_history_service import ChatHistoryService
-from app.services.openai_service import OpenAIService
-from app.services.personas_service import PersonasService
-from app.services.rag_service import RAGService
+from app.core.dependencies import get_personas_service, get_openai_service, get_rag_service
+from app.domain.entities.chat import RequestBody
+from app.domain.entities.database import get_db
+from app.infrastructure.database.chat_history_service import ChatHistoryService
+from app.infrastructure.llm.openai_service import OpenAIService
+from app.application.services.personas_service import PersonasService
+from app.application.services.rag_service import RAGService
 
 
 class UpdateTitleRequest(BaseModel):

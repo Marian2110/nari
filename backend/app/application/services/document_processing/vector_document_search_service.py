@@ -6,7 +6,7 @@ import logging
 from typing import List, Dict, Any, Optional
 
 from app.application.interfaces.document_processing import IDocumentSearchService, IEmbeddingService, IVectorStoreService
-from app.services.postgres_vector_service import PostgresVectorStore
+from app.infrastructure.database.postgres_vector_service import PostgresVectorStore
 
 logger = logging.getLogger(__name__)
 

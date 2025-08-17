@@ -8,12 +8,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.routers import chat, health, documents
+from app.api.v1.endpoints import chat, health, documents
 
 app = FastAPI(
     title="Narada Chatbot API",
-    description="API for Narada Chatbot",
-    version="0.1.0"
+    description="API for Narada Chatbot - Clean Architecture",
+    version="1.0.0"
 )
 
 # Configure CORS
@@ -41,7 +41,7 @@ if not settings.DEBUG:
     ]:
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
-# Include routers
+# Include routers with versioned API
 app.include_router(chat.router, prefix=settings.API_PREFIX)
 app.include_router(health.router, prefix=settings.API_PREFIX)
 app.include_router(documents.router, prefix=settings.API_PREFIX)
@@ -49,7 +49,12 @@ app.include_router(documents.router, prefix=settings.API_PREFIX)
 
 @app.get("/")
 async def root():
-    return {"message": "Welcome to Narada Chatbot API"}
+    return {"message": "Welcome to Narada Chatbot API - Clean Architecture"}
+
+
+@app.get("/health")
+async def health_check():
+    return {"status": "healthy", "version": "1.0.0"}
 
 
 if __name__ == "__main__":

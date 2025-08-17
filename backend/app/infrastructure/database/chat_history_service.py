@@ -9,7 +9,7 @@ from typing import List, Optional, Dict, Any
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
-from app.models.database import ChatSession, ChatMessage
+from app.domain.entities.database import ChatSession, ChatMessage
 
 
 class ChatHistoryService:

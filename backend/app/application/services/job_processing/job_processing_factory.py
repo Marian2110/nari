@@ -138,7 +138,7 @@ class JobProcessingFactory:
         """
         try:
             # Use Redis cache service instead of direct connection
-            from app.services.redis_cache_service import get_redis_cache
+            from app.infrastructure.cache.redis_cache_service import get_redis_cache
             redis_cache = get_redis_cache()
             
             job_manager = RedisJobManager(
@@ -164,7 +164,7 @@ class JobProcessingFactory:
         """
         try:
             # Use Redis cache service instead of direct connection
-            from app.services.redis_cache_service import get_redis_cache
+            from app.infrastructure.cache.redis_cache_service import get_redis_cache
             redis_cache = get_redis_cache()
             
             cache_config = self.config['cache']

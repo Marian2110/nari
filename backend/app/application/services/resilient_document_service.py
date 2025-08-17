@@ -10,7 +10,7 @@ import os
 from typing import Dict, List, Any, Optional
 from pathlib import Path
 
-from app.services.document_processing_service import DocumentProcessingService
+from app.application.services.document_processing_service import DocumentProcessingService
 from app.core.config import settings
 
 # Import SOLID components

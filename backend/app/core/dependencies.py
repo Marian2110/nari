@@ -5,14 +5,14 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from app.services.document_processing_service import DocumentProcessingService, create_document_service
-from app.services.personas_service import PersonasService
-from app.services.openai_service import OpenAIService
-from app.services.rag_service import RAGService
-from app.services.blob_sync_service import BlobSyncService
-from app.services.resilient_document_service import ResilientDocumentService
-from app.services.document_query_service import DocumentQueryService
-from app.services.postgres_vector_service import PostgresVectorStore
+from app.application.services.document_processing_service import DocumentProcessingService, create_document_service
+from app.application.services.personas_service import PersonasService
+from app.infrastructure.llm.openai_service import OpenAIService
+from app.application.services.rag_service import RAGService
+from app.infrastructure.storage.blob_sync_service import BlobSyncService
+from app.application.services.resilient_document_service import ResilientDocumentService
+from app.application.services.document_query_service import DocumentQueryService
+from app.infrastructure.database.postgres_vector_service import PostgresVectorStore
 
 logger = logging.getLogger(__name__)
 

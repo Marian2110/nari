@@ -8,8 +8,8 @@ without the overhead of the resilient processing infrastructure.
 import logging
 from typing import List, Dict, Any, Optional
 
-from app.services.document_processing_service import DocumentProcessingService
-from app.services.postgres_vector_service import PostgresVectorStore
+from app.application.services.document_processing_service import DocumentProcessingService
+from app.infrastructure.database.postgres_vector_service import PostgresVectorStore
 
 logger = logging.getLogger(__name__)
 
