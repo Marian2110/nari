@@ -542,13 +542,13 @@ async def test_cross_lingual_search(
         Rezultate detaliate cu informații despre procesul cross-lingual
     """
     import logging
-    from app.services.translation_service import TranslationService
+    from app.application.services.cross_lingual_service import CrossLingualService
     
     logging.info(f"🧪 Cross-lingual test for query: '{query}' (persona: {persona})")
     
     try:
-        # Initialize translation service
-        translation_service = TranslationService()
+        # Initialize cross-lingual service
+        translation_service = CrossLingualService.create_default()
         
         # Detect language
         detected_lang = translation_service.detect_language(query)

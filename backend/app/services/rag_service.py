@@ -6,7 +6,7 @@ from typing import Dict, Any
 
 from app.services.document_processing_service import DocumentProcessingService
 from app.services.document_query_service import DocumentQueryService
-from app.services.translation_service import TranslationService
+from app.application.services.cross_lingual_service import CrossLingualService
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -19,7 +19,7 @@ class RAGService:
         """Initialize the RAG service"""
         self.document_service = document_service
         self.query_service = query_service
-        self.translation_service = TranslationService()
+        self.translation_service = CrossLingualService.create_default()
         self.top_k_results = 8  # Increased for more options
         
         # CROSS-LINGUAL CONFIGURATION
