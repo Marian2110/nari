@@ -457,42 +457,6 @@ async def delete_document(
         )
 
 
-@router.get("/documents/supported-formats")
-async def get_supported_formats(
-        document_service: DocumentQueryServiceDep
-):
-    """
-    Get list of supported document formats for Docling processing.
-    
-    Returns:
-        List of supported file formats and their capabilities
-    """
-    return {
-        "supported_formats": document_service.get_supported_formats(),
-        "capabilities": {
-            "pdf": ["Layout analysis", "OCR", "Table structure", "Formula detection"],
-            "docx": ["Text extraction", "Table preservation", "Image handling"],
-            "xlsx": ["Spreadsheet structure", "Data preservation"],
-            "pptx": ["Slide content", "Layout understanding"],
-            "html": ["Web content extraction", "Structure preservation"],
-            "md": ["Markdown parsing", "Structure detection"]
-        },
-        "processing_engine": "Docling V2 with Azure OpenAI embeddings (text-embedding-3-small)",
-        "cross_lingual_support": {
-            "enabled": True,
-            "supported_languages": ["ro", "en"],
-            "translation_service": "Azure OpenAI",
-            "features": [
-                "Automatic language detection",
-                "Bi-directional translation (RO ⇄ EN)",
-                "Cross-lingual semantic search",
-                "Query simplification for complex queries",
-                "Adaptive similarity thresholds"
-            ]
-        }
-    }
-
-
 @router.post("/documents/sync-blobs")
 async def sync_blobs_endpoint(
         blob_sync_service: BlobSyncService = Depends(get_blob_sync_service)
