@@ -318,6 +318,12 @@ export const documentsAPI = {
     return response.data
   },
 
+  // Delete a document
+  async deleteDocument(documentName: string): Promise<{ message: string }> {
+    const response = await api.delete(`/documents/${encodeURIComponent(documentName)}`)
+    return response.data
+  },
+
   // Job monitoring endpoints
   async getUploadJobs(): Promise<JobsListResponse> {
     const response = await api.get('/documents/upload/jobs')

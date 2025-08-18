@@ -199,16 +199,28 @@
               </p>
             </div>
           </div>
-          <button
-              @click="downloadDocument(doc.source || doc.filename || doc.id)"
-              :disabled="downloadingDocuments.includes(doc.source || doc.filename || doc.id)"
-              class="inline-flex items-center px-3 py-1 border border-gray-300 text-xs font-medium rounded text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50"
-              title="Descarcă documentul"
-          >
-            <ArrowDownTrayIcon v-if="!downloadingDocuments.includes(doc.source || doc.filename || doc.id)" class="w-4 h-4 mr-1"/>
-            <ArrowPathIcon v-else class="w-4 h-4 mr-1 animate-spin"/>
-            {{ downloadingDocuments.includes(doc.source || doc.filename || doc.id) ? 'Descarcă...' : 'Descarcă' }}
-          </button>
+          <div class="flex items-center space-x-2">
+            <button
+                @click="downloadDocument(doc.source || doc.filename || doc.id)"
+                :disabled="downloadingDocuments.includes(doc.source || doc.filename || doc.id)"
+                class="inline-flex items-center px-3 py-1 border border-gray-300 text-xs font-medium rounded text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50"
+                title="Descarcă documentul"
+            >
+              <ArrowDownTrayIcon v-if="!downloadingDocuments.includes(doc.source || doc.filename || doc.id)" class="w-4 h-4 mr-1"/>
+              <ArrowPathIcon v-else class="w-4 h-4 mr-1 animate-spin"/>
+              {{ downloadingDocuments.includes(doc.source || doc.filename || doc.id) ? 'Descarcă...' : 'Descarcă' }}
+            </button>
+            <button
+                @click="deleteDocument(doc.source || doc.filename || doc.id)"
+                :disabled="deletingDocuments.includes(doc.source || doc.filename || doc.id)"
+                class="inline-flex items-center px-3 py-1 border border-red-300 text-xs font-medium rounded text-red-700 bg-white hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 disabled:opacity-50"
+                title="Șterge documentul"
+            >
+              <TrashIcon v-if="!deletingDocuments.includes(doc.source || doc.filename || doc.id)" class="w-4 h-4 mr-1"/>
+              <ArrowPathIcon v-else class="w-4 h-4 mr-1 animate-spin"/>
+              {{ deletingDocuments.includes(doc.source || doc.filename || doc.id) ? 'Șterge...' : 'Șterge' }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -231,6 +243,7 @@ import {
   DocumentIcon,
   DocumentTextIcon,
   MagnifyingGlassIcon,
+  TrashIcon,
   XCircleIcon,
 } from '@heroicons/vue/24/outline'
 import {documentsAPI, type DocumentSearchResult} from '../services/api'
@@ -245,6 +258,7 @@ interface UploadProgress {
 const documents = ref<any[]>([])
 const uploadProgress = ref<UploadProgress[]>([])
 const downloadingDocuments = ref<string[]>([])
+const deletingDocuments = ref<string[]>([])
 const isLoading = ref(false)
 const isSyncing = ref(false)
 
@@ -380,6 +394,38 @@ const downloadDocument = async (documentName: string) => {
     const index = downloadingDocuments.value.indexOf(documentName)
     if (index > -1) {
       downloadingDocuments.value.splice(index, 1)
+    }
+  }
+}
+
+// Delete document
+const deleteDocument = async (documentName: string) => {
+  // Confirm deletion
+  if (!confirm(`Ești sigur că vrei să ștergi documentul "${documentName}"?\n\nAceastă acțiune va șterge documentul și toate fragmentele asociate din baza de date. Acțiunea nu poate fi anulată.`)) {
+    return
+  }
+  
+  // Add to deleting list
+  deletingDocuments.value.push(documentName)
+  
+  try {
+    const response = await documentsAPI.deleteDocument(documentName)
+    console.log('Document deleted:', response)
+    
+    // Show success message
+    alert(`✅ ${response.message}`)
+    
+    // Refresh documents list
+    await loadDocuments()
+    
+  } catch (error) {
+    console.error('Failed to delete document:', error)
+    alert(`❌ Eroare la ștergerea documentului: ${error instanceof Error ? error.message : 'Eroare necunoscută'}`)
+  } finally {
+    // Remove from deleting list
+    const index = deletingDocuments.value.indexOf(documentName)
+    if (index > -1) {
+      deletingDocuments.value.splice(index, 1)
     }
   }
 }

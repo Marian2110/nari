@@ -606,14 +606,41 @@ class DocumentProcessingService:
         return result
 
     def delete_document(self, source_name: str) -> int:
-        """Delete all chunks from a specific document"""
+        """Delete all chunks from a specific document and corresponding blob from storage"""
         try:
+            # Delete from vector store
             deleted_count = self.vector_store.delete_documents_by_source([source_name])
-            logger.info(f"🗑️ Deleted {deleted_count} chunks from {source_name}")
+            logger.info(f"🗑️ Deleted {deleted_count} chunks from vector store for {source_name}")
+            
+            # Also try to delete the corresponding blob from Azure Storage
+            blob_deleted = self._delete_blob_if_exists(source_name)
+            if blob_deleted:
+                logger.info(f"🗑️ Also deleted blob '{source_name}' from Azure Storage")
+            else:
+                logger.debug(f"ℹ️ No blob found or blob deletion failed for '{source_name}'")
+            
             return deleted_count
         except Exception as e:
             logger.error(f"❌ Failed to delete document {source_name}: {e}")
             raise
+    
+    def _delete_blob_if_exists(self, blob_name: str) -> bool:
+        """Try to delete a blob from Azure Storage if it exists"""
+        try:
+            blob_manager = BlobStorageManager(
+                settings.AZURE_STORAGE_CONNECTION_STRING,
+                settings.AZURE_STORAGE_CONTAINER_NAME
+            )
+            
+            if not blob_manager.is_available():
+                logger.debug("Azure Blob Storage not available, skipping blob deletion")
+                return False
+            
+            return blob_manager.delete_blob(blob_name)
+            
+        except Exception as e:
+            logger.debug(f"Could not delete blob '{blob_name}': {e}")
+            return False
 
     def get_statistics(self) -> Dict[str, Any]:
         """Get comprehensive processing statistics"""
@@ -729,6 +756,31 @@ class DocumentProcessingService:
         except Exception as e:
             logger.error(f"❌ Failed to download blob {blob_name}: {e}")
             raise
+
+    def delete_blob(self, blob_name: str) -> bool:
+        """Delete a blob from storage (compatibility method)
+        
+        Args:
+            blob_name: Name of the blob to delete
+            
+        Returns:
+            True if successful, False otherwise
+        """
+        try:
+            blob_manager = BlobStorageManager(
+                settings.AZURE_STORAGE_CONNECTION_STRING,
+                settings.AZURE_STORAGE_CONTAINER_NAME
+            )
+
+            if not blob_manager.is_available():
+                logger.warning(AZURE_BLOB_NOT_AVAILABLE)
+                return False
+
+            return blob_manager.delete_blob(blob_name)
+
+        except Exception as e:
+            logger.error(f"❌ Failed to delete blob {blob_name}: {e}")
+            return False
 
     def process_blob(self, blob_name: str) -> Dict[str, Any]:
         """Process a blob from Azure Storage (keeping compatibility)"""
@@ -1007,6 +1059,33 @@ class BlobStorageManager:
         except Exception as e:
             logger.error(f"Error downloading blob {blob_name}: {e}")
             raise
+
+    def delete_blob(self, blob_name: str) -> bool:
+        """Delete a blob from storage
+        
+        Args:
+            blob_name: Name of the blob to delete
+            
+        Returns:
+            True if successful, False otherwise
+        """
+        if not self.is_available():
+            logger.error(AZURE_BLOB_CLIENT_NOT_INITIALIZED)
+            return False
+
+        try:
+            blob_client = self.blob_service_client.get_blob_client(
+                container=self.container_name,
+                blob=blob_name
+            )
+
+            blob_client.delete_blob()
+            logger.info(f"🗑️ Successfully deleted blob '{blob_name}'")
+            return True
+
+        except Exception as e:
+            logger.error(f"❌ Failed to delete blob '{blob_name}': {e}")
+            return False
 
 
 # Factory function for easy instantiation
