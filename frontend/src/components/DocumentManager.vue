@@ -299,25 +299,31 @@ const uploadFiles = async (files: File[]) => {
   }))
   uploadProgress.value = [...uploadProgress.value, ...progressItems]
 
-  // Upload files individually
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i]
-    const progressIndex = uploadProgress.value.findIndex(
-        p => p.name === file.name && p.status === 'uploading'
-    )
-
-    try {
-      await documentsAPI.uploadDocument(file)
-      if (progressIndex !== -1) {
-        uploadProgress.value[progressIndex].status = 'success'
+  try {
+    // Upload all files as a single job
+    const response = await documentsAPI.uploadDocuments(files)
+    console.log('Upload job started:', response)
+    
+    // Mark all files as success (they are now being processed in background)
+    uploadProgress.value.forEach(item => {
+      if (item.status === 'uploading') {
+        item.status = 'success'
       }
-    } catch (error) {
-      console.error(`Failed to upload ${file.name}:`, error)
-      if (progressIndex !== -1) {
-        uploadProgress.value[progressIndex].status = 'error'
-        uploadProgress.value[progressIndex].error = error instanceof Error ? error.message : 'Upload failed'
+    })
+    
+    // Show job ID to user
+    alert(`✅ Upload started successfully!\nJob ID: ${response.job_id}\nTrack progress in Job Monitoring tab.`)
+    
+  } catch (error) {
+    console.error('Failed to upload files:', error)
+    
+    // Mark all uploading files as failed
+    uploadProgress.value.forEach(item => {
+      if (item.status === 'uploading') {
+        item.status = 'error'
+        item.error = error instanceof Error ? error.message : 'Upload failed'
       }
-    }
+    })
   }
 
   // Refresh documents list

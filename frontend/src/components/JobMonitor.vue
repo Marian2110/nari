@@ -71,7 +71,10 @@
         <div class="flex justify-between items-start mb-3">
           <div class="flex-1">
             <div class="flex items-center gap-2 mb-1">
-              <span class="font-mono text-sm text-gray-600">{{ job.job_id.split('-')[0] }}...</span>
+              <!-- Show filename instead of job ID -->
+              <span class="text-sm font-medium text-gray-900">
+                {{ job.current_file || 'Processing...' }}
+              </span>
               <span 
                 class="px-2 py-1 rounded-full text-xs font-medium"
                 :class="getStatusBadgeColor(job.status)"
@@ -81,7 +84,7 @@
             </div>
             <div class="text-sm text-gray-600">
               Started: {{ formatDate(job.started_at) }}
-              <span v-if="job.completed_at"> • Completed: {{ formatDate(job.completed_at) }}</span>
+              <span v-if="job.completed_at">• Completed: {{ formatDate(job.completed_at) }}</span>
             </div>
           </div>
           <div class="flex gap-2">
@@ -101,29 +104,14 @@
           </div>
         </div>
 
-        <!-- Progress Bar -->
-        <div class="mb-3">
-          <div class="flex justify-between text-sm text-gray-600 mb-1">
-            <span>Progress: {{ job.processed_files }}/{{ job.total_files }} files</span>
-            <span>{{ job.progress_percentage }}%</span>
-          </div>
+        <!-- Progress Bar (only for processing jobs) -->
+        <div v-if="job.status === 'processing'" class="mb-3">
           <div class="w-full bg-gray-200 rounded-full h-2">
             <div 
               class="h-2 rounded-full transition-all duration-300"
               :class="getProgressBarColor(job.status)"
               :style="{ width: job.progress_percentage + '%' }"
             ></div>
-          </div>
-        </div>
-
-        <!-- Current File & Results -->
-        <div class="text-sm space-y-1">
-          <div v-if="job.current_file" class="text-gray-600">
-            📄 Current: <span class="font-medium">{{ job.current_file }}</span>
-          </div>
-          <div class="flex justify-between text-gray-600">
-            <span>✅ Successful: {{ job.successful_files }}</span>
-            <span>❌ Failed: {{ job.failed_files }}</span>
           </div>
         </div>
       </div>
