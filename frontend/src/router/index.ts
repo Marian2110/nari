@@ -2,7 +2,6 @@ import {createRouter, createWebHistory} from 'vue-router'
 
 // Import views
 import ChatView from '../views/ChatView.vue'
-import DocumentsView from '../views/DocumentsView.vue'
 import AdminView from '../views/AdminView.vue'
 
 const router = createRouter({
@@ -13,12 +12,6 @@ const router = createRouter({
       name: 'chat',
       component: ChatView,
       meta: { title: 'Chat - Narada' }
-    },
-    {
-      path: '/documents',
-      name: 'documents',
-      component: DocumentsView,
-      meta: { title: 'Documente - Narada' }
     },
     {
       path: '/admin',

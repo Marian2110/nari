@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeftIcon, DocumentIcon } from '@heroicons/vue/24/outline'
+import { ArrowLeftIcon } from '@heroicons/vue/24/outline'
 import AdminDashboard from '../components/AdminDashboard.vue'
 
 const router = useRouter()
@@ -15,10 +15,6 @@ onMounted(() => {
     router.push('/')
   }
 })
-
-const goToDocuments = () => {
-  router.push('/documents')
-}
 
 const goToChat = () => {
   router.push('/')
@@ -50,34 +46,17 @@ const goToChat = () => {
             <!-- Left side - Navigation -->
             <div class="flex items-center space-x-4">
               <button
-                @click="goToDocuments"
+                @click="goToChat"
                 class="flex items-center space-x-2 text-gray-600 hover:text-gray-900 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors"
               >
                 <ArrowLeftIcon class="w-5 h-5" />
-                <span class="hidden sm:inline">Înapoi la Documente</span>
+                <span class="hidden sm:inline">Înapoi la Chat</span>
               </button>
               
               <div class="h-8 w-px bg-gray-200 hidden sm:block"></div>
               
               <div>
                 <h1 class="text-xl font-semibold text-gray-900">Admin Dashboard</h1>
-                <p class="text-sm text-gray-500 hidden sm:block">Monitorizare sistem și administrare</p>
-              </div>
-            </div>
-
-            <!-- Right side - Quick actions -->
-            <div class="flex items-center space-x-3">
-              <button
-                @click="goToDocuments"
-                class="flex items-center space-x-2 text-gray-600 hover:text-gray-900 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors"
-              >
-                <DocumentIcon class="w-5 h-5" />
-                <span class="hidden sm:inline">Documente</span>
-              </button>
-              
-              <!-- Admin badge -->
-              <div class="bg-purple-100 text-purple-800 px-3 py-1 rounded-full text-sm font-medium">
-                Admin
               </div>
             </div>
           </div>

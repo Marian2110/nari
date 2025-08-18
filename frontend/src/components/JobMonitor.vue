@@ -372,12 +372,12 @@ const formatDate = (dateString: string) => {
 onMounted(async () => {
   await loadJobs()
   
-  // Set up auto-refresh every 5 seconds for active jobs
+  // Set up auto-refresh every 12 seconds for active jobs (optimized to reduce server load)
   refreshInterval = window.setInterval(async () => {
     if (jobsData.value?.jobs.some(job => job.status === 'processing')) {
       await refreshJobs()
     }
-  }, 5000)
+  }, 12000)
 })
 
 onUnmounted(() => {
