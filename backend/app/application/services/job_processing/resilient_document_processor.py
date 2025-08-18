@@ -69,8 +69,23 @@ class ResilientDocumentProcessor(IResilientDocumentProcessor):
             if cached_chunks and cached_embeddings:
                 logger.info(f"💾 Using cached results for {job.file_name}")
                 
-                # Add cached results to vector store
-                self.document_service.vector_store.add_documents(cached_chunks, cached_embeddings)
+                # Check if document already exists in vector store before adding cached results
+                try:
+                    existing_docs = self.document_service.vector_store.get_all_documents()
+                    existing_sources = {doc.get('source', 'unknown') for doc in existing_docs}
+                    
+                    if job.file_name in existing_sources:
+                        # Document already exists, raise exception to prevent duplicate
+                        raise ValueError(f"Document '{job.file_name}' already exists in the system. Please use a different filename or delete the existing document first.")
+                    
+                    # Add cached results to vector store
+                    self.document_service.vector_store.add_documents(cached_chunks, cached_embeddings)
+                except ValueError as e:
+                    # Re-raise ValueError for duplicate detection
+                    raise
+                except Exception as e:
+                    logger.error(f"❌ Error checking for duplicates or adding cached documents: {e}")
+                    raise
                 
                 # Mark job as completed
                 job.status = ProcessingStatus.COMPLETED

@@ -62,6 +62,15 @@ class DocumentManagementService(IDocumentManagementService, IDocumentStatisticsS
         logger.info(f"📄 Processing and storing document: {file_name}")
         
         try:
+            # Check if document already exists in vector store
+            existing_docs = self.vector_store.get_all_documents()
+            existing_sources = {doc.get('source', 'unknown') for doc in existing_docs}
+            
+            if file_name in existing_sources:
+                # Document already exists, raise exception to prevent duplicate
+                logger.warning(f"⚠️ Document '{file_name}' already exists in the system")
+                raise ValueError(f"Document '{file_name}' already exists in the system. Please use a different filename or delete the existing document first.")
+            
             # Step 1: Process document into chunks
             chunks = self.document_processor.process_document(file_path)
             

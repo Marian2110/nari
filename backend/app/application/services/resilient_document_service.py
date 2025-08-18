@@ -114,6 +114,16 @@ class ResilientDocumentService:
             def process_and_store_document(self, file_path: str) -> Dict[str, Any]:
                 """Process document and return processing statistics"""
                 try:
+                    file_name = Path(file_path).name
+                    
+                    # Check if document already exists in vector store
+                    existing_docs = self.vector_store.get_all_documents()
+                    existing_sources = {doc.get('source', 'unknown') for doc in existing_docs}
+                    
+                    if file_name in existing_sources:
+                        # Document already exists, raise exception to prevent duplicate
+                        raise ValueError(f"Document '{file_name}' already exists in the system. Please use a different filename or delete the existing document first.")
+                    
                     # Process document chunks
                     chunks = self.service.process_document(file_path)
 

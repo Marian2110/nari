@@ -331,13 +331,28 @@ const uploadFiles = async (files: File[]) => {
   } catch (error) {
     console.error('Failed to upload files:', error)
     
+    // Check if it's a 400 error (validation/duplicate error)
+    let errorMessage = 'Upload failed'
+    if (error.response && error.response.status === 400) {
+      errorMessage = error.response.data.detail || 'Invalid request'
+    } else if (error instanceof Error) {
+      errorMessage = error.message
+    }
+    
     // Mark all uploading files as failed
     uploadProgress.value.forEach(item => {
       if (item.status === 'uploading') {
         item.status = 'error'
-        item.error = error instanceof Error ? error.message : 'Upload failed'
+        item.error = errorMessage
       }
     })
+    
+    // Show user-friendly error message
+    if (error.response && error.response.status === 400 && errorMessage.includes('already exists')) {
+      alert(`❌ Eroare: Unul sau mai multe documente există deja în sistem:\n\n${errorMessage}\n\nVă rugăm să ștergeți documentul existent sau să schimbați numele fișierului.`)
+    } else {
+      alert(`❌ Eroare la încărcare: ${errorMessage}`)
+    }
   }
 
   // Refresh documents list

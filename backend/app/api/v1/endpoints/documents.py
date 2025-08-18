@@ -65,6 +65,13 @@ def _process_single_document(file: UploadFile, document_service: ResilientDocume
         stats["success"] = True
         return stats
 
+    except ValueError as e:
+        error_msg = str(e)
+        if "already exists" in error_msg:
+            # This is a duplicate document error
+            return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "duplicate"}
+        else:
+            return {"success": False, "filename": file.filename, "error": error_msg}
     except Exception as e:
         return {"success": False, "filename": file.filename, "error": str(e)}
     finally:
@@ -132,9 +139,17 @@ def _process_documents_background(job_id: str, files_data: list, document_servic
                 logging.info(
                     f"✅ Background file {i}/{len(files_data)} processed: '{result.get('file_name', file_info['filename'])}' → {result.get('chunks_created', 0)} chunks")
             else:
-                processing_jobs[job_id]["errors"].append({"filename": result["filename"], "error": result["error"]})
-                logging.error(
-                    f"❌ Background file {i}/{len(files_data)} failed: '{result['filename']}' - {result['error']}")
+                error_info = {"filename": result["filename"], "error": result["error"]}
+                if result.get("error_type") == "duplicate":
+                    error_info["error_type"] = "duplicate"
+                processing_jobs[job_id]["errors"].append(error_info)
+                
+                if result.get("error_type") == "duplicate":
+                    logging.warning(
+                        f"⚠️ Background file {i}/{len(files_data)} skipped (duplicate): '{result['filename']}' - {result['error']}")
+                else:
+                    logging.error(
+                        f"❌ Background file {i}/{len(files_data)} failed: '{result['filename']}' - {result['error']}")
 
         # Mark as completed
         processing_jobs[job_id]["status"] = "completed"
