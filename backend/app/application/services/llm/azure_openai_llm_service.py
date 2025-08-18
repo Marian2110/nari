@@ -219,4 +219,4 @@ class AzureOpenAILLMService(ILLMService):
             self.deployment_name
         ]
         
-        return all(setting for setting in required_settings)
+        return all(required_settings)

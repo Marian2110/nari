@@ -19,7 +19,6 @@ class OpenAIService:
         self._llm_service = llm_service or AzureOpenAILLMService()
         logger.debug("✅ OpenAIService initialized")
 
-
     async def instance_stream_chat_completion(self, messages, max_tokens=4096, temperature=1.0):
         """
         Instance method for streaming chat completion using injected service.
@@ -33,9 +32,6 @@ class OpenAIService:
             An async generator yielding completion chunks as they arrive
         """
         try:
-            logger.debug(f"✅ Modern instance stream_chat_completion called with {len(messages)} messages")
-
-            # Convert legacy format to new format
             chat_messages = []
             for msg in messages:
                 if isinstance(msg, dict):

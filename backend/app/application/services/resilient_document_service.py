@@ -29,70 +29,28 @@ class ResilientDocumentService:
     - Recovery from partial failures
     """
 
-    def __init__(self, base_service: DocumentProcessingService = None, cache_dir: str = None, factory: JobProcessingFactory = None):
+    def __init__(self, base_service: DocumentProcessingService = None, factory: JobProcessingFactory = None):
         """
-        Initialize the resilient service.
+        Initialize the resilient service with SOLID architecture.
         
         Args:
-            base_service: Base document processing service
-            cache_dir: Directory for job processing cache and queues (for backward compatibility)
-            factory: Singleton JobProcessingFactory instance (injected from dependencies)
+            base_service: Base document processing service (injected)
+            factory: JobProcessingFactory instance (injected from dependencies)
         """
         # Base service for actual processing
         self.base_service = base_service or DocumentProcessingService()
         
-        # Configure cache_dir (for backward compatibility)
-        if cache_dir:
-            self.cache_dir = Path(cache_dir)
-        else:
-            # Use /tmp/ to avoid repo bloat
-            import tempfile
-            self.cache_dir = Path(tempfile.gettempdir()) / "narada_jobs"
+        # Factory is required for SOLID architecture
+        if not factory:
+            raise ValueError("JobProcessingFactory is required - use dependency injection")
         
-        # Use injected factory or create one (for backward compatibility)
-        if factory:
-            self.factory = factory
-            logger.info("✅ Using injected singleton JobProcessingFactory")
-        else:
-            # Fallback to creating factory (for backward compatibility)
-            self._create_processor(str(self.cache_dir))
-            logger.info(f"✅ Created fallback JobProcessingFactory: {self.cache_dir}")
-            return
+        self.factory = factory
+        logger.info("✅ Using injected singleton JobProcessingFactory")
         
         # Create processor from singleton factory
         self._create_processor_from_factory()
         
-        logger.info(f"✅ ResilientDocumentService initialized: {self.cache_dir}")
-    
-    def _create_processor(self, cache_dir: str) -> None:
-        """Create processor with dependency injection (fallback for backward compatibility)"""
-        try:
-            # Configure factory
-            config = {
-                'redis': {
-                    'host': settings.REDIS_HOST,
-                    'port': settings.REDIS_PORT,
-                    'db': settings.REDIS_DB,
-                    'password': settings.REDIS_PASSWORD,
-                },
-                'cache': {
-                    'ttl_seconds': 86400 * 7,  # 7 days
-                },
-                'queue': {
-                    'data_dir': cache_dir,
-                }
-            }
-            
-            # Create factory (fallback - not recommended for production)
-            self.factory = JobProcessingFactory(config)
-            logger.warning("⚠️ Creating non-singleton JobProcessingFactory - consider using dependency injection")
-            
-            # Create processor
-            self._create_processor_from_factory()
-            
-        except Exception as e:
-            logger.error(f"❌ Failed to create SOLID processor: {e}")
-            raise
+        logger.info("✅ ResilientDocumentService initialized with SOLID architecture")
     
     def _create_processor_from_factory(self) -> None:
         """Create processor from factory (common logic)"""
@@ -214,7 +172,7 @@ class ResilientDocumentService:
             # Delegate to SOLID processor
             stats = self.processor.get_processing_statistics()
             
-            # Map to legacy format
+            # Return clean stats from SOLID architecture
             return {
                 "cache_type": "redis",
                 "cache_connected": stats.get("service_health", {}).get("cache_available", False),
@@ -222,7 +180,7 @@ class ResilientDocumentService:
                 "memory_usage": stats.get("cache_management", {}).get("memory_usage", "N/A"),
                 "queued_jobs": stats.get("queue_management", {}).get("queue_length", 0),
                 "dlq_jobs": stats.get("queue_management", {}).get("dlq_length", 0),
-                "job_tracking_dir": str(self.cache_dir),
+                "architecture": "SOLID",
             }
             
         except Exception as e:
@@ -275,9 +233,3 @@ class ResilientDocumentService:
     def download_blob_to_temp(self, *args, **kwargs):
         """Delegate download_blob_to_temp to base service"""
         return self.base_service.download_blob_to_temp(*args, **kwargs)
-
-
-# Factory function
-def create_resilient_document_service(cache_dir: str = None) -> ResilientDocumentService:
-    """Create and return a new ResilientDocumentService instance"""
-    return ResilientDocumentService(cache_dir=cache_dir)
