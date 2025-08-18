@@ -222,6 +222,14 @@ stages:
                   
                   # Grant permissions to Managed Identity (fix RBAC issue)
                   echo "🔑 Granting Key Vault permissions to Managed Identity..."
+                  
+                  # Enable access policies instead of RBAC for better compatibility
+                  az keyvault set-policy \
+                    --name $(keyVaultName) \
+                    --object-id "4edfe675-222b-4806-b272-559e7ee33fe7" \
+                    --secret-permissions get list set delete || true
+                  
+                  # Also try RBAC as backup
                   az role assignment create \
                     --assignee "4edfe675-222b-4806-b272-559e7ee33fe7" \
                     --role "Key Vault Secrets Officer" \
@@ -229,7 +237,7 @@ stages:
                   
                   # Wait for permissions to propagate
                   echo "Waiting for permissions to propagate..."
-                  sleep 30
+                  sleep 45
                 fi
                 
                 # Add secrets to Key Vault (with retry logic)
@@ -268,19 +276,30 @@ stages:
                 add_secret_with_retry "redis-ssl" "true" || true
                 add_secret_with_retry "redis-db" "0" || true
                 
-                # AI secrets (from variables)
-                if [ ! -z "$(azureOpenAIApiKey)" ]; then
-                  add_secret_with_retry "azure-openai-api-key" "$(azureOpenAIApiKey)" || true
-                  add_secret_with_retry "azure-openai-endpoint" "$(azureOpenAIEndpoint)" || true
+                # AI secrets (get fresh values directly from Azure)
+                echo "🔑 Getting AI secrets directly from Azure resources..."
+                
+                # Get OpenAI credentials directly
+                OPENAI_API_KEY=$(az cognitiveservices account keys list --name ceerdc-openai-team2 --resource-group $(resourceGroupName) --query key1 --output tsv)
+                OPENAI_ENDPOINT="https://ceerdc-openai-team2.openai.azure.com/"
+                
+                if [ ! -z "$OPENAI_API_KEY" ]; then
+                  add_secret_with_retry "azure-openai-api-key" "$OPENAI_API_KEY" || true
+                  add_secret_with_retry "azure-openai-endpoint" "$OPENAI_ENDPOINT" || true
+                  echo "✅ OpenAI credentials added to Key Vault"
+                else
+                  echo "⚠️ Could not retrieve OpenAI API key"
                 fi
                 
-                if [ ! -z "$(azureEmbeddingApiKey)" ]; then
-                  add_secret_with_retry "azure-embedding-api-key" "$(azureEmbeddingApiKey)" || true
-                  add_secret_with_retry "azure-embedding-endpoint" "$(azureEmbeddingEndpoint)" || true
-                fi
-                
-                if [ ! -z "$(azureStorageConnection)" ]; then
-                  add_secret_with_retry "azure-storage-connection" "$(azureStorageConnection)" || true
+                # Storage connection (if available)
+                STORAGE_ACCOUNTS=$(az storage account list --resource-group $(resourceGroupName) --query "[?contains(name, 'narada')]" --output json)
+                if [ "$(echo $STORAGE_ACCOUNTS | jq length)" -gt 0 ]; then
+                  STORAGE_NAME=$(echo $STORAGE_ACCOUNTS | jq -r '.[0].name')
+                  STORAGE_CONNECTION=$(az storage account show-connection-string --name $STORAGE_NAME --resource-group $(resourceGroupName) --query connectionString --output tsv 2>/dev/null || echo "")
+                  
+                  if [ ! -z "$STORAGE_CONNECTION" ]; then
+                    add_secret_with_retry "azure-storage-connection" "$STORAGE_CONNECTION" || true
+                  fi
                 fi
                 
                 echo "✅ Key Vault setup completed"
@@ -395,7 +414,7 @@ stages:
                       REDIS_DB="$REDIS_DB" \
                       AZURE_OPENAI_API_KEY="$OPENAI_KEY" \
                       AZURE_OPENAI_ENDPOINT="$OPENAI_ENDPOINT" \
-                      AZURE_OPENAI_API_VERSION=2024-12-01-preview \
+                      AZURE_OPENAI_API_VERSION=2024-02-15-preview \
                       AZURE_OPENAI_DEPLOYMENT_NAME=gpt-4.1-mini
                 else
                   echo "🆕 Creating new backend container app with production resources..."
@@ -428,7 +447,7 @@ stages:
                       REDIS_PASSWORD=secretref:redis-password \
                       AZURE_OPENAI_API_KEY=secretref:openai-api-key \
                       AZURE_OPENAI_ENDPOINT=secretref:openai-endpoint \
-                      AZURE_OPENAI_API_VERSION=2024-12-01-preview \
+                      AZURE_OPENAI_API_VERSION=2024-02-15-preview \
                       AZURE_OPENAI_DEPLOYMENT_NAME=gpt-4.1-mini
                 fi
                 
