@@ -45,6 +45,12 @@ export interface DocumentSearchResult {
 
 export interface DocumentUploadResponse {
   message: string
+  job_id?: string
+  status?: string
+  total_files?: number
+  tracking_url?: string
+  processing_mode?: string
+  note?: string
 }
 
 export interface DocumentListResponse {
@@ -53,6 +59,73 @@ export interface DocumentListResponse {
     filename: string
     metadata: Record<string, any>
   }>
+}
+
+export interface JobProgress {
+  total_files: number
+  processed_files: number
+  percentage: number
+  current_file: string
+}
+
+export interface JobResult {
+  filename: string
+  chunks_created: number
+  processing_time: number
+  content_types: string[]
+  has_tables: boolean
+  has_formulas: boolean
+  total_pages: number
+  cache_used: boolean
+}
+
+export interface JobError {
+  filename: string
+  error: string
+}
+
+export interface JobStatus {
+  job_id: string
+  status: 'processing' | 'completed' | 'failed'
+  progress: JobProgress
+  started_at: string
+  completed_at?: string
+  results: {
+    successful: number
+    failed: number
+  }
+  completed_results?: {
+    processed_files: JobResult[]
+    failed_files: JobError[]
+    summary: {
+      total_successful: number
+      total_failed: number
+      total_chunks_created: number
+      total_processing_time: number
+    }
+  }
+  error?: string
+}
+
+export interface JobSummary {
+  job_id: string
+  status: 'processing' | 'completed' | 'failed'
+  progress_percentage: number
+  total_files: number
+  processed_files: number
+  successful_files: number
+  failed_files: number
+  started_at: string
+  completed_at?: string
+  current_file: string
+}
+
+export interface JobsListResponse {
+  jobs: JobSummary[]
+  summary: {
+    total_jobs: number
+    status_counts: Record<string, number>
+  }
 }
 
 export interface ChatSession {
@@ -242,6 +315,22 @@ export const documentsAPI = {
     const response = await api.get(`/documents/download/${encodeURIComponent(documentName)}`, {
       responseType: 'blob',
     })
+    return response.data
+  },
+
+  // Job monitoring endpoints
+  async getUploadJobs(): Promise<JobsListResponse> {
+    const response = await api.get('/documents/upload/jobs')
+    return response.data
+  },
+
+  async getJobStatus(jobId: string): Promise<JobStatus> {
+    const response = await api.get(`/documents/upload/status/${jobId}`)
+    return response.data
+  },
+
+  async cleanupJob(jobId: string) {
+    const response = await api.delete(`/documents/upload/job/${jobId}`)
     return response.data
   },
 }

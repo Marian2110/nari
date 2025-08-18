@@ -12,6 +12,7 @@ import {
   TrashIcon
 } from '@heroicons/vue/24/outline'
 import { adminAPI, type AdminDashboardResponse } from '@/services/admin'
+import JobMonitor from './JobMonitor.vue'
 
 // State
 const dashboardData = ref<AdminDashboardResponse | null>(null)
@@ -346,6 +347,9 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
+
+      <!-- Job Monitoring -->
+      <JobMonitor />
 
       <!-- Admin Actions -->
       <div class="bg-white shadow rounded-lg p-6">

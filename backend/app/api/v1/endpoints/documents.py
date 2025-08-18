@@ -72,6 +72,76 @@ def _process_single_document(file: UploadFile, document_service: ResilientDocume
             _cleanup_temp_file(file_path)
 
 
+# Global job storage for tracking processing status
+processing_jobs = {}
+
+def _process_documents_background(job_id: str, files_data: list, document_service: ResilientDocumentService):
+    """Background task to process documents without blocking the main thread"""
+    import logging
+    import json
+    
+    processing_jobs[job_id] = {
+        "status": "processing",
+        "total_files": len(files_data),
+        "processed_files": 0,
+        "results": [],
+        "errors": [],
+        "started_at": __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat()
+    }
+    
+    try:
+        for i, file_info in enumerate(files_data, 1):
+            # Update progress
+            processing_jobs[job_id]["current_file"] = file_info["filename"]
+            processing_jobs[job_id]["processed_files"] = i - 1
+            
+            logging.info(f"📄 Background processing {i}/{len(files_data)}: '{file_info['filename']}'")
+            
+            # Recreate UploadFile-like object from saved data
+            class MockUploadFile:
+                def __init__(self, filename, content, size):
+                    self.filename = filename
+                    self.size = size
+                    self._content = content
+                
+                @property
+                def file(self):
+                    from io import BytesIO
+                    return BytesIO(self._content)
+            
+            mock_file = MockUploadFile(file_info["filename"], file_info["content"], file_info["size"])
+            result = _process_single_document(mock_file, document_service)
+            
+            if result["success"]:
+                file_stats = {
+                    "filename": result.get("file_name", file_info["filename"]),
+                    "chunks_created": result.get("chunks_created", 0),
+                    "processing_time": result.get("processing_time_seconds", result.get("processing_time", 0)),
+                    "content_types": result.get("content_types", []),
+                    "has_tables": result.get("has_tables", False),
+                    "has_formulas": result.get("has_formulas", False),
+                    "total_pages": result.get("total_pages", 0),
+                    "cache_used": result.get("cache_used", False)
+                }
+                processing_jobs[job_id]["results"].append(file_stats)
+                logging.info(f"✅ Background file {i}/{len(files_data)} processed: '{result.get('file_name', file_info['filename'])}' → {result.get('chunks_created', 0)} chunks")
+            else:
+                processing_jobs[job_id]["errors"].append({"filename": result["filename"], "error": result["error"]})
+                logging.error(f"❌ Background file {i}/{len(files_data)} failed: '{result['filename']}' - {result['error']}")
+        
+        # Mark as completed
+        processing_jobs[job_id]["status"] = "completed"
+        processing_jobs[job_id]["processed_files"] = len(files_data)
+        processing_jobs[job_id]["completed_at"] = __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat()
+        
+        logging.info(f"✅ Background processing completed for job {job_id}: {len(processing_jobs[job_id]['results'])} successful, {len(processing_jobs[job_id]['errors'])} failed")
+        
+    except Exception as e:
+        processing_jobs[job_id]["status"] = "failed"
+        processing_jobs[job_id]["error"] = str(e)
+        processing_jobs[job_id]["completed_at"] = __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat()
+        logging.error(f"❌ Background processing failed for job {job_id}: {e}")
+
 @router.post("/documents/upload")
 async def upload_documents(
         document_service: ResilientDocumentServiceDep,
@@ -81,11 +151,14 @@ async def upload_documents(
     """
     Smart document upload endpoint with integrated resilience and automatic batch processing.
     
+    Now processes documents in the background to avoid blocking the main thread!
+    
     Features:
+    - Non-blocking background processing - API remains responsive
     - Handles both single file and multiple file uploads automatically
     - Built-in resilience with caching, retry, and recovery mechanisms
     - Intelligent batch processing for large documents
-    - Comprehensive error handling and detailed statistics
+    - Job tracking system for monitoring progress
     
     Supports: PDF, DOCX, XLSX, PPTX, HTML, MD and more with:
     - Advanced layout analysis via Docling
@@ -100,17 +173,20 @@ async def upload_documents(
         background_tasks: FastAPI background tasks for async processing
 
     Returns:
-        Detailed processing results and statistics
+        Job ID for tracking processing progress (use /documents/upload/status/{job_id})
     """
     import logging
+    import uuid
+    
+    # Generate unique job ID
+    job_id = str(uuid.uuid4())
     
     # Handle both single file and list of files
     files_to_process = files
-    is_single_file = len(files) == 1
     
-    logging.info(f"📄 Starting intelligent upload: {len(files_to_process)} file(s)")
+    logging.info(f"📄 Starting non-blocking upload job {job_id}: {len(files_to_process)} file(s)")
     
-    # Validate all files first
+    # Validate all files first (this is quick)
     for file in files_to_process:
         if not file.filename:
             raise HTTPException(status_code=400, detail="All files must have filenames")
@@ -122,110 +198,221 @@ async def upload_documents(
                 detail=f"Unsupported file type '{file_ext}' in '{file.filename}'. Supported: {', '.join(document_service.get_supported_formats())}"
             )
     
-    # Process files with resilient service
-    processed_files = []
-    errors = []
-    total_stats = {
-        "total_chunks": 0,
-        "total_processing_time": 0,
-        "files_with_tables": 0,
-        "files_with_formulas": 0,
-        "content_types": set(),
-        "cache_hits": 0,
-        "processing_mode": "resilient_batch"
-    }
-
-    for i, file in enumerate(files_to_process, 1):
-        logging.info(f"📄 Processing {i}/{len(files_to_process)}: '{file.filename}' (size: {file.size} bytes)")
-        
-        result = _process_single_document(file, document_service)
-
-        if result["success"]:
-            file_stats = {
-                "filename": result["file_name"],
-                "chunks_created": result["chunks_created"],
-                "processing_time": result["processing_time_seconds"],
-                "content_types": result["content_types"],
-                "has_tables": result.get("has_tables", False),
-                "has_formulas": result.get("has_formulas", False),
-                "total_pages": result.get("total_pages", 0),
-                "cache_used": result.get("cache_used", False)
-            }
-            processed_files.append(file_stats)
-            
-            # Accumulate total stats
-            total_stats["total_chunks"] += result["chunks_created"]
-            total_stats["total_processing_time"] += result["processing_time_seconds"]
-            if result.get("has_tables"):
-                total_stats["files_with_tables"] += 1
-            if result.get("has_formulas"):
-                total_stats["files_with_formulas"] += 1
-            if result.get("cache_used"):
-                total_stats["cache_hits"] += 1
-            total_stats["content_types"].update(result["content_types"])
-            
-            logging.info(f"✅ File {i}/{len(files_to_process)} processed: '{result['file_name']}' → {result['chunks_created']} chunks")
-        else:
-            errors.append({"filename": result["filename"], "error": result["error"]})
-            logging.error(f"❌ File {i}/{len(files_to_process)} failed: '{result['filename']}' - {result['error']}")
-
-    # Convert set to list for JSON serialization
-    total_stats["content_types"] = list(total_stats["content_types"])
+    # Prepare file data for background processing (read files into memory)
+    files_data = []
+    for file in files_to_process:
+        content = await file.read()
+        files_data.append({
+            "filename": file.filename,
+            "content": content,
+            "size": file.size or len(content)
+        })
+        # Reset file pointer for potential re-use
+        await file.seek(0)
     
-    # Build response based on upload type
-    if is_single_file and len(processed_files) == 1:
-        # Single file response format
-        file_result = processed_files[0]
-        logging.info(f"✅ Single file upload completed: '{file_result['filename']}' → {file_result['chunks_created']} chunks")
-        
-        return JSONResponse(
-            content={
-                "message": f"Document '{file_result['filename']}' processed successfully with resilience",
-                "processing_stats": {
-                    "chunks_created": file_result["chunks_created"],
-                    "processing_time": file_result["processing_time"],
-                    "content_types": file_result["content_types"],
-                    "has_tables": file_result["has_tables"],
-                    "has_formulas": file_result["has_formulas"],
-                    "total_pages": file_result["total_pages"],
-                    "cache_used": file_result["cache_used"],
-                    "processing_engine": "Resilient Docling V2"
-                }
-            },
-            status_code=200
-        )
-    elif is_single_file and len(errors) == 1:
-        # Single file error
-        error = errors[0]
-        logging.error(f"❌ Single file upload failed: '{error['filename']}' - {error['error']}")
+    # Start background processing
+    background_tasks.add_task(_process_documents_background, job_id, files_data, document_service)
+    
+    logging.info(f"📄 Job {job_id} queued for background processing: {len(files_data)} files")
+    
+    # Return job ID immediately for tracking
+    return JSONResponse(
+        content={
+            "message": f"Upload job started successfully for {len(files_data)} file(s)",
+            "job_id": job_id,
+            "status": "processing",
+            "total_files": len(files_data),
+            "tracking_url": f"/documents/upload/status/{job_id}",
+            "processing_mode": "background",
+            "note": "Use the job_id to track processing progress. The API remains responsive during processing."
+        },
+        status_code=202  # Accepted - processing in background
+    )
+
+
+@router.get("/documents/upload/status/{job_id}")
+async def get_upload_job_status(job_id: str):
+    """
+    Get the current status of a background document processing job.
+    
+    Args:
+        job_id: The unique job ID returned by /documents/upload
+    
+    Returns:
+        Current job status, progress, and results
+    """
+    import logging
+    
+    logging.info(f"📊 Checking status for job {job_id}")
+    
+    if job_id not in processing_jobs:
+        logging.warning(f"📊 Job {job_id} not found")
         raise HTTPException(
-            status_code=500,
-            detail=f"Error processing document '{error['filename']}': {error['error']}"
+            status_code=404,
+            detail=f"Job {job_id} not found. It may have expired or never existed."
         )
-    else:
-        # Batch response format
-        logging.info(f"📁 Batch upload completed: {len(processed_files)} successful, {len(errors)} failed")
+    
+    job_info = processing_jobs[job_id]
+    
+    # Calculate progress percentage
+    total_files = job_info.get("total_files", 1)
+    processed_files = job_info.get("processed_files", 0)
+    progress_percentage = int((processed_files / total_files) * 100) if total_files > 0 else 0
+    
+    # Build response based on status
+    response_data = {
+        "job_id": job_id,
+        "status": job_info["status"],
+        "progress": {
+            "total_files": total_files,
+            "processed_files": processed_files,
+            "percentage": progress_percentage,
+            "current_file": job_info.get("current_file", "")
+        },
+        "started_at": job_info.get("started_at"),
+        "results": {
+            "successful": len(job_info.get("results", [])),
+            "failed": len(job_info.get("errors", []))
+        }
+    }
+    
+    # Add completion info if job is done
+    if job_info["status"] in ["completed", "failed"]:
+        response_data["completed_at"] = job_info.get("completed_at")
         
-        return JSONResponse(
-            content={
-                "message": f"Batch processing completed: {len(processed_files)} successful, {len(errors)} failed",
-                "processed": processed_files,
-                "failed": errors,
+        if job_info["status"] == "completed":
+            # Calculate total statistics
+            results = job_info.get("results", [])
+            total_chunks = sum(r.get("chunks_created", 0) for r in results)
+            total_processing_time = sum(r.get("processing_time", 0) for r in results)
+            
+            response_data["completed_results"] = {
+                "processed_files": results,
+                "failed_files": job_info.get("errors", []),
                 "summary": {
-                    "total_processed": len(processed_files),
-                    "total_failed": len(errors),
-                    "total_files": len(files_to_process)
-                },
-                "batch_statistics": total_stats,
-                "resilience_features": {
-                    "cache_hits": total_stats["cache_hits"],
-                    "retry_enabled": True,
-                    "queue_management": True,
-                    "processing_engine": "Resilient Docling V2"
+                    "total_successful": len(results),
+                    "total_failed": len(job_info.get("errors", [])),
+                    "total_chunks_created": total_chunks,
+                    "total_processing_time": total_processing_time
                 }
-            },
-            status_code=200
+            }
+        elif job_info["status"] == "failed":
+            response_data["error"] = job_info.get("error", "Unknown error")
+    
+    logging.info(f"📊 Job {job_id} status: {job_info['status']} ({progress_percentage}% complete)")
+    
+    return JSONResponse(
+        content=response_data,
+        status_code=200
+    )
+
+
+@router.delete("/documents/upload/job/{job_id}")
+async def cleanup_upload_job(job_id: str):
+    """
+    Clean up and remove a completed/failed job from memory.
+    
+    Useful for:
+    - Cleaning up completed jobs to free memory
+    - Removing old job data after results have been processed
+    
+    Args:
+        job_id: The job ID to clean up
+    
+    Returns:
+        Confirmation of cleanup
+    """
+    import logging
+    
+    logging.info(f"🧹 Cleaning up job {job_id}")
+    
+    if job_id not in processing_jobs:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Job {job_id} not found."
         )
+    
+    job_status = processing_jobs[job_id]["status"]
+    
+    if job_status == "processing":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot cleanup job {job_id} - it is still processing."
+        )
+    
+    # Remove job from memory
+    del processing_jobs[job_id]
+    
+    logging.info(f"✅ Job {job_id} cleaned up successfully")
+    
+    return JSONResponse(
+        content={
+            "message": f"Job {job_id} cleaned up successfully",
+            "job_id": job_id,
+            "previous_status": job_status
+        },
+        status_code=200
+    )
+
+
+@router.get("/documents/upload/jobs")
+async def list_all_upload_jobs():
+    """
+    List all upload jobs (active, completed, and failed).
+    
+    Useful for:
+    - Admin monitoring of background processing
+    - Debugging job queue issues
+    - System health monitoring
+    
+    Returns:
+        List of all jobs with basic status information
+    """
+    import logging
+    
+    logging.info("📋 Listing all upload jobs")
+    
+    jobs_summary = []
+    
+    for job_id, job_info in processing_jobs.items():
+        total_files = job_info.get("total_files", 1)
+        processed_files = job_info.get("processed_files", 0)
+        progress_percentage = int((processed_files / total_files) * 100) if total_files > 0 else 0
+        
+        jobs_summary.append({
+            "job_id": job_id,
+            "status": job_info["status"],
+            "progress_percentage": progress_percentage,
+            "total_files": total_files,
+            "processed_files": processed_files,
+            "successful_files": len(job_info.get("results", [])),
+            "failed_files": len(job_info.get("errors", [])),
+            "started_at": job_info.get("started_at"),
+            "completed_at": job_info.get("completed_at"),
+            "current_file": job_info.get("current_file", "")
+        })
+    
+    # Sort by started_at (most recent first)
+    jobs_summary.sort(key=lambda x: x.get("started_at", ""), reverse=True)
+    
+    # Count jobs by status
+    status_counts = {}
+    for job in jobs_summary:
+        status = job["status"]
+        status_counts[status] = status_counts.get(status, 0) + 1
+    
+    logging.info(f"📋 Found {len(jobs_summary)} upload jobs: {status_counts}")
+    
+    return JSONResponse(
+        content={
+            "jobs": jobs_summary,
+            "summary": {
+                "total_jobs": len(jobs_summary),
+                "status_counts": status_counts
+            }
+        },
+        status_code=200
+    )
 
 
 @router.get("/documents/search")
