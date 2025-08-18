@@ -15,7 +15,7 @@ variables:
   # Azure Configuration
   azureSubscription: 'CEERDCACAZURE' # Numele service connection-ului
   resourceGroupName: 'RG_ERDC_Gen_AI_Hackaton_Team2'
-  location: 'germanywestcentral'
+  location: 'westus3'  # Changed to westus3 for GPU workload profiles support
   
   # Container Apps Configuration (USES ACTIVE RESOURCES)
   containerRegistryName: 'naradaregistry4'  # Active registry with images
@@ -305,7 +305,7 @@ stages:
                   
                   if [ "$GPU_PROFILES" -eq 0 ]; then
                     echo "🔧 Adding GPU workload profile to existing environment..."
-                    az containerapp env workload-profile set \
+                    az containerapp env workload-profile add \
                       --name $(containerAppEnvironment) \
                       --resource-group $(resourceGroupName) \
                       --workload-profile-name "gpu-profile" \
@@ -326,7 +326,7 @@ stages:
                   # Wait for environment to be ready
                   sleep 30
                   
-                  az containerapp env workload-profile set \
+                  az containerapp env workload-profile add \
                     --name $(containerAppEnvironment) \
                     --resource-group $(resourceGroupName) \
                     --workload-profile-name "gpu-profile" \
