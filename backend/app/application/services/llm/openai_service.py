@@ -1,5 +1,5 @@
 """
-OpenAI Service Adapter - Maintains compatibility with legacy static method usage
+Modern OpenAI Service using SOLID architecture with dependency injection
 """
 
 import logging
@@ -11,12 +11,13 @@ from app.application.services.llm.azure_openai_llm_service import AzureOpenAILLM
 logger = logging.getLogger(__name__)
 
 
-class OpenAIServiceAdapter:
+class OpenAIService:
     """
-    Adapter to maintain compatibility with legacy OpenAIService static methods.
+    Modern OpenAI service using SOLID architecture with dependency injection.
     
-    This adapter allows existing code to continue working while gradually migrating
-    to the new SOLID architecture with dependency injection.
+    This service provides both legacy static methods and modern instance methods
+    for OpenAI chat completion. All endpoints now use the instance methods with
+    proper dependency injection via UnifiedServiceFactory.
     """
     
     def __init__(self, llm_service: ILLMService = None):
@@ -27,7 +28,7 @@ class OpenAIServiceAdapter:
             llm_service: LLM service implementation (defaults to AzureOpenAILLMService)
         """
         self._llm_service = llm_service or AzureOpenAILLMService()
-        logger.info("✅ OpenAIServiceAdapter initialized with dependency injection")
+        logger.debug("✅ OpenAIService initialized with SOLID architecture dependency injection")
     
     @staticmethod
     async def stream_chat_completion(messages, max_tokens=4096, temperature=1.0):
@@ -35,7 +36,7 @@ class OpenAIServiceAdapter:
         Legacy static method for streaming chat completion.
         
         Maintains backward compatibility while using new SOLID architecture internally.
-        
+
         Args:
             messages: List of message objects in OpenAI format
             max_tokens: Maximum number of tokens to generate
@@ -45,7 +46,7 @@ class OpenAIServiceAdapter:
             An async generator yielding completion chunks as they arrive
         """
         try:
-            logger.debug(f"🔄 Legacy stream_chat_completion called with {len(messages)} messages")
+            logger.debug(f"⚠️  Legacy static method stream_chat_completion called with {len(messages)} messages")
             
             # Create default service for static usage
             llm_service = AzureOpenAILLMService()
@@ -93,7 +94,7 @@ class OpenAIServiceAdapter:
             An async generator yielding completion chunks as they arrive
         """
         try:
-            logger.debug(f"🔄 Instance stream_chat_completion called with {len(messages)} messages")
+            logger.debug(f"✅ Modern instance stream_chat_completion called with {len(messages)} messages")
             
             # Convert legacy format to new format
             chat_messages = []
@@ -137,7 +138,7 @@ class OpenAIServiceAdapter:
             Complete response text
         """
         try:
-            logger.debug(f"🔄 Complete chat called with {len(messages)} messages")
+            logger.debug(f"✅ Complete chat called with {len(messages)} messages")
             
             # Convert legacy format to new format
             chat_messages = []

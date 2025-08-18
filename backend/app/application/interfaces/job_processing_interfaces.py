@@ -1,5 +1,5 @@
 """
-Job Processing Interfaces - Following SOLID principles and Clean Architecture
+Job Processing Interfaces
 """
 
 from abc import ABC, abstractmethod

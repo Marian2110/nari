@@ -1,7 +1,3 @@
-"""
-Factory pattern for creating translation services.
-Follows SOLID principles - Single Responsibility and Dependency Inversion.
-"""
 import logging
 from typing import Protocol, runtime_checkable
 

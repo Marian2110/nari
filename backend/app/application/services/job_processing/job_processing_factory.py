@@ -1,5 +1,5 @@
 """
-SOLID Job Processing Factory - Creates all job processing components with dependency injection
+Job Processing Factory
 """
 
 import logging
@@ -25,9 +25,7 @@ logger = logging.getLogger(__name__)
 
 class JobProcessingFactory:
     """
-    Factory for creating SOLID job processing components with dependency injection.
-    
-    Follows Factory pattern and Dependency Inversion Principle.
+    Factory for creating job processing components.
     Uses caching to avoid recreating expensive components.
     """
     
@@ -287,7 +285,7 @@ class JobProcessingFactory:
                 document_service=document_service
             )
             
-            logger.info("✅ Resilient document processor created and cached successfully with all SOLID dependencies")
+            logger.info("✅ Resilient document processor created")
             return self._resilient_processor_cache
             
         except Exception as e:

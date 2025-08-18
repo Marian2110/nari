@@ -1,5 +1,5 @@
 """
-Cross-Lingual Service - Refactored following SOLID principles.
+Cross-Lingual Service
 Orchestrates translation components without implementing the details.
 """
 import logging
@@ -18,13 +18,6 @@ logger = logging.getLogger(__name__)
 class CrossLingualService(ICrossLingualSearchEngine):
     """
     Cross-lingual search service that orchestrates translation components.
-    
-    Follows SOLID principles:
-    - SRP: Only orchestrates, doesn't implement translation logic
-    - OCP: Open for extension through dependency injection
-    - LSP: Can be substituted with other implementations
-    - ISP: Uses focused interfaces
-    - DIP: Depends on abstractions, not concretions
     """
 
     def __init__(

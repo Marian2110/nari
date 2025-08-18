@@ -1,5 +1,5 @@
 """
-Document Management Service - Orchestrates document processing components using SOLID principles
+Document Management Service - Orchestrates document processing components
 """
 
 import logging
@@ -19,14 +19,7 @@ logger = logging.getLogger(__name__)
 
 class DocumentManagementService(IDocumentManagementService, IDocumentStatisticsService):
     """
-    Orchestrates document processing using injected dependencies.
-    
-    Follows SOLID principles:
-    - Single Responsibility: Coordinates document operations only
-    - Open/Closed: Extensible via dependency injection
-    - Liskov Substitution: All dependencies are interfaces
-    - Interface Segregation: Uses specific interfaces for each concern
-    - Dependency Inversion: Depends on abstractions, not concretions
+    Orchestrates document processing
     """
     
     def __init__(self,

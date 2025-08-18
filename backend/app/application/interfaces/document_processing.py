@@ -1,5 +1,5 @@
 """
-Document Processing Interfaces - Following SOLID principles and Clean Architecture
+Document Processing Interfaces
 """
 
 from abc import ABC, abstractmethod

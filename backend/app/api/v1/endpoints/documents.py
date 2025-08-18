@@ -753,9 +753,9 @@ async def get_admin_dashboard(
         document_service: ResilientDocumentService = Depends(get_resilient_document_service)
 ):
     """
-    Get consolidated admin dashboard data.
+    Get admin dashboard data.
     
-    Combines multiple admin endpoints into a single response for efficient dashboard loading:
+    Combines multiple info:
     - System overview and processing statistics
     - Queue status and health metrics  
     - Cache information and usage
@@ -788,7 +788,6 @@ async def get_admin_dashboard(
             logging.warning(f"Failed to get processing stats: {e}")
             dashboard_data["processing_stats"] = {"error": str(e)}
         
-        # 2. Queue Status (from SOLID architecture stats)
         try:
             stats = document_service.get_processing_stats()
             queue_count = stats.get("queued_jobs", 0)
@@ -803,7 +802,6 @@ async def get_admin_dashboard(
             logging.warning(f"Failed to get queue status: {e}")
             dashboard_data["queue_status"] = {"error": str(e)}
         
-        # 3. Cache Overview (simplified for SOLID architecture)
         try:
             # Get cache statistics from processing stats
             processing_stats = document_service.get_processing_stats()

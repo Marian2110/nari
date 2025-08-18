@@ -7,13 +7,14 @@ from fastapi import Depends
 
 from app.application.services.document_processing_service import DocumentProcessingService, create_document_service
 from app.application.services.personas_service import PersonasService
-from app.infrastructure.llm.openai_service import OpenAIService
 from app.application.services.rag_service import RAGService
 from app.infrastructure.storage.blob_sync_service import BlobSyncService
 from app.application.services.resilient_document_service import ResilientDocumentService
 from app.application.services.document_query_service import DocumentQueryService
 from app.infrastructure.database.postgres_vector_service import PostgresVectorStore
 from app.application.services.job_processing.job_processing_factory import JobProcessingFactory
+from app.application.factories.unified_service_factory import get_global_service_factory
+from app.application.services.llm.openai_service import OpenAIService
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -35,10 +36,13 @@ def get_personas_service() -> PersonasService:
     return PersonasService()
 
 
+
 @lru_cache(maxsize=None)
 def get_openai_service() -> OpenAIService:
-    """Provides a singleton instance of OpenAIService."""
-    return OpenAIService()
+    """Provides a singleton instance of OpenAIService using SOLID architecture."""
+    logger.debug("🔄 Creating OpenAIService using UnifiedServiceFactory")
+    factory = get_global_service_factory()
+    return factory.create_openai_service()
 
 
 @lru_cache(maxsize=None)

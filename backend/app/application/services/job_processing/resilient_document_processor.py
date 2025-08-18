@@ -1,5 +1,5 @@
 """
-Resilient Document Processor - Orchestrates all SOLID job processing components
+Resilient Document Processor
 """
 
 import logging
@@ -17,10 +17,7 @@ logger = logging.getLogger(__name__)
 
 class ResilientDocumentProcessor(IResilientDocumentProcessor):
     """
-    Resilient document processor using SOLID dependency injection.
-    
-    Single Responsibility: Orchestrate resilient document processing.
-    Follows all SOLID principles with injected dependencies.
+    Resilient document processor
     """
     
     def __init__(self,

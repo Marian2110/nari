@@ -1,6 +1,6 @@
 """
 Unified Service Factory for dependency injection.
-Centralizes creation of all application services following SOLID principles.
+Centralizes creation of all application services.
 """
 import logging
 from typing import Optional, Protocol, runtime_checkable
@@ -41,7 +41,7 @@ from app.infrastructure.database.postgres_vector_service import PostgresVectorSt
 # Import LLM interfaces and implementations
 from app.application.interfaces.llm_interfaces import ILLMService, ILLMServiceFactory
 from app.application.services.llm.azure_openai_llm_service import AzureOpenAILLMService
-from app.application.services.llm.openai_service_adapter import OpenAIServiceAdapter
+from app.application.services.llm.openai_service import OpenAIService
 
 logger = logging.getLogger(__name__)
 
@@ -273,15 +273,15 @@ class UnifiedServiceFactory:
         
         return self._service_cache[cache_key]
 
-    def create_openai_service_adapter(self) -> OpenAIServiceAdapter:
-        """Create OpenAI service adapter for backward compatibility."""
-        cache_key = "openai_service_adapter"
+    def create_openai_service(self) -> OpenAIService:
+        """Create OpenAI service with SOLID architecture and dependency injection."""
+        cache_key = "openai_service"
         
         if cache_key not in self._service_cache:
             llm_service = self.create_llm_service()
-            adapter = OpenAIServiceAdapter(llm_service)
-            self._service_cache[cache_key] = adapter
-            logger.info("🏗️ Created OpenAI service adapter with dependency injection")
+            service = OpenAIService(llm_service)
+            self._service_cache[cache_key] = service
+            logger.info("🏗️ Created OpenAI service with dependency injection")
         
         return self._service_cache[cache_key]
 

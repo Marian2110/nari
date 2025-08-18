@@ -12,7 +12,7 @@ from app.core.dependencies import get_personas_service, get_openai_service, get_
 from app.domain.entities.chat import RequestBody
 from app.domain.entities.database import get_db
 from app.infrastructure.database.chat_history_service import ChatHistoryService
-from app.infrastructure.llm.openai_service import OpenAIService
+from app.application.services.llm.openai_service import OpenAIService
 from app.application.services.personas_service import PersonasService
 from app.application.services.rag_service import RAGService
 
@@ -237,8 +237,8 @@ async def _create_streaming_generator(
         logging.debug(f"🌊 Sent {len(sources)} sources early in stream")
 
     try:
-        # Stream chat completion
-        async for text_chunk in openai_service.stream_chat_completion(
+        # Stream chat completion using new SOLID architecture
+        async for text_chunk in openai_service.instance_stream_chat_completion(
                 messages=[
                     {"role": "system", "content": system_prompt},
                     *[{"role": msg.role, "content": msg.content} for msg in request_body.messages]

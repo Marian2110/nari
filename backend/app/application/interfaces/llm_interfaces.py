@@ -1,5 +1,5 @@
 """
-LLM Service Interfaces - Following SOLID principles and Clean Architecture
+LLM Service Interfaces
 """
 
 from abc import ABC, abstractmethod

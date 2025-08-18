@@ -1,8 +1,6 @@
 """
 Resilient Document Processing Service with Cache, Queue, and Recovery mechanisms.
 Handles failures gracefully and ensures no work is lost during processing.
-
-Refactored to use SOLID architecture with dependency injection.
 """
 
 import logging
@@ -13,7 +11,6 @@ from pathlib import Path
 from app.application.services.document_processing_service import DocumentProcessingService
 from app.core.config import settings
 
-# Import SOLID components
 from app.application.services.job_processing.job_processing_factory import JobProcessingFactory
 from app.application.interfaces.job_processing_interfaces import IResilientDocumentProcessor
 from app.application.interfaces.document_processing import IDocumentManagementService
@@ -25,14 +22,11 @@ logger = logging.getLogger(__name__)
 
 class ResilientDocumentService:
     """
-    Document processing service with resilience features using SOLID architecture:
+    Document processing service with resilience features:
     - Persistent cache for processed chunks
     - Queue system for retry mechanism
     - Dead letter queue for failed jobs
     - Recovery from partial failures
-    
-    This class is a facade over the SOLID architecture components for
-    backward compatibility with existing code while migrating to SOLID.
     """
 
     def __init__(self, base_service: DocumentProcessingService = None, cache_dir: str = None, factory: JobProcessingFactory = None):
@@ -61,7 +55,7 @@ class ResilientDocumentService:
             logger.info("✅ Using injected singleton JobProcessingFactory")
         else:
             # Fallback to creating factory (for backward compatibility)
-            self._create_solid_processor(str(self.cache_dir))
+            self._create_processor(str(self.cache_dir))
             logger.info(f"✅ Created fallback JobProcessingFactory: {self.cache_dir}")
             return
         
@@ -70,7 +64,7 @@ class ResilientDocumentService:
         
         logger.info(f"✅ ResilientDocumentService initialized with SOLID singleton architecture: {self.cache_dir}")
     
-    def _create_solid_processor(self, cache_dir: str) -> None:
+    def _create_processor(self, cache_dir: str) -> None:
         """Create SOLID processor with dependency injection (fallback for backward compatibility)"""
         try:
             # Configure factory
@@ -229,7 +223,6 @@ class ResilientDocumentService:
                 "queued_jobs": stats.get("queue_management", {}).get("queue_length", 0),
                 "dlq_jobs": stats.get("queue_management", {}).get("dlq_length", 0),
                 "job_tracking_dir": str(self.cache_dir),
-                "solid_architecture": True
             }
             
         except Exception as e:
