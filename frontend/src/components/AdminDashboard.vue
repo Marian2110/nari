@@ -307,16 +307,7 @@ onUnmounted(() => {
                   <span v-else>Cleanup Cache</span>
                 </button>
                 
-                <!-- Show error if cache overview has error -->
-                <div v-if="dashboardData.dashboard.cache_overview.error" class="bg-yellow-50 border border-yellow-200 rounded-lg p-3">
-                  <div class="flex items-center space-x-2">
-                    <ExclamationTriangleIcon class="w-5 h-5 text-yellow-600"/>
-                    <span class="text-sm font-medium text-yellow-800">Cache Error</span>
-                  </div>
-                  <p class="text-sm text-yellow-700 mt-1">{{ dashboardData.dashboard.cache_overview.error }}</p>
-                </div>
-                
-                <div v-else class="space-y-3">
+                <div class="space-y-3">
                   <div>
                     <div class="text-sm text-gray-600">Redis Status</div>
                     <div class="flex items-center space-x-2">

@@ -99,7 +99,7 @@ stages:
         scriptLocation: 'inlineScript'
         inlineScript: |
           echo "Building backend image..."
-          ACR_LOGIN_SERVER=$(acrLoginServer)
+          ACR_LOGIN_SERVER="$(acrLoginServer)"
           
           # Login to ACR
           az acr login --name $(containerRegistryName)
@@ -118,7 +118,7 @@ stages:
         scriptLocation: 'inlineScript'
         inlineScript: |
           echo "Building frontend image..."
-          ACR_LOGIN_SERVER=$(acrLoginServer)
+          ACR_LOGIN_SERVER="$(acrLoginServer)"
           
           # Build and push frontend
           docker build -t $ACR_LOGIN_SERVER/$(frontendImageName):$(imageTag) -t $ACR_LOGIN_SERVER/$(frontendImageName):latest ./frontend

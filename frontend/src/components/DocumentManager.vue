@@ -328,7 +328,7 @@ const uploadFiles = async (files: File[]) => {
     // Show job ID to user
     alert(`✅ Upload started successfully!\nJob ID: ${response.job_id}\nTrack progress in Job Monitoring tab.`)
     
-  } catch (error) {
+  } catch (error: any) {
     console.error('Failed to upload files:', error)
     
     // Check if it's a 400 error (validation/duplicate error)
