@@ -90,24 +90,24 @@ stages:
           
           echo "✅ Container Registry ready: $ACR_LOGIN_SERVER"
     
-    # Build and Push Backend Image using Azure CLI
-    - task: AzureCLI@2
-      displayName: 'Build and Push Backend Image'
-      inputs:
-        azureSubscription: $(azureSubscription)
-        scriptType: 'bash'
-        scriptLocation: 'inlineScript'
-        inlineScript: |
-          echo "Building backend image..."
-          ACR_LOGIN_SERVER="$(acrLoginServer)"
-          
-          # Login to ACR
-          az acr login --name $(containerRegistryName)
-          
-          # Build and push backend
-          docker build -t $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) -t $ACR_LOGIN_SERVER/$(backendImageName):latest ./backend
-          docker push $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag)
-          docker push $ACR_LOGIN_SERVER/$(backendImageName):latest
+    # Build and Push Backend Image using Azure CLI - COMMENTED OUT FOR TESTING
+    # - task: AzureCLI@2
+    #   displayName: 'Build and Push Backend Image'
+    #   inputs:
+    #     azureSubscription: $(azureSubscription)
+    #     scriptType: 'bash'
+    #     scriptLocation: 'inlineScript'
+    #     inlineScript: |
+    #       echo "Building backend image..."
+    #       ACR_LOGIN_SERVER="$(acrLoginServer)"
+    #       
+    #       # Login to ACR
+    #       az acr login --name $(containerRegistryName)
+    #       
+    #       # Build and push backend
+    #       docker build -t $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) -t $ACR_LOGIN_SERVER/$(backendImageName):latest ./backend
+    #       docker push $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag)
+    #       docker push $ACR_LOGIN_SERVER/$(backendImageName):latest
     
     # Build and Push Frontend Image using Azure CLI
     - task: AzureCLI@2
@@ -442,18 +442,26 @@ stages:
                 REDIS_DB="0"
                 # Check if backend already exists (update vs create)
                 if az containerapp show --name narada-backend --resource-group $(resourceGroupName) > /dev/null 2>&1; then
-                  echo "✅ Updating existing backend container app with GPU support and secure secrets..."
-                  az containerapp update \
+                  echo "✅ Updating existing backend container app with secure secrets..."
+                  
+                  # First update secrets separately
+                  echo "🔐 Updating secrets..."
+                  az containerapp secret set \
                     --name narada-backend \
                     --resource-group $(resourceGroupName) \
-                    --image $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) \
-                    --workload-profile-name "gpu-profile" \
                     --secrets \
                       database-url="$DATABASE_URL_SECRET" \
                       redis-password="$REDIS_PASSWORD" \
                       openai-api-key="$OPENAI_KEY" \
                       openai-endpoint="$OPENAI_ENDPOINT" \
-                      azure-storage-connection="$STORAGE_CONNECTION" \
+                      azure-storage-connection="$STORAGE_CONNECTION"
+                  
+                  # Then update the container app image and environment variables
+                  echo "🎯 Updating container app..."
+                  az containerapp update \
+                    --name narada-backend \
+                    --resource-group $(resourceGroupName) \
+                    --image $ACR_LOGIN_SERVER/$(backendImageName):latest \
                     --set-env-vars \
                       PYTHONUNBUFFERED=1 \
                       UVICORN_RELOAD=false \
