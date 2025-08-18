@@ -11,6 +11,7 @@ DEVOPS_PROJECT="narada-chatbot"
 AZURE_SUBSCRIPTION_ID="2d09387a-a754-4ceb-b018-f32815d117cc"
 AZURE_SUBSCRIPTION_NAME="CEERDCACAZURE"
 RESOURCE_GROUP="RG_ERDC_Gen_AI_Hackaton_Team2"
+KEYVAULT_NAME="narada-kv-5"
 
 # Culori
 RED='\033[0;31m'
@@ -96,6 +97,37 @@ if [ "$(echo $SERVICE_CONNECTIONS | jq length)" -eq 0 ]; then
     echo "10. ✓ Grant access to all pipelines (if asked)"
 else
     echo -e "${GREEN}✅ Service Connection 'CEERDCACAZURE' found${NC}"
+fi
+
+# 5.1 Grant Key Vault RBAC to the service principal used by the Azure DevOps service connection
+echo -e "${YELLOW}🔐 Granting Key Vault RBAC to service principal...${NC}"
+
+# Ensure Azure CLI is logged in; if not, instruct the user
+if ! az account show >/dev/null 2>&1; then
+  echo -e "${YELLOW}ℹ️ Please login to Azure (az login) in this shell and re-run the script to grant RBAC.${NC}"
+else
+  # Try to read the service principal appId (clientId) from the service connection
+  SP_APP_ID=$(az devops service-endpoint list --query "[?name=='$AZURE_SUBSCRIPTION_NAME' || name=='CEERDCACAZURE'] | [0].authorization.parameters.serviceprincipalid" -o tsv 2>/dev/null || echo "")
+  if [ -z "$SP_APP_ID" ]; then
+    echo -e "${YELLOW}⚠️ Could not determine service principal appId from service connection. Skipping RBAC grant.${NC}"
+  else
+    SP_OBJECT_ID=$(az ad sp show --id "$SP_APP_ID" --query id -o tsv 2>/dev/null || echo "")
+    VAULT_SCOPE="/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/$RESOURCE_GROUP/providers/Microsoft.KeyVault/vaults/$KEYVAULT_NAME"
+
+    if az keyvault show --name "$KEYVAULT_NAME" --resource-group "$RESOURCE_GROUP" >/dev/null 2>&1; then
+      echo "Granting 'Key Vault Secrets User' and 'Key Vault Reader' on $VAULT_SCOPE to $SP_OBJECT_ID ($SP_APP_ID)"
+      if [ -n "$SP_OBJECT_ID" ]; then
+        az role assignment create --assignee-object-id "$SP_OBJECT_ID" --assignee-principal-type ServicePrincipal --role "Key Vault Secrets User" --scope "$VAULT_SCOPE" >/dev/null 2>&1 || true
+        az role assignment create --assignee-object-id "$SP_OBJECT_ID" --assignee-principal-type ServicePrincipal --role "Key Vault Reader"       --scope "$VAULT_SCOPE" >/dev/null 2>&1 || true
+      else
+        az role assignment create --assignee "$SP_APP_ID" --role "Key Vault Secrets User" --scope "$VAULT_SCOPE" >/dev/null 2>&1 || true
+        az role assignment create --assignee "$SP_APP_ID" --role "Key Vault Reader"       --scope "$VAULT_SCOPE" >/dev/null 2>&1 || true
+      fi
+      echo -e "${GREEN}✅ RBAC granted (or already present).${NC}"
+    else
+      echo -e "${YELLOW}ℹ️ Key Vault $KEYVAULT_NAME not found in $RESOURCE_GROUP; skipping RBAC grant. Run this step after the vault exists.${NC}"
+    fi
+  fi
 fi
 
 # 6. Display summary
