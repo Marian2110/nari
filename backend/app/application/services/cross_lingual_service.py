@@ -137,7 +137,7 @@ class CrossLingualService(ICrossLingualSearchEngine):
         variants = []
         detected_lang = self.detect_language(original_query)
         
-        logger.info(f"🔍 Creating cross-lingual variants for '{original_query[:30]}...' (detected: {detected_lang.value})")
+        logger.debug(f"🔍 Creating cross-lingual variants for '{original_query[:30]}...' (detected: {detected_lang})")
         
         # 1. Original query - always first priority
         variants.append(QueryVariant(
@@ -151,13 +151,10 @@ class CrossLingualService(ICrossLingualSearchEngine):
         # 2. Translation to other language
         await self._add_translated_variants(variants, original_query, detected_lang, persona)
         
-        # 3. Simplified variant for complex queries
-        await self._add_simplified_variant(variants, original_query, detected_lang, persona)
-        
         # Sort by priority
         variants.sort(key=lambda x: x.priority)
         
-        logger.info(f"🔍 Generated {len(variants)} cross-lingual query variants")
+        logger.debug(f"🔍 Generated {len(variants)} cross-lingual query variants")
         return variants
 
     async def _add_translated_variants(
@@ -228,40 +225,6 @@ class CrossLingualService(ICrossLingualSearchEngine):
                 priority=3
             ))
 
-    async def _add_simplified_variant(
-        self, 
-        variants: List[QueryVariant], 
-        original_query: str, 
-        detected_lang: Language, 
-        persona: str
-    ) -> None:
-        """Add simplified variant for complex queries."""
-        word_threshold = self.config.query_processing_config.complex_query_word_threshold
-        
-        if len(original_query.split()) > word_threshold:
-            try:
-                simplified = await self._simplify_query(original_query, detected_lang, persona)
-                if simplified != original_query and len(simplified) > 3:
-                    variants.append(QueryVariant(
-                        query=simplified,
-                        language=detected_lang,
-                        variant_type="simplified",
-                        weight=self.config.cross_lingual_weights.simplified_query,
-                        priority=4
-                    ))
-            except Exception as e:
-                logger.warning(f"Query simplification failed: {e}")
-
-    async def _simplify_query(self, query: str, language: Language, persona: str) -> str:
-        """Simplify a complex query using the translator."""
-        if language == Language.ROMANIAN:
-            context = f"Simplifică această întrebare educațională românească la esența ei: \"{query}\""
-        else:
-            context = f"Simplify this English educational query to its core meaning: \"{query}\""
-        
-        # Use translator to simplify (treating it as a special translation task)
-        result = await self.translator.translate(context, language, persona)
-        return result.translated_text if result.translated_text else query
 
     def calculate_adjusted_score(
         self, 
@@ -286,10 +249,6 @@ class CrossLingualService(ICrossLingualSearchEngine):
         # Bonus for same-language matches
         if match_language and match_language == query_variant.language:
             adjusted_score *= weights.same_language_bonus
-        
-        # Penalty for simplified queries
-        if query_variant.variant_type == "simplified":
-            adjusted_score *= weights.simplification_penalty
         
         return min(adjusted_score, 1.0)  # Cap at 1.0
 

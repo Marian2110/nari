@@ -159,7 +159,7 @@ class PostgresVectorStore:
 
                     documents.append((doc_dict, row.similarity_score))
 
-                logger.info(f"🔍 Found {len(documents)} similar documents in PostgreSQL vector store")
+                logger.debug(f"🔍 Found {len(documents)} similar documents in PostgreSQL vector store")
                 return documents
 
         except Exception as e:
@@ -202,7 +202,7 @@ class PostgresVectorStore:
 
                     result.append(doc_dict)
 
-                logger.info(f"📁 Retrieved {len(result)} documents from PostgreSQL vector store")
+                logger.info(f"📁 Retrieved {len(result)} chunks from PostgreSQL vector store")
                 return result
 
         except Exception as e:

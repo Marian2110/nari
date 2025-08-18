@@ -122,10 +122,10 @@ class RAGService:
         
         # If query was enhanced, log the improvement
         if enhanced_query != original_query:
-            logger.info(f"🔍 RAG: Query enhanced from '{original_query[:50]}...' to include educational context")
-            logger.info(f"🔍 RAG: Enhanced query: '{enhanced_query[:100]}{'...' if len(enhanced_query) > 100 else ''}'")
+            logger.debug(f"🔍 RAG: Enhanced query from '{original_query[:50]}...' to include educational context")
+            logger.debug(f"🔍 RAG: Enhanced query: '{enhanced_query[:100]}{'...' if len(enhanced_query) > 100 else ''}'")
         else:
-            logger.info(f"🔍 RAG: Query not enhanced - no matching patterns found for: '{query[:50]}{'...' if len(query) > 50 else ''}'")
+            logger.debug(f"🔍 RAG: Query not enhanced - no matching patterns found for: '{query[:50]}{'...' if len(query) > 50 else ''}'")
             
         return enhanced_query if enhanced_query != original_query else original_query
     
@@ -274,7 +274,7 @@ class RAGService:
         Returns:
             Dictionary cu rezultate procesate și metadate
         """
-        logger.info(f"🚀 RAG: Starting cross-lingual query processing for: '{query[:50]}{'...' if len(query) > 50 else ''}'")        
+        logger.debug(f"🎆 RAG: Starting cross-lingual query processing for: '{query[:50]}{'...' if len(query) > 50 else ''}'")        
         
         # STEP 1: Cross-lingual query generation dacă e activat
         if self.cross_lingual_enabled:
@@ -340,7 +340,7 @@ class RAGService:
     
     async def _cross_lingual_query_processing(self, query: str, persona: str = 'elev', use_hybrid: bool = False) -> Dict[str, Any]:
         """Cross-lingual query processing pentru română ⟷ engleză"""
-        logger.info(f"🌐 RAG: Starting cross-lingual processing for: '{query[:50]}{'...' if len(query) > 50 else ''}'") 
+        logger.debug(f"🌐 RAG: Starting cross-lingual processing for: '{query[:50]}{'...' if len(query) > 50 else ''}'") 
         
         # Generate multiple query variants pentru cross-lingual search
         cross_lingual_queries = await self.translation_service.create_query_variants(query, persona)
@@ -351,7 +351,7 @@ class RAGService:
         # Execute search pentru fiecare query variant
         for i, query_variant in enumerate(cross_lingual_queries):
             variant_query = query_variant.query
-            logger.info(f"🌐 RAG: Executing search {i+1}/{len(cross_lingual_queries)}: '{variant_query[:40]}...' [{query_variant.variant_type}]")
+            logger.debug(f"🌐 RAG: Executing search {i+1}/{len(cross_lingual_queries)}: '{variant_query[:40]}...' [{query_variant.variant_type}]")
             
             try:
                 # Execute vector search
@@ -378,7 +378,7 @@ class RAGService:
                 query_results[variant_query] = adjusted_results
                 all_results.extend(adjusted_results)
                 
-                logger.info(f"🌐 RAG: Query variant '{query_variant.variant_type}' returned {len(variant_results)} results (adjusted to {len(adjusted_results)})")
+                logger.debug(f"🌐 RAG: Query variant '{query_variant.variant_type}' returned {len(variant_results)} results (adjusted to {len(adjusted_results)})")
                 
             except Exception as e:
                 logger.warning(f"🌐 RAG: Query variant failed: {variant_query[:30]}... - {e}")
@@ -403,7 +403,7 @@ class RAGService:
         # Limit la top k
         final_results = final_results[:self.top_k_results]
         
-        logger.info(f"🌐 RAG: Cross-lingual processing complete: {len(all_results)} → {len(final_results)} final results")
+        logger.debug(f"🌐 RAG: Cross-lingual processing complete: {len(all_results)} → {len(final_results)} final results")
         
         return {
             'results': final_results,
@@ -434,7 +434,7 @@ class RAGService:
         
         deduplicated = list(unique_results.values())
         
-        logger.info(f"🔄 RAG: Deduplicated {len(results)} → {len(deduplicated)} unique results")
+        logger.debug(f"🔄 RAG: Deduplicated {len(results)} → {len(deduplicated)} unique results")
         return deduplicated
     
     def apply_margin_rule(self, documents: list) -> list:
@@ -623,12 +623,12 @@ class RAGService:
             # ENHANCED LOGGING for debugging
             if relevant_docs:
                 scores = [doc["score"] for doc in relevant_docs]
-                logger.info(f"{retry_prefix}: Score distribution: max={max(scores):.3f}, min={min(scores):.3f}, avg={sum(scores)/len(scores):.3f}")
+                logger.debug(f"{retry_prefix}: Score distribution: max={max(scores):.3f}, min={min(scores):.3f}, avg={sum(scores)/len(scores):.3f}")
                 
                 # Log confidence tiers
                 high_conf = [doc for doc in relevant_docs if doc["score"] >= self.high_confidence_threshold]
                 medium_conf = [doc for doc in relevant_docs if doc["score"] >= self.medium_confidence_threshold]
-                logger.info(f"{retry_prefix}: Confidence tiers - High: {len(high_conf)}, Medium: {len(medium_conf)}, Total: {len(relevant_docs)}")
+                logger.debug(f"{retry_prefix}: Confidence tiers - High: {len(high_conf)}, Medium: {len(medium_conf)}, Total: {len(relevant_docs)}")
             
             # APPLY ADVANCED FILTERING to prevent false positives
             filtered_docs = self.apply_advanced_filtering(query, relevant_docs)

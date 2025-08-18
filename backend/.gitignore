@@ -37,6 +37,4 @@ htmlcov/
 .env.test.local
 .env.production.local
 
-# Backend data directory
-data/
 

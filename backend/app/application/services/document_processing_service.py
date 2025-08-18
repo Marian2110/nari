@@ -336,7 +336,7 @@ class DocumentProcessingService:
         Returns:
             Enhanced search results
         """
-        logger.info(f"🔍 Searching: '{query[:50]}...' (k={k}, filter={filter_content_type})")
+        logger.debug(f"🔍 Searching: '{query[:50]}...' (k={k}, filter={filter_content_type})")
         
         try:
             # Generate query embedding
@@ -373,7 +373,7 @@ class DocumentProcessingService:
                 if len(filtered_results) >= k:
                     break
             
-            logger.info(f"🔍 Returning {len(filtered_results)} search results")
+            logger.debug(f"🔍 Returning {len(filtered_results)} search results")
             return filtered_results
             
         except Exception as e:

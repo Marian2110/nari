@@ -35,13 +35,14 @@ class ResilientDocumentService:
     backward compatibility with existing code while migrating to SOLID.
     """
 
-    def __init__(self, base_service: DocumentProcessingService = None, cache_dir: str = None):
+    def __init__(self, base_service: DocumentProcessingService = None, cache_dir: str = None, factory: JobProcessingFactory = None):
         """
         Initialize the resilient service with SOLID architecture.
         
         Args:
             base_service: Base document processing service
-            cache_dir: Directory for job processing cache and queues
+            cache_dir: Directory for job processing cache and queues (for backward compatibility)
+            factory: Singleton JobProcessingFactory instance (injected from dependencies)
         """
         # Base service for actual processing
         self.base_service = base_service or DocumentProcessingService()
@@ -54,13 +55,23 @@ class ResilientDocumentService:
             import tempfile
             self.cache_dir = Path(tempfile.gettempdir()) / "narada_jobs"
         
-        # Create SOLID processor
-        self._create_solid_processor(str(self.cache_dir))
+        # Use injected factory or create one (for backward compatibility)
+        if factory:
+            self.factory = factory
+            logger.info("✅ Using injected singleton JobProcessingFactory")
+        else:
+            # Fallback to creating factory (for backward compatibility)
+            self._create_solid_processor(str(self.cache_dir))
+            logger.info(f"✅ Created fallback JobProcessingFactory: {self.cache_dir}")
+            return
         
-        logger.info(f"✅ ResilientDocumentService initialized with SOLID architecture: {self.cache_dir}")
+        # Create processor from singleton factory
+        self._create_processor_from_factory()
+        
+        logger.info(f"✅ ResilientDocumentService initialized with SOLID singleton architecture: {self.cache_dir}")
     
     def _create_solid_processor(self, cache_dir: str) -> None:
-        """Create SOLID processor with dependency injection"""
+        """Create SOLID processor with dependency injection (fallback for backward compatibility)"""
         try:
             # Configure factory
             config = {
@@ -78,19 +89,30 @@ class ResilientDocumentService:
                 }
             }
             
-            # Create factory
+            # Create factory (fallback - not recommended for production)
             self.factory = JobProcessingFactory(config)
+            logger.warning("⚠️ Creating non-singleton JobProcessingFactory - consider using dependency injection")
             
+            # Create processor
+            self._create_processor_from_factory()
+            
+        except Exception as e:
+            logger.error(f"❌ Failed to create SOLID processor: {e}")
+            raise
+    
+    def _create_processor_from_factory(self) -> None:
+        """Create processor from factory (common logic)"""
+        try:
             # Adapt base_service to IDocumentManagementService (adapter pattern)
             document_service_adapter = self._create_document_service_adapter()
             
             # Create resilient processor with all dependencies
             self.processor = self.factory.create_resilient_processor(document_service_adapter)
             
-            logger.info("✅ SOLID resilient document processor created successfully")
+            logger.info("✅ SOLID resilient document processor created successfully from factory")
             
         except Exception as e:
-            logger.error(f"❌ Failed to create SOLID processor: {e}")
+            logger.error(f"❌ Failed to create processor from factory: {e}")
             raise
     
     def _create_document_service_adapter(self) -> IDocumentManagementService:

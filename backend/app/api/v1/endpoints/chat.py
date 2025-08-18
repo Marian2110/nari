@@ -16,6 +16,8 @@ from app.infrastructure.llm.openai_service import OpenAIService
 from app.application.services.personas_service import PersonasService
 from app.application.services.rag_service import RAGService
 
+logger = logging.getLogger(__name__)
+
 
 class UpdateTitleRequest(BaseModel):
     title: str
@@ -227,7 +229,7 @@ async def _create_streaming_generator(
     full_response = ""
     chunk_count = 0
     
-    logging.info(f"🌊 Starting streaming response for session {session_id} with {len(sources)} sources")
+    logger.debug(f"🌊 Starting streaming response for session {session_id} with {len(sources)} sources")
 
     # Send sources early in the stream if available
     if sources:

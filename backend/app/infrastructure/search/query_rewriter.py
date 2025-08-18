@@ -116,14 +116,7 @@ class QueryRewriter:
         try:
             messages = self._build_prompt(user_text, recent_chat or [], last_citations or [], persona)
             
-            # LOG THE COMPLETE PROMPT BEING SENT TO AI
-            logger.info(f"🔄 QUERY REWRITER PROMPT for persona '{persona}' and query '{user_text}':")
-            logger.info("=" * 80)
-            for i, msg in enumerate(messages):
-                logger.info(f"--- MESSAGE {i+1} ({msg['role'].upper()}) ---")
-                logger.info(msg['content'])
-                logger.info("-" * 60)
-            logger.info("=" * 80)
+            logger.debug(f"🔄 Query rewriter attempting to enhance: '{user_text}' for persona '{persona}'")
             
             resp = self.client.chat.completions.create(
                 model=self.model,

@@ -1,8 +1,16 @@
 import logging
 import os
+import warnings
 
 # Fix tokenizers parallelism warning
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
+
+# Suppress Pydantic warnings about protected namespaces
+warnings.filterwarnings(
+    "ignore",
+    message=r"Field \"model_.*\" has conflict with protected namespace \"model_\"\.",
+    category=UserWarning
+)
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware

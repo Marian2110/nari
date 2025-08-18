@@ -83,7 +83,7 @@ class AzureOpenAITranslator(ITranslator):
                 source="azure_openai"
             )
             
-            logger.info(f"✅ Translation successful: '{text[:30]}...' -> '{cleaned_translation[:30]}...'")
+            logger.debug(f"✅ Translation successful: '{text[:30]}...' -> '{cleaned_translation[:30]}...'")
             return result
             
         except Exception as e:

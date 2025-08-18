@@ -28,6 +28,7 @@ class JobProcessingFactory:
     Factory for creating SOLID job processing components with dependency injection.
     
     Follows Factory pattern and Dependency Inversion Principle.
+    Uses caching to avoid recreating expensive components.
     """
     
     def __init__(self, config: Dict[str, Any] = None):
@@ -40,10 +41,17 @@ class JobProcessingFactory:
         self.config = config or {}
         self.logger = logging.getLogger(__name__)
         
+        # Component cache to avoid recreation
+        self._job_manager_cache = None
+        self._processing_cache_cache = None
+        self._processing_queue_cache = None
+        self._retry_strategy_cache = None
+        self._resilient_processor_cache = None
+        
         # Default configuration
         self._set_default_config()
         
-        logger.info("🏭 JobProcessingFactory initialized")
+        logger.info("🏭 JobProcessingFactory initialized with component caching")
     
     def _set_default_config(self):
         """Set default configuration values."""
@@ -128,25 +136,29 @@ class JobProcessingFactory:
     
     def create_job_manager(self, redis_connection: redis.Redis = None) -> IJobManager:
         """
-        Create job manager implementation.
+        Create job manager implementation with caching.
         
         Args:
             redis_connection: Optional Redis connection (will create if None)
             
         Returns:
-            Job manager implementation
+            Cached job manager implementation
         """
+        if self._job_manager_cache is not None:
+            logger.debug("💼 Using cached job manager")
+            return self._job_manager_cache
+            
         try:
             # Use Redis cache service instead of direct connection
             from app.infrastructure.cache.redis_cache_service import get_redis_cache
             redis_cache = get_redis_cache()
             
-            job_manager = RedisJobManager(
+            self._job_manager_cache = RedisJobManager(
                 redis_cache=redis_cache
             )
             
-            logger.info("✅ Job manager created successfully")
-            return job_manager
+            logger.info("✅ Job manager created and cached successfully")
+            return self._job_manager_cache
             
         except Exception as e:
             logger.error(f"❌ Failed to create job manager: {e}")
@@ -154,14 +166,18 @@ class JobProcessingFactory:
     
     def create_processing_cache(self, redis_connection: redis.Redis = None) -> IProcessingCache:
         """
-        Create processing cache implementation.
+        Create processing cache implementation with caching.
         
         Args:
             redis_connection: Optional Redis connection (will create if None)
             
         Returns:
-            Processing cache implementation
+            Cached processing cache implementation
         """
+        if self._processing_cache_cache is not None:
+            logger.debug("💼 Using cached processing cache")
+            return self._processing_cache_cache
+            
         try:
             # Use Redis cache service instead of direct connection
             from app.infrastructure.cache.redis_cache_service import get_redis_cache
@@ -169,13 +185,13 @@ class JobProcessingFactory:
             
             cache_config = self.config['cache']
             
-            processing_cache = RedisProcessingCache(
+            self._processing_cache_cache = RedisProcessingCache(
                 redis_cache=redis_cache,
                 default_ttl=cache_config['ttl_seconds']
             )
             
-            logger.info("✅ Processing cache created successfully")
-            return processing_cache
+            logger.info("✅ Processing cache created and cached successfully")
+            return self._processing_cache_cache
             
         except Exception as e:
             logger.error(f"❌ Failed to create processing cache: {e}")
@@ -183,11 +199,15 @@ class JobProcessingFactory:
     
     def create_processing_queue(self) -> IProcessingQueue:
         """
-        Create processing queue implementation.
+        Create processing queue implementation with caching.
         
         Returns:
-            Processing queue implementation
+            Cached processing queue implementation
         """
+        if self._processing_queue_cache is not None:
+            logger.debug("💼 Using cached processing queue")
+            return self._processing_queue_cache
+            
         try:
             queue_config = self.config['queue']
             
@@ -195,12 +215,12 @@ class JobProcessingFactory:
             data_dir = Path(queue_config['data_dir'])
             data_dir.mkdir(parents=True, exist_ok=True)
             
-            processing_queue = FileProcessingQueue(
+            self._processing_queue_cache = FileProcessingQueue(
                 base_dir=str(data_dir)
             )
             
-            logger.info("✅ Processing queue created successfully")
-            return processing_queue
+            logger.info("✅ Processing queue created and cached successfully")
+            return self._processing_queue_cache
             
         except Exception as e:
             logger.error(f"❌ Failed to create processing queue: {e}")
@@ -208,23 +228,27 @@ class JobProcessingFactory:
     
     def create_retry_strategy(self) -> IRetryStrategy:
         """
-        Create retry strategy implementation.
+        Create retry strategy implementation with caching.
         
         Returns:
-            Retry strategy implementation
+            Cached retry strategy implementation
         """
+        if self._retry_strategy_cache is not None:
+            logger.debug("💼 Using cached retry strategy")
+            return self._retry_strategy_cache
+            
         try:
             retry_config = self.config['retry']
             
-            retry_strategy = ExponentialBackoffRetryStrategy(
+            self._retry_strategy_cache = ExponentialBackoffRetryStrategy(
                 base_delay=retry_config['base_delay'],
                 max_delay=retry_config['max_delay'],
                 exponential_base=retry_config['backoff_multiplier'],
                 jitter=True
             )
             
-            logger.info("✅ Retry strategy created successfully")
-            return retry_strategy
+            logger.info("✅ Retry strategy created and cached successfully")
+            return self._retry_strategy_cache
             
         except Exception as e:
             logger.error(f"❌ Failed to create retry strategy: {e}")
@@ -232,25 +256,30 @@ class JobProcessingFactory:
     
     def create_resilient_processor(self, document_service: IDocumentManagementService) -> IResilientDocumentProcessor:
         """
-        Create complete resilient document processor with all dependencies.
+        Create complete resilient document processor with all dependencies and caching.
         
         Args:
             document_service: Document management service to wrap
             
         Returns:
-            Fully configured resilient document processor
+            Cached resilient document processor (Note: same document_service instance assumed)
         """
+        # Check if we have a cached processor
+        if self._resilient_processor_cache is not None:
+            logger.debug("💼 Using cached resilient document processor")
+            return self._resilient_processor_cache
+            
         try:
             logger.info("🏗️ Creating resilient document processor with all dependencies...")
             
-            # Create all dependencies using the factory methods
+            # Create all dependencies using the factory methods (now all cached)
             job_manager = self.create_job_manager()
             processing_cache = self.create_processing_cache()
             processing_queue = self.create_processing_queue()
             retry_strategy = self.create_retry_strategy()
             
             # Create the resilient processor with dependency injection
-            resilient_processor = ResilientDocumentProcessor(
+            self._resilient_processor_cache = ResilientDocumentProcessor(
                 job_manager=job_manager,
                 processing_cache=processing_cache,
                 processing_queue=processing_queue,
@@ -258,8 +287,8 @@ class JobProcessingFactory:
                 document_service=document_service
             )
             
-            logger.info("✅ Resilient document processor created successfully with all SOLID dependencies")
-            return resilient_processor
+            logger.info("✅ Resilient document processor created and cached successfully with all SOLID dependencies")
+            return self._resilient_processor_cache
             
         except Exception as e:
             logger.error(f"❌ Failed to create resilient document processor: {e}")

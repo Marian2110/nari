@@ -75,6 +75,11 @@ def _process_single_document(file: UploadFile, document_service: ResilientDocume
 # Global job storage for tracking processing status
 processing_jobs = {}
 
+# Auto-cleanup configuration
+AUTO_CLEANUP_ENABLED = True
+AUTO_CLEANUP_INTERVAL_HOURS = 1  # Cleanup jobs older than 1 hour
+cleanup_task_started = False
+
 def _process_documents_background(job_id: str, files_data: list, document_service: ResilientDocumentService):
     """Background task to process documents without blocking the main thread"""
     import logging
@@ -141,6 +146,69 @@ def _process_documents_background(job_id: str, files_data: list, document_servic
         processing_jobs[job_id]["error"] = str(e)
         processing_jobs[job_id]["completed_at"] = __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat()
         logging.error(f"❌ Background processing failed for job {job_id}: {e}")
+
+def _start_auto_cleanup_task(background_tasks: BackgroundTasks):
+    """Start the auto-cleanup task if not already started"""
+    global cleanup_task_started
+    if not cleanup_task_started and AUTO_CLEANUP_ENABLED:
+        background_tasks.add_task(_auto_cleanup_jobs_periodically)
+        cleanup_task_started = True
+        import logging
+        logging.info(f"🧹 Started auto-cleanup task for jobs older than {AUTO_CLEANUP_INTERVAL_HOURS} hour(s)")
+
+async def _auto_cleanup_jobs_periodically():
+    """Background task that runs periodically to clean up old completed jobs"""
+    import asyncio
+    import logging
+    from datetime import datetime, timezone, timedelta
+    
+    while True:
+        try:
+            # Wait for the cleanup interval (convert hours to seconds)
+            await asyncio.sleep(AUTO_CLEANUP_INTERVAL_HOURS * 3600)
+            
+            # Get current time
+            now = datetime.now(timezone.utc)
+            jobs_to_remove = []
+            
+            # Find jobs older than cleanup interval
+            for job_id, job_info in processing_jobs.items():
+                if job_info["status"] in ["completed", "failed"]:
+                    completed_at = job_info.get("completed_at")
+                    if completed_at:
+                        try:
+                            completed_time = datetime.fromisoformat(completed_at.replace("Z", "+00:00"))
+                            age_hours = (now - completed_time).total_seconds() / 3600
+                            
+                            if age_hours >= AUTO_CLEANUP_INTERVAL_HOURS:
+                                jobs_to_remove.append(job_id)
+                        except Exception as e:
+                            logging.warning(f"⚠️ Failed to parse completion time for job {job_id}: {e}")
+                            # If we can't parse the time, clean up jobs older than 24 hours from start
+                            started_at = job_info.get("started_at")
+                            if started_at:
+                                try:
+                                    started_time = datetime.fromisoformat(started_at.replace("Z", "+00:00"))
+                                    age_hours = (now - started_time).total_seconds() / 3600
+                                    if age_hours >= 24:  # Clean up very old jobs
+                                        jobs_to_remove.append(job_id)
+                                except Exception:
+                                    jobs_to_remove.append(job_id)  # Clean up if we can't parse anything
+            
+            # Remove old jobs
+            if jobs_to_remove:
+                for job_id in jobs_to_remove:
+                    job_status = processing_jobs[job_id].get("status", "unknown")
+                    del processing_jobs[job_id]
+                    logging.info(f"🧹 Auto-cleaned up {job_status} job {job_id}")
+                
+                logging.info(f"🧹 Auto-cleanup completed: removed {len(jobs_to_remove)} old jobs")
+            else:
+                logging.debug("🧹 Auto-cleanup: no old jobs to remove")
+                
+        except Exception as e:
+            logging.error(f"❌ Auto-cleanup task failed: {e}")
+            # Continue running even if there's an error
 
 @router.post("/documents/upload")
 async def upload_documents(
@@ -212,6 +280,9 @@ async def upload_documents(
     
     # Start background processing
     background_tasks.add_task(_process_documents_background, job_id, files_data, document_service)
+    
+    # Start auto-cleanup task if not already started
+    _start_auto_cleanup_task(background_tasks)
     
     logging.info(f"📄 Job {job_id} queued for background processing: {len(files_data)} files")
     
