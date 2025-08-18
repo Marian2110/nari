@@ -209,63 +209,82 @@ stages:
               inlineScript: |
                 echo "🔐 Setting up Key Vault..."
                 
-                # Get current service principal object ID
-                CURRENT_SP_OBJECT_ID=$(az account show --query user.name --output tsv)
-                echo "🔍 Current service principal: $CURRENT_SP_OBJECT_ID"
+                # Resolve current service principal IDs (appId and objectId)
+                SP_APP_ID=$(az account show --query user.name --output tsv)
+                # Try to resolve objectId for the service principal
+                SP_OBJECT_ID=$(az ad sp show --id "$SP_APP_ID" --query id --output tsv 2>/dev/null || az ad sp list --filter "appId eq '$SP_APP_ID'" --query "[0].id" --output tsv 2>/dev/null)
+                echo "🔍 Current SP appId: $SP_APP_ID"
+                echo "🔍 Current SP objectId: ${SP_OBJECT_ID:-unknown}"
                 
                 # Check if Key Vault already exists
-                if az keyvault show --name $(keyVaultName) --resource-group $(resourceGroupName) >/dev/null 2>&1; then
+                if az keyvault show --name $(keyVaultName) --resource-group $(resourceGroupName) > /dev/null 2>&1; then
                   echo "✅ Key Vault $(keyVaultName) already exists"
-                  
-                  # Ensure current service principal has permissions
-                  echo "🔑 Ensuring current service principal has Key Vault permissions..."
-                  
-                  # Grant RBAC role (since Key Vault uses RBAC authorization)
-                  az role assignment create \
-                    --assignee "$CURRENT_SP_OBJECT_ID" \
-                    --role "Key Vault Secrets Officer" \
-                    --scope "/subscriptions/2d09387a-a754-4ceb-b018-f32815d117cc/resourceGroups/$(resourceGroupName)/providers/Microsoft.KeyVault/vaults/$(keyVaultName)" || true
-                    
-                  echo "✅ Permissions granted, waiting for propagation..."
-                  sleep 30
                 else
-                  echo "🆕 Creating new Key Vault..."
+                  echo "🆕 Creating new Key Vault (RBAC enabled)..."
                   az keyvault create \
                     --name $(keyVaultName) \
                     --resource-group $(resourceGroupName) \
                     --location $(location) \
-                    --sku standard
-                  
-                  echo "🔑 Granting Key Vault permissions to current service principal..."
-                  
-                  # Grant RBAC role to current service principal
-                  az role assignment create \
-                    --assignee "$CURRENT_SP_OBJECT_ID" \
-                    --role "Key Vault Secrets Officer" \
-                    --scope "/subscriptions/2d09387a-a754-4ceb-b018-f32815d117cc/resourceGroups/$(resourceGroupName)/providers/Microsoft.KeyVault/vaults/$(keyVaultName)" || true
-                  
-                  # Wait for permissions to propagate
-                  echo "Waiting for permissions to propagate..."
-                  sleep 45
+                    --sku standard \
+                    --enable-rbac-authorization true
                 fi
                 
-                # Verify Key Vault accessibility and secrets
-                echo "✅ Key Vault is accessible, checking required secrets..."
+                # Determine authorization model (RBAC vs Access Policy)
+                VAULT_JSON=$(az keyvault show --name $(keyVaultName) --resource-group $(resourceGroupName) --output json)
+                RBAC_ENABLED=$(echo "$VAULT_JSON" | jq -r '.properties.enableRbacAuthorization // false')
+                echo "🔎 Key Vault RBAC enabled: $RBAC_ENABLED"
                 
-                # Check if important secrets exist
-                if az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-api-key >/dev/null 2>&1; then
+                echo "🔑 Ensuring current service principal has Key Vault read permissions..."
+                VAULT_SCOPE="/subscriptions/2d09387a-a754-4ceb-b018-f32815d117cc/resourceGroups/$(resourceGroupName)/providers/Microsoft.KeyVault/vaults/$(keyVaultName)"
+                if [ "$RBAC_ENABLED" = "true" ]; then
+                  # Prefer least-privileged role for reading secrets
+                  if [ -n "$SP_OBJECT_ID" ]; then
+                    az role assignment create \
+                      --assignee-object-id "$SP_OBJECT_ID" \
+                      --role "Key Vault Secrets User" \
+                      --scope "$VAULT_SCOPE" >/dev/null 2>&1 || true
+                  else
+                    # Fallback to assignee by appId if objectId couldn't be resolved
+                    az role assignment create \
+                      --assignee "$SP_APP_ID" \
+                      --role "Key Vault Secrets User" \
+                      --scope "$VAULT_SCOPE" >/dev/null 2>&1 || true
+                  fi
+                else
+                  # Access policy mode: grant get,list on secrets
+                  az keyvault set-policy \
+                    --name $(keyVaultName) \
+                    --spn "$SP_APP_ID" \
+                    --secret-permissions get list >/dev/null 2>&1 || true
+                fi
+                
+                echo "✅ Permissions ensured, waiting briefly for propagation..."
+                sleep 30
+                
+                # Verify Key Vault accessibility and required secrets
+                echo "🧪 Verifying Key Vault access and required secrets..."
+                CAN_READ=$(az keyvault secret list --vault-name $(keyVaultName) --maxresults 1 --query "length(@)" --output tsv 2>/dev/null || echo "0")
+                if [ "$CAN_READ" = "0" ]; then
+                  echo "❌ Unable to read secrets from Key Vault $(keyVaultName)."
+                  echo "   Diagnostics: RBAC_ENABLED=$RBAC_ENABLED, SP_APP_ID=$SP_APP_ID, SP_OBJECT_ID=${SP_OBJECT_ID:-unknown}"
+                  echo "   Please ensure the service connection has Azure AD Graph/Microsoft Graph permissions to read the SP and that role assignment/policy is allowed."
+                  exit 1
+                fi
+                
+                # Check if important secrets exist (optional informational)
+                if az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-api-key > /dev/null 2>&1; then
                   echo "✅ Azure OpenAI API key exists in Key Vault"
                 else
-                  echo "ℹ️  Azure OpenAI API key not in Key Vault, will use direct environment variables"
+                  echo "ℹ️ Azure OpenAI API key not found in Key Vault"
                 fi
                 
-                if az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-endpoint >/dev/null 2>&1; then
+                if az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-endpoint > /dev/null 2>&1; then
                   echo "✅ Azure OpenAI endpoint exists in Key Vault"
                 else
-                  echo "ℹ️  Azure OpenAI endpoint not in Key Vault, will use direct environment variables"
+                  echo "ℹ️ Azure OpenAI endpoint not found in Key Vault"
                 fi
                 
-                echo "✅ Key Vault setup completed"
+                echo "✅ Key Vault setup and access verification completed"
           
           # Create Container Apps Environment
           - task: AzureCLI@2
