@@ -1,6 +1,11 @@
 # Start with NVIDIA CUDA runtime for GPU support
 FROM nvidia/cuda:12.1.1-cudnn8-devel-ubuntu22.04
 
+# Set environment variables to avoid interactive prompts
+ENV DEBIAN_FRONTEND=noninteractive
+ENV TZ=Europe/Bucharest
+ENV PYTHONUNBUFFERED=1
+
 # Install Python 3.11
 RUN apt-get update && apt-get install -y \
     software-properties-common \
