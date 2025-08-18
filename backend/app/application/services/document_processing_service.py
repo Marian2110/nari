@@ -11,6 +11,7 @@ from typing import List, Dict, Any, Optional
 
 from azure.storage.blob import BlobServiceClient
 from docling.chunking import HybridChunker
+from docling.datamodel.accelerator_options import AcceleratorOptions, AcceleratorDevice
 from docling.datamodel.base_models import InputFormat
 from docling.datamodel.pipeline_options import PdfPipelineOptions
 from docling.document_converter import DocumentConverter
@@ -22,6 +23,21 @@ from app.core.config import settings
 from app.infrastructure.database.postgres_vector_service import PostgresVectorStore
 
 logger = logging.getLogger(__name__)
+
+# Constants for repeated string literals
+AZURE_BLOB_NOT_AVAILABLE = "Azure Blob Storage not available"
+AZURE_BLOB_CLIENT_NOT_INITIALIZED = "Azure Blob Storage client not initialized"
+
+
+# Custom exceptions
+class DocumentProcessingError(Exception):
+    """Base exception for document processing errors"""
+    pass
+
+
+class BlobStorageError(DocumentProcessingError):
+    """Exception for blob storage related errors"""
+    pass
 
 
 class DocumentProcessingService:
@@ -75,13 +91,12 @@ class DocumentProcessingService:
 
         # Performance optimization
         try:
-            from docling.datamodel.accelerator_options import AcceleratorDevice, AcceleratorOptions
             pipeline_options.accelerator_options = AcceleratorOptions(
                 num_threads=2,
                 device=AcceleratorDevice.AUTO
             )
-        except ImportError:
-            logger.info("Accelerator options not available")
+        except ImportError as e:
+            logger.info(f"Accelerator options not available: {e}")
 
         converter = DocumentConverter(
             format_options={
@@ -96,16 +111,12 @@ class DocumentProcessingService:
         """Setup intelligent chunker optimized for text-embedding-3-small"""
 
         try:
-            # Optimized for Azure text-embedding-3-small (8191 token context)
-            chunker = HybridChunker(
-                max_tokens=400,  # Conservative for better coherence
-                merge_text_over_n_tokens=50,  # Merge small fragments
-                overlap_tokens=50,  # Context continuity
-                similarity_threshold=0.6  # Quality over quantity
-            )
-            logger.info("✅ HybridChunker optimized for Azure embeddings")
+            # Use default HybridChunker configuration
+            # The chunker will use its built-in optimized settings
+            chunker = HybridChunker()
+            logger.info("✅ HybridChunker initialized with default settings")
         except Exception as e:
-            logger.warning(f"Advanced chunker failed: {e}, using defaults")
+            logger.warning(f"HybridChunker initialization failed: {e}, falling back to basic chunker")
             chunker = HybridChunker()
 
         return chunker
@@ -177,7 +188,6 @@ class DocumentProcessingService:
 
     def _build_chunk_metadata(self, chunk, file_path: Path, chunk_index: int) -> Dict[str, Any]:
         """Build comprehensive metadata for a chunk"""
-
         base_metadata = {
             "source": file_path.name,
             "file_type": file_path.suffix.lower(),
@@ -185,69 +195,101 @@ class DocumentProcessingService:
             "processing_engine": "docling"
         }
 
-        # Extract Docling-specific metadata
+        # Add Docling-specific metadata if available
+        docling_metadata = self._extract_docling_metadata(chunk)
+        base_metadata.update(docling_metadata)
+
+        return base_metadata
+
+    def _extract_docling_metadata(self, chunk) -> Dict[str, Any]:
+        """Extract metadata from Docling chunk"""
         try:
-            if hasattr(chunk, 'meta') and chunk.meta:
-                # Page information
-                pages = set()
-                headings = []
+            if not (hasattr(chunk, 'meta') and chunk.meta):
+                return {}
 
-                if chunk.meta.doc_items:
-                    for item in chunk.meta.doc_items:
-                        if hasattr(item, 'prov') and item.prov:
-                            for prov in item.prov:
-                                if hasattr(prov, 'page_no'):
-                                    pages.add(prov.page_no)
+            pages = self._extract_page_numbers(chunk.meta)
+            headings = self._extract_headings(chunk.meta)
+            content_type = self._analyze_content_type(chunk)
+            structure_info = self._analyze_structure(chunk)
 
-                if hasattr(chunk.meta, 'headings') and chunk.meta.headings:
-                    headings = chunk.meta.headings
-
-                # Content analysis
-                content_type = self._analyze_content_type(chunk)
-                structure_info = self._analyze_structure(chunk)
-
-                base_metadata.update({
-                    "pages": sorted(list(pages)),
-                    "headings": headings,
-                    "content_type": content_type,
-                    "has_tables": structure_info.get("has_table", False),
-                    "has_formulas": structure_info.get("has_formula", False),
-                    "has_images": structure_info.get("has_image", False)
-                })
+            return {
+                "pages": sorted(pages),
+                "headings": headings,
+                "content_type": content_type,
+                "has_tables": structure_info.get("has_table", False),
+                "has_formulas": structure_info.get("has_formula", False),
+                "has_images": structure_info.get("has_image", False)
+            }
 
         except Exception as e:
             logger.debug(f"Could not extract advanced metadata: {e}")
+            return {}
 
-        return base_metadata
+    def _extract_page_numbers(self, chunk_meta) -> set:
+        """Extract page numbers from chunk metadata"""
+        pages = set()
+        if not chunk_meta.doc_items:
+            return pages
+
+        for item in chunk_meta.doc_items:
+            if hasattr(item, 'prov') and item.prov:
+                for prov in item.prov:
+                    if hasattr(prov, 'page_no'):
+                        pages.add(prov.page_no)
+        return pages
+
+    def _extract_headings(self, chunk_meta) -> List[str]:
+        """Extract headings from chunk metadata"""
+        if hasattr(chunk_meta, 'headings') and chunk_meta.headings:
+            return chunk_meta.headings
+        return []
 
     def _analyze_content_type(self, chunk) -> str:
         """Analyze and classify chunk content type"""
         try:
-            if hasattr(chunk, 'meta') and chunk.meta and chunk.meta.doc_items:
-                element_types = []
-                for item in chunk.meta.doc_items:
-                    if hasattr(item, 'label'):
-                        element_types.append(item.label.lower())
-
-                # Priority classification
-                if any('table' in t for t in element_types):
-                    return "table"
-                elif any('formula' in t or 'equation' in t for t in element_types):
-                    return "formula"
-                elif any('code' in t for t in element_types):
-                    return "code"
-                elif any('figure' in t or 'picture' in t for t in element_types):
-                    return "figure"
+            # Extract element types from metadata
+            element_types = self._extract_element_types(chunk)
+            if element_types:
+                content_type = self._classify_by_element_types(element_types)
+                if content_type:
+                    return content_type
 
             # Fallback to text analysis
-            if hasattr(chunk, 'text'):
-                if len(chunk.text.strip()) < 100:
-                    return "header"
-                else:
-                    return "text"
-        except Exception:
-            pass
+            return self._classify_by_text_analysis(chunk)
 
+        except Exception:
+            return "text"
+
+    def _extract_element_types(self, chunk) -> List[str]:
+        """Extract element types from chunk metadata"""
+        if not (hasattr(chunk, 'meta') and chunk.meta and chunk.meta.doc_items):
+            return []
+
+        element_types = []
+        for item in chunk.meta.doc_items:
+            if hasattr(item, 'label'):
+                element_types.append(item.label.lower())
+        return element_types
+
+    def _classify_by_element_types(self, element_types: List[str]) -> Optional[str]:
+        """Classify content based on element types with priority"""
+        # Priority classification
+        if any('table' in t for t in element_types):
+            return "table"
+        elif any('formula' in t or 'equation' in t for t in element_types):
+            return "formula"
+        elif any('code' in t for t in element_types):
+            return "code"
+        elif any('figure' in t or 'picture' in t for t in element_types):
+            return "figure"
+        return None
+
+    def _classify_by_text_analysis(self, chunk) -> str:
+        """Classify content based on text analysis"""
+        if hasattr(chunk, 'text') and chunk.text:
+            if len(chunk.text.strip()) < 100:
+                return "header"
+            return "text"
         return "text"
 
     def _analyze_structure(self, chunk) -> Dict[str, bool]:
@@ -255,20 +297,35 @@ class DocumentProcessingService:
         structure = {"has_table": False, "has_formula": False, "has_image": False}
 
         try:
-            if hasattr(chunk, 'meta') and chunk.meta and chunk.meta.doc_items:
-                for item in chunk.meta.doc_items:
-                    if hasattr(item, 'label'):
-                        label = item.label.lower()
-                        if 'table' in label:
-                            structure["has_table"] = True
-                        elif 'formula' in label or 'equation' in label:
-                            structure["has_formula"] = True
-                        elif 'picture' in label or 'figure' in label:
-                            structure["has_image"] = True
+            doc_items = self._get_doc_items(chunk)
+            if doc_items:
+                self._update_structure_flags(structure, doc_items)
         except Exception:
             pass
 
         return structure
+
+    def _get_doc_items(self, chunk):
+        """Extract document items from chunk metadata"""
+        if hasattr(chunk, 'meta') and chunk.meta and chunk.meta.doc_items:
+            return chunk.meta.doc_items
+        return None
+
+    def _update_structure_flags(self, structure: Dict[str, bool], doc_items) -> None:
+        """Update structure flags based on document items"""
+        for item in doc_items:
+            if hasattr(item, 'label'):
+                label = item.label.lower()
+                self._classify_structure_element(structure, label)
+
+    def _classify_structure_element(self, structure: Dict[str, bool], label: str) -> None:
+        """Classify a single structure element by its label"""
+        if 'table' in label:
+            structure["has_table"] = True
+        elif 'formula' in label or 'equation' in label:
+            structure["has_formula"] = True
+        elif 'picture' in label or 'figure' in label:
+            structure["has_image"] = True
 
     # ==================== VECTOR STORE INTEGRATION ====================
 
@@ -310,8 +367,8 @@ class DocumentProcessingService:
                 "chunks_created": len(chunks),
                 "processing_time_seconds": round(processing_time, 2),
                 "average_chunk_length": round(sum(len(c["page_content"]) for c in chunks) / len(chunks)),
-                "content_types": list(set(c["metadata"]["content_type"] for c in chunks)),
-                "total_pages": len(set(page for c in chunks for page in c["metadata"].get("pages", []))),
+                "content_types": list({c["metadata"]["content_type"] for c in chunks}),
+                "total_pages": len({page for c in chunks for page in c["metadata"].get("pages", []) if page}),
                 "has_tables": any(c["metadata"]["has_tables"] for c in chunks),
                 "has_formulas": any(c["metadata"]["has_formulas"] for c in chunks)
             }
@@ -385,40 +442,61 @@ class DocumentProcessingService:
         """Build a human-readable context string"""
         parts = []
 
-        if metadata.get('pages'):
-            pages = metadata['pages']
-            # Ensure pages is a list before processing
-            if isinstance(pages, list) and pages:
-                if len(pages) == 1:
-                    parts.append(f"Page {pages[0]}")
-                else:
-                    parts.append(f"Pages {min(pages)}-{max(pages)}")
-            elif isinstance(pages, str) and pages:
-                # Try to parse string representation
-                try:
-                    import ast
-                    parsed_pages = ast.literal_eval(pages)
-                    if isinstance(parsed_pages, list) and parsed_pages:
-                        if len(parsed_pages) == 1:
-                            parts.append(f"Page {parsed_pages[0]}")
-                        else:
-                            parts.append(f"Pages {min(parsed_pages)}-{max(parsed_pages)}")
-                except:
-                    # If parsing fails, skip pages info
-                    pass
+        # Add page information
+        page_part = self._format_page_info(metadata.get('pages'))
+        if page_part:
+            parts.append(page_part)
 
-        if metadata.get('headings'):
-            headings = metadata['headings']
-            # Ensure headings is a list
-            if isinstance(headings, list) and headings:
-                # Show last 2 heading levels
-                last_headings = headings[-2:]
-                parts.append(" > ".join(last_headings))
+        # Add heading information
+        heading_part = self._format_heading_info(metadata.get('headings'))
+        if heading_part:
+            parts.append(heading_part)
 
-        if metadata.get('content_type') != 'text':
-            parts.append(f"[{metadata['content_type'].title()}]")
+        # Add content type if not text
+        content_type = metadata.get('content_type')
+        if content_type and content_type != 'text':
+            parts.append(f"[{content_type.title()}]")
 
         return " | ".join(parts) if parts else ""
+
+    def _format_page_info(self, pages) -> str:
+        """Format page information for context string"""
+        if not pages:
+            return ""
+
+        if isinstance(pages, list) and pages:
+            return self._format_page_list(pages)
+
+        if isinstance(pages, str) and pages:
+            return self._format_page_string(pages)
+
+        return ""
+
+    def _format_page_list(self, pages: list) -> str:
+        """Format a list of pages"""
+        if len(pages) == 1:
+            return f"Page {pages[0]}"
+        return f"Pages {min(pages)}-{max(pages)}"
+
+    def _format_page_string(self, pages_str: str) -> str:
+        """Format pages from string representation"""
+        try:
+            import ast
+            parsed_pages = ast.literal_eval(pages_str)
+            if isinstance(parsed_pages, list) and parsed_pages:
+                return self._format_page_list(parsed_pages)
+        except (ValueError, SyntaxError):
+            pass  # If parsing fails, skip pages info
+        return ""
+
+    def _format_heading_info(self, headings) -> str:
+        """Format heading information for context string"""
+        if not headings or not isinstance(headings, list):
+            return ""
+
+        # Show last 2 heading levels
+        last_headings = headings[-2:]
+        return " > ".join(last_headings)
 
     # ==================== UTILITY METHODS ====================
 
@@ -430,66 +508,8 @@ class DocumentProcessingService:
         """List all processed documents with statistics"""
         try:
             all_docs = self.vector_store.get_all_documents()
-
-            # Group by source file
-            doc_stats = {}
-            for doc in all_docs:
-                source = doc.get('source', 'unknown')
-                if source not in doc_stats:
-                    doc_stats[source] = {
-                        'source': source,
-                        'file_type': doc.get('file_type', 'unknown'),
-                        'chunk_count': 0,
-                        'content_types': set(),
-                        'pages': set(),
-                        'has_tables': False,
-                        'has_formulas': False
-                    }
-
-                stats = doc_stats[source]
-                stats['chunk_count'] += 1
-                stats['content_types'].add(doc.get('content_type', 'text'))
-
-                # Handle pages - it might be a string representation of a list or already a list
-                pages = doc.get('pages', [])
-                if isinstance(pages, str):
-                    try:
-                        import ast
-                        pages = ast.literal_eval(pages) if pages and pages != '[]' else []
-                    except (ValueError, SyntaxError):
-                        # If parsing fails, try to handle as a simple list representation
-                        if pages.startswith('[') and pages.endswith(']'):
-                            try:
-                                # Remove brackets and split by comma, then convert to int
-                                page_str = pages[1:-1]  # Remove brackets
-                                if page_str.strip():  # Only if there's content
-                                    pages = [int(x.strip()) for x in page_str.split(',') if x.strip().isdigit()]
-                                else:
-                                    pages = []
-                            except:
-                                pages = []
-                        else:
-                            pages = []
-                elif isinstance(pages, list):
-                    # Pages is already a list, use it as is
-                    pass
-                else:
-                    # If it's neither string nor list, convert to empty list
-                    pages = []
-
-                if isinstance(pages, list):
-                    stats['pages'].update(pages)
-
-                stats['has_tables'] = stats['has_tables'] or doc.get('has_tables', False)
-                stats['has_formulas'] = stats['has_formulas'] or doc.get('has_formulas', False)
-
-            # Convert sets to lists and add summary stats
-            result = []
-            for stats in doc_stats.values():
-                stats['content_types'] = list(stats['content_types'])
-                stats['pages'] = sorted(list(stats['pages']))
-                stats['total_pages'] = len(stats['pages'])
-                result.append(stats)
+            doc_stats = self._build_document_stats(all_docs)
+            result = self._finalize_document_stats(doc_stats)
 
             logger.info(f"📁 Listed {len(result)} processed documents")
             return result
@@ -497,6 +517,93 @@ class DocumentProcessingService:
         except Exception as e:
             logger.error(f"❌ Failed to list documents: {e}")
             raise
+
+    def _build_document_stats(self, all_docs: List[Dict]) -> Dict[str, Dict]:
+        """Build statistics for each document"""
+        doc_stats = {}
+        for doc in all_docs:
+            source = doc.get('source', 'unknown')
+            if source not in doc_stats:
+                doc_stats[source] = self._create_initial_stats(source, doc)
+
+            self._update_document_stats(doc_stats[source], doc)
+
+        return doc_stats
+
+    def _create_initial_stats(self, source: str, doc: Dict) -> Dict:
+        """Create initial statistics structure for a document"""
+        return {
+            'source': source,
+            'file_type': doc.get('file_type', 'unknown'),
+            'chunk_count': 0,
+            'content_types': set(),
+            'pages': set(),
+            'has_tables': False,
+            'has_formulas': False
+        }
+
+    def _update_document_stats(self, stats: Dict, doc: Dict) -> None:
+        """Update document statistics with information from a chunk"""
+        stats['chunk_count'] += 1
+        stats['content_types'].add(doc.get('content_type', 'text'))
+
+        # Handle pages parsing
+        pages = self._parse_pages_field(doc.get('pages', []))
+        if pages:
+            stats['pages'].update(pages)
+
+        stats['has_tables'] = stats['has_tables'] or doc.get('has_tables', False)
+        stats['has_formulas'] = stats['has_formulas'] or doc.get('has_formulas', False)
+
+    def _parse_pages_field(self, pages) -> List[int]:
+        """Parse pages field from various formats to list of integers"""
+        if isinstance(pages, list):
+            return pages
+
+        if isinstance(pages, str) and pages:
+            return self._parse_string_pages(pages)
+
+        return []
+
+    def _parse_string_pages(self, pages_str: str) -> List[int]:
+        """Parse string representation of pages to list of integers"""
+        if not pages_str or pages_str == '[]':
+            return []
+
+        # Try ast.literal_eval first
+        try:
+            import ast
+            parsed = ast.literal_eval(pages_str)
+            return parsed if isinstance(parsed, list) else []
+        except (ValueError, SyntaxError):
+            pass
+
+        # Fallback to manual parsing
+        return self._manual_parse_pages(pages_str)
+
+    def _manual_parse_pages(self, pages_str: str) -> List[int]:
+        """Manually parse bracket-enclosed page numbers"""
+        if not (pages_str.startswith('[') and pages_str.endswith(']')):
+            return []
+
+        try:
+            page_content = pages_str[1:-1].strip()
+            if not page_content:
+                return []
+
+            return [int(x.strip()) for x in page_content.split(',') if x.strip().isdigit()]
+        except (ValueError, IndexError):
+            return []
+
+    def _finalize_document_stats(self, doc_stats: Dict[str, Dict]) -> List[Dict[str, Any]]:
+        """Convert sets to lists and add summary statistics"""
+        result = []
+        for stats in doc_stats.values():
+            stats['content_types'] = list(stats['content_types'])
+            stats['pages'] = sorted(stats['pages'])
+            stats['total_pages'] = len(stats['pages'])
+            result.append(stats)
+        return result
 
     def delete_document(self, source_name: str) -> int:
         """Delete all chunks from a specific document"""
@@ -514,7 +621,7 @@ class DocumentProcessingService:
             all_docs = self.vector_store.get_all_documents()
 
             stats = {
-                "total_documents": len(set(d.get('source', 'unknown') for d in all_docs)),
+                "total_documents": len({d.get('source', 'unknown') for d in all_docs}),
                 "total_chunks": len(all_docs),
                 "content_type_distribution": {},
                 "file_type_distribution": {},
@@ -549,9 +656,9 @@ class DocumentProcessingService:
             stats['documents_with_formulas'] = len(sources_with_formulas)
 
             if stats['total_documents'] > 0:
-                stats['average_chunks_per_document'] = round(
-                    stats['total_chunks'] / stats['total_documents'], 1
-                )
+                stats['average_chunks_per_document'] = int(round(
+                    stats['total_chunks'] / stats['total_documents']
+                ))
 
             logger.info(f"📊 Generated statistics for {stats['total_documents']} documents")
             return stats
@@ -571,7 +678,7 @@ class DocumentProcessingService:
             )
 
             if not blob_manager.is_available():
-                logger.warning("Azure Blob Storage not available")
+                logger.warning(AZURE_BLOB_NOT_AVAILABLE)
                 return []
 
             return blob_manager.list_blobs(prefix)
@@ -597,7 +704,7 @@ class DocumentProcessingService:
             )
 
             if not blob_manager.is_available():
-                logger.warning("Azure Blob Storage not available")
+                logger.warning(AZURE_BLOB_NOT_AVAILABLE)
                 return False
 
             return blob_manager.upload_blob(file_path, blob_name)
@@ -615,7 +722,7 @@ class DocumentProcessingService:
             )
 
             if not blob_manager.is_available():
-                raise ValueError("Azure Blob Storage not available")
+                raise BlobStorageError(AZURE_BLOB_NOT_AVAILABLE)
 
             return blob_manager.download_to_temp(blob_name)
 
@@ -633,7 +740,7 @@ class DocumentProcessingService:
             )
 
             if not blob_manager.is_available():
-                raise ValueError("Azure Blob Storage not available")
+                raise BlobStorageError(AZURE_BLOB_NOT_AVAILABLE)
 
             # Download blob to temporary file
             temp_path = blob_manager.download_to_temp(blob_name)
@@ -690,13 +797,11 @@ class AzureOpenAIEmbeddingsCustom(Embeddings):
         Returns:
             List of embeddings
         """
-        import time
 
         try:
-            # Debug: log what we're trying to embed
             logger.info(f"Attempting to embed {len(texts)} texts with intelligent batching")
 
-            # Filter out empty texts
+            # Filter and validate texts
             valid_texts = [text.strip() for text in texts if text.strip()]
             if not valid_texts:
                 logger.warning("No valid texts to embed")
@@ -704,64 +809,78 @@ class AzureOpenAIEmbeddingsCustom(Embeddings):
 
             logger.info(f"Filtered to {len(valid_texts)} valid texts")
 
-            # Intelligent batching based on rate limits
-            # 120 requests per 10 seconds = 12 RPS
-            # To be safe, use batches of 50 with 5-second delays
-            batch_size = 50
-            delay_between_batches = 5.0  # seconds
-
-            all_embeddings = []
-            total_batches = (len(valid_texts) + batch_size - 1) // batch_size
-
-            logger.info(f"Processing {len(valid_texts)} texts in {total_batches} batches of {batch_size}")
-
-            for i in range(0, len(valid_texts), batch_size):
-                batch_num = (i // batch_size) + 1
-                batch_texts = valid_texts[i:i + batch_size]
-
-                logger.info(f"Processing batch {batch_num}/{total_batches} ({len(batch_texts)} texts)")
-
-                # Add delay between batches (except first batch)
-                if i > 0:
-                    logger.info(f"Waiting {delay_between_batches}s between batches to respect rate limits...")
-                    time.sleep(delay_between_batches)
-
-                try:
-                    response = self.client.embeddings.create(
-                        input=batch_texts,
-                        model=self.deployment
-                    )
-                    batch_embeddings = [item.embedding for item in response.data]
-                    all_embeddings.extend(batch_embeddings)
-
-                    logger.info(f"✅ Batch {batch_num}/{total_batches} completed ({len(batch_embeddings)} embeddings)")
-
-                except Exception as batch_error:
-                    logger.error(f"❌ Batch {batch_num} failed: {batch_error}")
-                    # If rate limited, wait longer and retry once
-                    if "429" in str(batch_error) or "rate" in str(batch_error).lower():
-                        logger.warning(f"Rate limited on batch {batch_num}, waiting 30s and retrying...")
-                        time.sleep(30)
-                        try:
-                            response = self.client.embeddings.create(
-                                input=batch_texts,
-                                model=self.deployment
-                            )
-                            batch_embeddings = [item.embedding for item in response.data]
-                            all_embeddings.extend(batch_embeddings)
-                            logger.info(f"✅ Batch {batch_num} retry succeeded")
-                        except Exception as retry_error:
-                            logger.error(f"❌ Batch {batch_num} retry failed: {retry_error}")
-                            raise retry_error
-                    else:
-                        raise batch_error
-
-            logger.info(f"✅ Successfully generated {len(all_embeddings)} embeddings across {total_batches} batches")
-            return all_embeddings
+            # Process texts in batches
+            return self._process_embedding_batches(valid_texts)
 
         except Exception as e:
             logger.error(f"Error in batch embedding processing: {e}")
             raise
+
+    def _process_embedding_batches(self, valid_texts: List[str]) -> List[List[float]]:
+        """Process texts in batches to respect rate limits"""
+        import time
+
+        batch_size = 50
+        delay_between_batches = 5.0
+        all_embeddings = []
+        total_batches = (len(valid_texts) + batch_size - 1) // batch_size
+
+        logger.info(f"Processing {len(valid_texts)} texts in {total_batches} batches of {batch_size}")
+
+        for i in range(0, len(valid_texts), batch_size):
+            batch_num = (i // batch_size) + 1
+            batch_texts = valid_texts[i:i + batch_size]
+
+            # Add delay between batches
+            if i > 0:
+                logger.info(f"Waiting {delay_between_batches}s between batches to respect rate limits...")
+                time.sleep(delay_between_batches)
+
+            batch_embeddings = self._process_single_batch(batch_texts, batch_num, total_batches)
+            all_embeddings.extend(batch_embeddings)
+
+        logger.info(f"✅ Successfully generated {len(all_embeddings)} embeddings across {total_batches} batches")
+        return all_embeddings
+
+    def _process_single_batch(self, batch_texts: List[str], batch_num: int, total_batches: int) -> List[List[float]]:
+        """Process a single batch of texts with retry logic"""
+
+        logger.info(f"Processing batch {batch_num}/{total_batches} ({len(batch_texts)} texts)")
+
+        try:
+            response = self.client.embeddings.create(
+                input=batch_texts,
+                model=self.deployment
+            )
+            batch_embeddings = [item.embedding for item in response.data]
+            logger.info(f"✅ Batch {batch_num}/{total_batches} completed ({len(batch_embeddings)} embeddings)")
+            return batch_embeddings
+
+        except Exception as batch_error:
+            logger.error(f"❌ Batch {batch_num} failed: {batch_error}")
+            return self._retry_batch_on_rate_limit(batch_texts, batch_num, batch_error)
+
+    def _retry_batch_on_rate_limit(self, batch_texts: List[str], batch_num: int, batch_error: Exception) -> List[
+        List[float]]:
+        """Retry a batch if it failed due to rate limiting"""
+        import time
+
+        if "429" in str(batch_error) or "rate" in str(batch_error).lower():
+            logger.warning(f"Rate limited on batch {batch_num}, waiting 30s and retrying...")
+            time.sleep(30)
+            try:
+                response = self.client.embeddings.create(
+                    input=batch_texts,
+                    model=self.deployment
+                )
+                batch_embeddings = [item.embedding for item in response.data]
+                logger.info(f"✅ Batch {batch_num} retry succeeded")
+                return batch_embeddings
+            except Exception as retry_error:
+                logger.error(f"❌ Batch {batch_num} retry failed: {retry_error}")
+                raise retry_error
+        else:
+            raise batch_error
 
     def embed_query(self, text: str) -> List[float]:
         """Embed a query using the Azure OpenAI API
@@ -804,7 +923,7 @@ class BlobStorageManager:
     def list_blobs(self, prefix: str = None) -> List[Dict[str, Any]]:
         """List all blobs in the container"""
         if not self.is_available():
-            logger.error("Azure Blob Storage client not initialized")
+            logger.error(AZURE_BLOB_CLIENT_NOT_INITIALIZED)
             return []
 
         try:
@@ -836,7 +955,7 @@ class BlobStorageManager:
             True if successful, False otherwise
         """
         if not self.is_available():
-            logger.error("Azure Blob Storage client not initialized")
+            logger.error(AZURE_BLOB_CLIENT_NOT_INITIALIZED)
             return False
 
         file_path = Path(file_path)
@@ -867,7 +986,7 @@ class BlobStorageManager:
     def download_to_temp(self, blob_name: str) -> str:
         """Download a blob to a temporary file"""
         if not self.is_available():
-            raise ValueError("Azure Blob Storage client not initialized")
+            raise BlobStorageError(AZURE_BLOB_CLIENT_NOT_INITIALIZED)
 
         try:
             blob_client = self.blob_service_client.get_blob_client(
