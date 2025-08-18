@@ -78,6 +78,11 @@ class ICacheManager(ABC):
         """Clear all cached translations"""
         pass
 
+    @abstractmethod
+    def create_cache_key(self, text, target_language, context):
+        """Create cache key for translation request"""
+        pass
+
 
 class IQueryProcessor(ABC):
     """Interface for query processing and enhancement"""

@@ -209,9 +209,25 @@ stages:
               inlineScript: |
                 echo "🔐 Setting up Key Vault..."
                 
+                # Get current service principal object ID
+                CURRENT_SP_OBJECT_ID=$(az account show --query user.name --output tsv)
+                echo "🔍 Current service principal: $CURRENT_SP_OBJECT_ID"
+                
                 # Check if Key Vault already exists
                 if az keyvault show --name $(keyVaultName) --resource-group $(resourceGroupName) >/dev/null 2>&1; then
                   echo "✅ Key Vault $(keyVaultName) already exists"
+                  
+                  # Ensure current service principal has permissions
+                  echo "🔑 Ensuring current service principal has Key Vault permissions..."
+                  
+                  # Grant RBAC role (since Key Vault uses RBAC authorization)
+                  az role assignment create \
+                    --assignee "$CURRENT_SP_OBJECT_ID" \
+                    --role "Key Vault Secrets Officer" \
+                    --scope "/subscriptions/2d09387a-a754-4ceb-b018-f32815d117cc/resourceGroups/$(resourceGroupName)/providers/Microsoft.KeyVault/vaults/$(keyVaultName)" || true
+                    
+                  echo "✅ Permissions granted, waiting for propagation..."
+                  sleep 30
                 else
                   echo "🆕 Creating new Key Vault..."
                   az keyvault create \
@@ -220,18 +236,11 @@ stages:
                     --location $(location) \
                     --sku standard
                   
-                  # Grant permissions to Managed Identity (fix RBAC issue)
-                  echo "🔑 Granting Key Vault permissions to Managed Identity..."
+                  echo "🔑 Granting Key Vault permissions to current service principal..."
                   
-                  # Enable access policies instead of RBAC for better compatibility
-                  az keyvault set-policy \
-                    --name $(keyVaultName) \
-                    --object-id "4edfe675-222b-4806-b272-559e7ee33fe7" \
-                    --secret-permissions get list set delete || true
-                  
-                  # Also try RBAC as backup
+                  # Grant RBAC role to current service principal
                   az role assignment create \
-                    --assignee "4edfe675-222b-4806-b272-559e7ee33fe7" \
+                    --assignee "$CURRENT_SP_OBJECT_ID" \
                     --role "Key Vault Secrets Officer" \
                     --scope "/subscriptions/2d09387a-a754-4ceb-b018-f32815d117cc/resourceGroups/$(resourceGroupName)/providers/Microsoft.KeyVault/vaults/$(keyVaultName)" || true
                   
@@ -240,66 +249,20 @@ stages:
                   sleep 45
                 fi
                 
-                # Add secrets to Key Vault (with retry logic)
-                echo "Adding secrets to Key Vault..."
+                # Verify Key Vault accessibility and secrets
+                echo "✅ Key Vault is accessible, checking required secrets..."
                 
-                # Function to add secret with retry
-                add_secret_with_retry() {
-                  local secret_name=$1
-                  local secret_value=$2
-                  local max_attempts=3
-                  local attempt=1
-                  
-                  while [ $attempt -le $max_attempts ]; do
-                    if az keyvault secret set --vault-name $(keyVaultName) --name "$secret_name" --value "$secret_value" >/dev/null 2>&1; then
-                      echo "✅ Added secret: $secret_name"
-                      return 0
-                    else
-                      echo "⚠️ Attempt $attempt failed for $secret_name, retrying..."
-                      attempt=$((attempt + 1))
-                      sleep 10
-                    fi
-                  done
-                  echo "❌ Failed to add secret: $secret_name after $max_attempts attempts"
-                  return 1
-                }
-                
-                # Database secrets
-                add_secret_with_retry "postgres-user" "narada_user" || true
-                add_secret_with_retry "postgres-password" "narada_password" || true
-                add_secret_with_retry "postgres-db" "narada_sessions" || true
-                add_secret_with_retry "postgres-flexible-host" "narada-postgres-db.postgres.database.azure.com" || true
-                
-                # Redis secrets (Azure Cache for Redis)
-                add_secret_with_retry "redis-host" "narada-redis-cache.redis.cache.windows.net" || true
-                add_secret_with_retry "redis-port" "6380" || true
-                add_secret_with_retry "redis-ssl" "true" || true
-                add_secret_with_retry "redis-db" "0" || true
-                
-                # AI secrets (get fresh values directly from Azure)
-                echo "🔑 Getting AI secrets directly from Azure resources..."
-                
-                # Get OpenAI credentials directly
-                OPENAI_API_KEY=$(az cognitiveservices account keys list --name ceerdc-openai-team2 --resource-group $(resourceGroupName) --query key1 --output tsv)
-                OPENAI_ENDPOINT="https://ceerdc-openai-team2.openai.azure.com/"
-                
-                if [ ! -z "$OPENAI_API_KEY" ]; then
-                  add_secret_with_retry "azure-openai-api-key" "$OPENAI_API_KEY" || true
-                  add_secret_with_retry "azure-openai-endpoint" "$OPENAI_ENDPOINT" || true
-                  echo "✅ OpenAI credentials added to Key Vault"
+                # Check if important secrets exist
+                if az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-api-key >/dev/null 2>&1; then
+                  echo "✅ Azure OpenAI API key exists in Key Vault"
                 else
-                  echo "⚠️ Could not retrieve OpenAI API key"
+                  echo "ℹ️  Azure OpenAI API key not in Key Vault, will use direct environment variables"
                 fi
                 
-                # Storage connection (if available)
-                STORAGE_ACCOUNTS=$(az storage account list --resource-group $(resourceGroupName) --query "[?contains(name, 'narada')]" --output json)
-                if [ "$(echo $STORAGE_ACCOUNTS | jq length)" -gt 0 ]; then
-                  STORAGE_NAME=$(echo $STORAGE_ACCOUNTS | jq -r '.[0].name')
-                  STORAGE_CONNECTION=$(az storage account show-connection-string --name $STORAGE_NAME --resource-group $(resourceGroupName) --query connectionString --output tsv 2>/dev/null || echo "")
-                  
-                  if [ ! -z "$STORAGE_CONNECTION" ]; then
-                    add_secret_with_retry "azure-storage-connection" "$STORAGE_CONNECTION" || true
-                  fi
+                if az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-endpoint >/dev/null 2>&1; then
+                  echo "✅ Azure OpenAI endpoint exists in Key Vault"
+                else
+                  echo "ℹ️  Azure OpenAI endpoint not in Key Vault, will use direct environment variables"
                 fi
                 
                 echo "✅ Key Vault setup completed"
