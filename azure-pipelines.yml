@@ -286,27 +286,56 @@ stages:
                 
                 echo "✅ Key Vault setup and access verification completed"
           
-          # Create Container Apps Environment
-          # Create Container Apps Environment
+          # Create Container Apps Environment with GPU support
           - task: AzureCLI@2
-            displayName: 'Setup Container Apps Environment'
+            displayName: 'Setup Container Apps Environment with GPU'
             inputs:
               azureSubscription: $(azureSubscription)
               scriptType: 'bash'
               scriptLocation: 'inlineScript'
               inlineScript: |
-                echo "🌐 Setting up Container Apps environment..."
+                echo "🌐 Setting up Container Apps environment with GPU support..."
                 
                 # Check if environment already exists
                 if az containerapp env show --name $(containerAppEnvironment) --resource-group $(resourceGroupName) > /dev/null 2>&1; then
                   echo "✅ Container Apps Environment $(containerAppEnvironment) already exists"
+                  
+                  # Check if GPU workload profiles already exist
+                  GPU_PROFILES=$(az containerapp env workload-profile list --name $(containerAppEnvironment) --resource-group $(resourceGroupName) --query "[?contains(name, 'gpu')] | length(@)" --output tsv 2>/dev/null || echo "0")
+                  
+                  if [ "$GPU_PROFILES" -eq 0 ]; then
+                    echo "🔧 Adding GPU workload profile to existing environment..."
+                    az containerapp env workload-profile set \
+                      --name $(containerAppEnvironment) \
+                      --resource-group $(resourceGroupName) \
+                      --workload-profile-name "gpu-profile" \
+                      --workload-profile-type "NC24-A100" \
+                      --min-nodes 0 \
+                      --max-nodes 1
+                  else
+                    echo "✅ GPU workload profile already exists"
+                  fi
                 else
-                  echo "🆕 Creating new Container Apps Environment..."
+                  echo "🆕 Creating new Container Apps Environment with GPU support..."
                   az containerapp env create \
                     --name $(containerAppEnvironment) \
                     --resource-group $(resourceGroupName) \
                     --location $(location)
+                  
+                  echo "🎯 Adding GPU workload profile..."
+                  # Wait for environment to be ready
+                  sleep 30
+                  
+                  az containerapp env workload-profile set \
+                    --name $(containerAppEnvironment) \
+                    --resource-group $(resourceGroupName) \
+                    --workload-profile-name "gpu-profile" \
+                    --workload-profile-type "NC24-A100" \
+                    --min-nodes 0 \
+                    --max-nodes 1
                 fi
+                
+                echo "✅ Container Apps Environment with GPU support ready"
           
           # Ensure PostgreSQL Flexible Server is running
           - task: AzureCLI@2
@@ -367,10 +396,44 @@ stages:
                 ACR_PASSWORD=$(az acr credential show --name $(containerRegistryName) --query passwords[0].value --output tsv)
                 ACR_LOGIN_SERVER=$(az acr show --name $(containerRegistryName) --query loginServer --output tsv)
                 
-                # Get secrets from Key Vault
-                OPENAI_KEY=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-api-key --query value --output tsv)
-                OPENAI_ENDPOINT=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-endpoint --query value --output tsv)
+                # Get/Create secrets from Key Vault
+                echo "🔐 Retrieving secrets from Key Vault..."
+                
+                # OpenAI secrets
+                OPENAI_KEY=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-api-key --query value --output tsv 2>/dev/null || echo "")
+                OPENAI_ENDPOINT=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-endpoint --query value --output tsv 2>/dev/null || echo "")
+                
+                # Create OpenAI secrets if they don't exist and we have them from AI Services step
+                if [ -z "$OPENAI_KEY" ] && [ -n "$(azureOpenAIApiKey)" ]; then
+                  echo "📝 Creating azure-openai-api-key secret in Key Vault"
+                  az keyvault secret set --vault-name $(keyVaultName) --name azure-openai-api-key --value "$(azureOpenAIApiKey)" --output none
+                  OPENAI_KEY="$(azureOpenAIApiKey)"
+                fi
+                
+                if [ -z "$OPENAI_ENDPOINT" ] && [ -n "$(azureOpenAIEndpoint)" ]; then
+                  echo "📝 Creating azure-openai-endpoint secret in Key Vault"
+                  az keyvault secret set --vault-name $(keyVaultName) --name azure-openai-endpoint --value "$(azureOpenAIEndpoint)" --output none
+                  OPENAI_ENDPOINT="$(azureOpenAIEndpoint)"
+                fi
+                
+                # Redis password
                 REDIS_PASSWORD=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-password --query value --output tsv 2>/dev/null || echo "")
+                
+                # Database URL secret
+                DATABASE_URL_SECRET=$(az keyvault secret show --vault-name $(keyVaultName) --name database-url --query value --output tsv 2>/dev/null || echo "")
+                if [ -z "$DATABASE_URL_SECRET" ]; then
+                  echo "📝 Creating database-url secret in Key Vault"
+                  DATABASE_URL_SECRET="postgresql://narada_user:narada_password@narada-postgres-db.postgres.database.azure.com:5432/narada_sessions?sslmode=require"
+                  az keyvault secret set --vault-name $(keyVaultName) --name database-url --value "$DATABASE_URL_SECRET" --output none
+                fi
+                
+                # Azure Storage Connection
+                STORAGE_CONNECTION=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-storage-connection --query value --output tsv 2>/dev/null || echo "")
+                if [ -z "$STORAGE_CONNECTION" ] && [ -n "$(azureStorageConnection)" ]; then
+                  echo "📝 Creating azure-storage-connection secret in Key Vault"
+                  az keyvault secret set --vault-name $(keyVaultName) --name azure-storage-connection --value "$(azureStorageConnection)" --output none
+                  STORAGE_CONNECTION="$(azureStorageConnection)"
+                fi
                 
                 # Configure Redis settings for Azure Cache for Redis
                 REDIS_HOST="narada-redis-cache.redis.cache.windows.net"
@@ -379,28 +442,37 @@ stages:
                 REDIS_DB="0"
                 # Check if backend already exists (update vs create)
                 if az containerapp show --name narada-backend --resource-group $(resourceGroupName) > /dev/null 2>&1; then
-                  echo "✅ Updating existing backend container app with production resources..."
+                  echo "✅ Updating existing backend container app with GPU support and secure secrets..."
                   az containerapp update \
                     --name narada-backend \
                     --resource-group $(resourceGroupName) \
                     --image $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) \
-                    --cpu 2.0 \
-                    --memory 4Gi \
+                    --workload-profile-name "gpu-profile" \
+                    --secrets \
+                      database-url="$DATABASE_URL_SECRET" \
+                      redis-password="$REDIS_PASSWORD" \
+                      openai-api-key="$OPENAI_KEY" \
+                      openai-endpoint="$OPENAI_ENDPOINT" \
+                      azure-storage-connection="$STORAGE_CONNECTION" \
                     --set-env-vars \
                       PYTHONUNBUFFERED=1 \
                       UVICORN_RELOAD=false \
-                      DATABASE_URL="postgresql://narada_user:narada_password@narada-postgres-db.postgres.database.azure.com:5432/narada_sessions?sslmode=require" \
+                      NVIDIA_VISIBLE_DEVICES=all \
+                      NVIDIA_DRIVER_CAPABILITIES=compute,utility \
+                      CUDA_VISIBLE_DEVICES=0 \
+                      DATABASE_URL=secretref:database-url \
                       REDIS_HOST="$REDIS_HOST" \
                       REDIS_PORT="$REDIS_PORT" \
-                      REDIS_PASSWORD="$REDIS_PASSWORD" \
+                      REDIS_PASSWORD=secretref:redis-password \
                       REDIS_SSL="$REDIS_SSL" \
                       REDIS_DB="$REDIS_DB" \
-                      AZURE_OPENAI_API_KEY="$OPENAI_KEY" \
-                      AZURE_OPENAI_ENDPOINT="$OPENAI_ENDPOINT" \
+                      AZURE_OPENAI_API_KEY=secretref:openai-api-key \
+                      AZURE_OPENAI_ENDPOINT=secretref:openai-endpoint \
                       AZURE_OPENAI_API_VERSION=2024-02-15-preview \
-                      AZURE_OPENAI_DEPLOYMENT_NAME=gpt-4.1-mini
+                      AZURE_OPENAI_DEPLOYMENT_NAME=gpt-4.1-mini \
+                      AZURE_STORAGE_CONNECTION_STRING=secretref:azure-storage-connection
                 else
-                  echo "🆕 Creating new backend container app with production resources..."
+                  echo "🆕 Creating new backend container app with GPU support and secure secrets..."
                   az containerapp create \
                     --name narada-backend \
                     --resource-group $(resourceGroupName) \
@@ -409,20 +481,24 @@ stages:
                     --target-port 8080 \
                     --ingress external \
                     --min-replicas 1 \
-                    --max-replicas 3 \
-                    --cpu 2.0 \
-                    --memory 4Gi \
+                    --max-replicas 2 \
+                    --workload-profile-name "gpu-profile" \
                     --registry-server $ACR_LOGIN_SERVER \
                     --registry-username $ACR_USERNAME \
                     --registry-password $ACR_PASSWORD \
                     --secrets \
+                      database-url="$DATABASE_URL_SECRET" \
+                      redis-password="$REDIS_PASSWORD" \
                       openai-api-key="$OPENAI_KEY" \
                       openai-endpoint="$OPENAI_ENDPOINT" \
-                      redis-password="$REDIS_PASSWORD" \
+                      azure-storage-connection="$STORAGE_CONNECTION" \
                     --env-vars \
                       PYTHONUNBUFFERED=1 \
                       UVICORN_RELOAD=false \
-                      DATABASE_URL="postgresql://narada_user:narada_password@narada-postgres-db.postgres.database.azure.com:5432/narada_sessions?sslmode=require" \
+                      NVIDIA_VISIBLE_DEVICES=all \
+                      NVIDIA_DRIVER_CAPABILITIES=compute,utility \
+                      CUDA_VISIBLE_DEVICES=0 \
+                      DATABASE_URL=secretref:database-url \
                       REDIS_HOST="$REDIS_HOST" \
                       REDIS_PORT="$REDIS_PORT" \
                       REDIS_SSL="$REDIS_SSL" \
@@ -431,7 +507,8 @@ stages:
                       AZURE_OPENAI_API_KEY=secretref:openai-api-key \
                       AZURE_OPENAI_ENDPOINT=secretref:openai-endpoint \
                       AZURE_OPENAI_API_VERSION=2024-02-15-preview \
-                      AZURE_OPENAI_DEPLOYMENT_NAME=gpt-4.1-mini
+                      AZURE_OPENAI_DEPLOYMENT_NAME=gpt-4.1-mini \
+                      AZURE_STORAGE_CONNECTION_STRING=secretref:azure-storage-connection
                 fi
                 
                 # Get backend URL
