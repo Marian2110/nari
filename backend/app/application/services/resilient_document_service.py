@@ -31,7 +31,7 @@ class ResilientDocumentService:
 
     def __init__(self, base_service: DocumentProcessingService = None, cache_dir: str = None, factory: JobProcessingFactory = None):
         """
-        Initialize the resilient service with SOLID architecture.
+        Initialize the resilient service.
         
         Args:
             base_service: Base document processing service
@@ -62,10 +62,10 @@ class ResilientDocumentService:
         # Create processor from singleton factory
         self._create_processor_from_factory()
         
-        logger.info(f"✅ ResilientDocumentService initialized with SOLID singleton architecture: {self.cache_dir}")
+        logger.info(f"✅ ResilientDocumentService initialized: {self.cache_dir}")
     
     def _create_processor(self, cache_dir: str) -> None:
-        """Create SOLID processor with dependency injection (fallback for backward compatibility)"""
+        """Create processor with dependency injection (fallback for backward compatibility)"""
         try:
             # Configure factory
             config = {
@@ -103,7 +103,7 @@ class ResilientDocumentService:
             # Create resilient processor with all dependencies
             self.processor = self.factory.create_resilient_processor(document_service_adapter)
             
-            logger.info("✅ SOLID resilient document processor created successfully from factory")
+            logger.info("✅ Resilient document processor created successfully from factory")
             
         except Exception as e:
             logger.error(f"❌ Failed to create processor from factory: {e}")

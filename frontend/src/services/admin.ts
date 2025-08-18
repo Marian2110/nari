@@ -10,7 +10,6 @@ export interface AdminProcessingStats {
   queued_jobs: number
   dlq_jobs: number
   job_tracking_dir: string
-  solid_architecture: boolean
   system_status: string
   resilience_enabled: boolean
   features: {

@@ -39,7 +39,6 @@ def get_personas_service() -> PersonasService:
 
 @lru_cache(maxsize=None)
 def get_openai_service() -> OpenAIService:
-    """Provides a singleton instance of OpenAIService using SOLID architecture."""
     logger.debug("🔄 Creating OpenAIService using UnifiedServiceFactory")
     factory = get_global_service_factory()
     return factory.create_openai_service()
@@ -54,7 +53,6 @@ def get_postgres_vector_store() -> PostgresVectorStore:
 
 @lru_cache(maxsize=None)
 def get_job_processing_factory() -> JobProcessingFactory:
-    """Provides a singleton instance of JobProcessingFactory for SOLID architecture."""
     logger.debug("🏭 Creating singleton JobProcessingFactory instance")
     
     # Configure factory with settings
@@ -91,7 +89,6 @@ def get_resilient_document_service(
     
     Note: This is not cached as it wraps the cached base service
     and has state for processing jobs that shouldn't be shared across requests.
-    Uses singleton JobProcessingFactory to avoid recreating SOLID infrastructure.
     Used only for document upload and processing operations.
     """
     return ResilientDocumentService(base_service=base_service, factory=factory)

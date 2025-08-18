@@ -237,7 +237,6 @@ async def _create_streaming_generator(
         logging.debug(f"🌊 Sent {len(sources)} sources early in stream")
 
     try:
-        # Stream chat completion using new SOLID architecture
         async for text_chunk in openai_service.instance_stream_chat_completion(
                 messages=[
                     {"role": "system", "content": system_prompt},
