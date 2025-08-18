@@ -45,6 +45,7 @@ class Settings(BaseModel):
     # Redis Cache settings (local development + Azure Cache for Redis)
     REDIS_HOST: str = os.getenv("REDIS_HOST", "localhost")
     REDIS_PORT: int = int(os.getenv("REDIS_PORT", "6379"))
+    REDIS_USERNAME: str = os.getenv("REDIS_USERNAME", "")  # For Azure Cache for Redis
     REDIS_PASSWORD: str = os.getenv("REDIS_PASSWORD", "")
     REDIS_SSL: bool = os.getenv("REDIS_SSL", "false").lower() == "true"
     REDIS_DB: int = int(os.getenv("REDIS_DB", "0"))

@@ -72,18 +72,29 @@ class RedisCache:
                 else:
                     logger.info("🔓 Using plain connection (no SSL)")
 
-                self.redis_client = redis.Redis(
-                    host=settings.REDIS_HOST,
-                    port=settings.REDIS_PORT,
-                    password=settings.REDIS_PASSWORD or None,
-                    db=settings.REDIS_DB,
-                    decode_responses=False,
-                    socket_connect_timeout=15,
-                    socket_timeout=15,
-                    retry_on_timeout=True,
-                    health_check_interval=30,
+                # Build Redis connection parameters
+                redis_params = {
+                    'host': settings.REDIS_HOST,
+                    'port': settings.REDIS_PORT,
+                    'db': settings.REDIS_DB,
+                    'decode_responses': False,
+                    'socket_connect_timeout': 15,
+                    'socket_timeout': 15,
+                    'retry_on_timeout': True,
+                    'health_check_interval': 30,
                     **ssl_params
-                )
+                }
+                
+                # Add credentials if provided
+                if settings.REDIS_USERNAME:
+                    redis_params['username'] = settings.REDIS_USERNAME
+                    logger.debug(f"🔑 Using Redis username: {settings.REDIS_USERNAME}")
+                    
+                if settings.REDIS_PASSWORD:
+                    redis_params['password'] = settings.REDIS_PASSWORD
+                    logger.debug("🔐 Using Redis password: [REDACTED]")
+                
+                self.redis_client = redis.Redis(**redis_params)
 
             # Test connection
             self.redis_client.ping()

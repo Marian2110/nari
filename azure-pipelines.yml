@@ -463,6 +463,7 @@ stages:
                       DATABASE_URL=secretref:database-url \
                       REDIS_HOST="$REDIS_HOST" \
                       REDIS_PORT="$REDIS_PORT" \
+                      REDIS_USERNAME="default" \
                       REDIS_PASSWORD=secretref:redis-password \
                       REDIS_SSL="$REDIS_SSL" \
                       REDIS_DB="$REDIS_DB" \
@@ -501,9 +502,10 @@ stages:
                       DATABASE_URL=secretref:database-url \
                       REDIS_HOST="$REDIS_HOST" \
                       REDIS_PORT="$REDIS_PORT" \
+                      REDIS_USERNAME="default" \
+                      REDIS_PASSWORD=secretref:redis-password \
                       REDIS_SSL="$REDIS_SSL" \
                       REDIS_DB="$REDIS_DB" \
-                      REDIS_PASSWORD=secretref:redis-password \
                       AZURE_OPENAI_API_KEY=secretref:openai-api-key \
                       AZURE_OPENAI_ENDPOINT=secretref:openai-endpoint \
                       AZURE_OPENAI_API_VERSION=2024-02-15-preview \
