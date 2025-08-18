@@ -37,16 +37,16 @@ docx2txt==0.8
 sentence-transformers==3.0.1
 azure-storage-blob==12.20.0
 
-# PyTorch with CUDA support (required for GPU acceleration in Docling/EasyOCR)
---extra-index-url https://download.pytorch.org/whl/cu121
-torch==2.1.2+cu121
-torchvision==0.16.2+cu121
-torchaudio==2.1.2+cu121
+# PyTorch - CPU version for macOS development, GPU version installed via Dockerfile for production
+# The Dockerfile will install CUDA versions with --extra-index-url for Linux containers
+torch>=2.1.0
+torchvision>=0.16.0
+torchaudio>=2.1.0
 
-# Docling - Advanced document understanding with GPU acceleration
+# Docling - Advanced document understanding with GPU acceleration in production
 docling==2.44.0
 transformers==4.47.1  # Required for HybridChunker tokenization
-easyocr==1.7.1  # OCR engine with GPU support (will use CUDA PyTorch above)
+easyocr==1.7.1  # OCR engine (will use CUDA PyTorch in production container)
 
 # Additional PDF processing dependencies
 pdfminer.six==20250506

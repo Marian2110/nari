@@ -52,7 +52,13 @@ RUN apt-get update && apt-get install -y \
 # Copy the dependencies file to the working directory
 COPY requirements.txt .
 
-# Install any needed packages specified in requirements.txt
+# Install PyTorch with CUDA support first (overrides CPU version from requirements.txt)
+RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cu121 \
+    torch==2.1.2+cu121 \
+    torchvision==0.16.2+cu121 \
+    torchaudio==2.1.2+cu121
+
+# Install remaining packages specified in requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Set environment variable to disable ChromaDB telemetry
