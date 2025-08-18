@@ -79,11 +79,20 @@ RUN pip install --no-cache-dir \
     pypdf==4.2.0 \
     pytesseract==0.3.10
 
-# Install AI packages
+# Install AI packages and remaining dependencies
 RUN pip install --no-cache-dir \
     openai==1.35.13 \
     langchain==0.2.7 \
-    langchain-openai==0.1.17
+    langchain-community==0.2.7 \
+    langchain-core==0.2.22 \
+    langchain-openai==0.1.17 \
+    sentence-transformers==3.0.1 \
+    unstructured==0.14.9 \
+    python-docx==1.1.2 \
+    docx2txt==0.8 \
+    pdf2image==1.17.0 \
+    pdfminer.six==20250506 \
+    psutil==5.9.8
 
 # Set environment variable to disable ChromaDB telemetry
 ENV ANONYMIZED_TELEMETRY=False
