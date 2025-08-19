@@ -106,7 +106,7 @@ export interface JobStatus {
     }
   }
   error?: string
-  error_type?: 'critical' | 'unknown'
+  error_type?: 'critical' | 'unknown' | 'duplicate'
   warning?: string
   warning_type?: 'duplicates_only' | 'partial_duplicates' | 'info'
 }
