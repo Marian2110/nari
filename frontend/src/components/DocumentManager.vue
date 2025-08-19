@@ -304,56 +304,165 @@ const handleDrop = (event: DragEvent) => {
   }
 }
 
-// Upload files
-const uploadFiles = async (files: File[]) => {
-  // Initialize progress tracking
-  const progressItems = files.map(file => ({
-    name: file.name,
-    status: 'uploading' as const
-  }))
-  uploadProgress.value = [...uploadProgress.value, ...progressItems]
+// Show notification (using browser alert for now - could be replaced with toast library)
+const showNotification = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
+  // For now using alert, but this could be enhanced with a proper toast notification system
+  const icon = type === 'success' ? '✅' : type === 'error' ? '❌' : 'ℹ️'
+  alert(`${icon} ${message}`)
+}
 
-  try {
-    // Upload all files as a single job
-    const response = await documentsAPI.uploadDocuments(files)
-    console.log('Upload job started:', response)
-    
-    // Mark all files as success (they are now being processed in background)
-    uploadProgress.value.forEach(item => {
-      if (item.status === 'uploading') {
-        item.status = 'success'
+// Monitor job for completion and errors
+const monitorJobForErrors = async (jobId: string) => {
+  let attempts = 0
+  const maxAttempts = 30 // Check for 5 minutes (10s intervals)
+  
+  const checkJob = async () => {
+    try {
+      console.log(`Monitoring job ${jobId} - attempt ${attempts + 1}`)
+      
+      const jobStatus = await documentsAPI.getJobStatus(jobId)
+      
+      if (jobStatus.status === 'completed') {
+        // Job completed successfully - check for warnings (should be rare now)
+        if (jobStatus.warning) {
+          showJobNotification(jobStatus.warning, jobStatus.warning_type || 'info')
+        }
+        return // Stop monitoring
+      } else if (jobStatus.status === 'failed') {
+        // Job failed - show appropriate notification based on error type
+        const errorMsg = jobStatus.error || 'Processing failed'
+        const errorType = jobStatus.error_type || 'unknown'
+        
+        if (errorType === 'duplicate') {
+          showJobNotification(`Document already exists: ${errorMsg}`, 'duplicate_error')
+        } else {
+          showJobNotification(`Processing failed: ${errorMsg}`, 'error')
+        }
+        return // Stop monitoring
       }
-    })
-    
-    // Show job ID to user
-    alert(`✅ Upload started successfully!\nJob ID: ${response.job_id}\nTrack progress in Job Monitoring tab.`)
-    
-  } catch (error: any) {
-    console.error('Failed to upload files:', error)
-    
-    // Check if it's a 400 error (validation/duplicate error)
-    let errorMessage = 'Upload failed'
-    if (error.response && error.response.status === 400) {
-      errorMessage = error.response.data.detail || 'Invalid request'
-    } else if (error instanceof Error) {
-      errorMessage = error.message
-    }
-    
-    // Mark all uploading files as failed
-    uploadProgress.value.forEach(item => {
-      if (item.status === 'uploading') {
-        item.status = 'error'
-        item.error = errorMessage
+      
+      attempts++
+      
+      // Continue monitoring if not at max attempts and job still processing
+      if (attempts < maxAttempts && jobStatus.status === 'processing') {
+        setTimeout(checkJob, 10000) // Check every 10 seconds
+      } else if (attempts >= maxAttempts) {
+        console.log(`Stopped monitoring job ${jobId} after ${maxAttempts} attempts`)
       }
-    })
-    
-    // Show user-friendly error message
-    if (error.response && error.response.status === 400 && errorMessage.includes('already exists')) {
-      alert(`❌ Eroare: Unul sau mai multe documente există deja în sistem:\n\n${errorMessage}\n\nVă rugăm să ștergeți documentul existent sau să schimbați numele fișierului.`)
-    } else {
-      alert(`❌ Eroare la încărcare: ${errorMessage}`)
+    } catch (error) {
+      console.error('Error monitoring job:', error)
+      // Stop monitoring on error but don't notify user unless it's critical
     }
   }
+  
+  // Start monitoring after a short delay
+  setTimeout(checkJob, 5000)
+}
+
+// Show job-specific notification based on type
+const showJobNotification = (message: string, type: 'duplicates_only' | 'partial_duplicates' | 'info' | 'error' | 'duplicate_error') => {
+  let icon = 'ℹ️'
+  let notificationType: 'success' | 'error' | 'info' = 'info'
+  
+  if (type === 'error') {
+    icon = '❌'
+    notificationType = 'error'
+  } else if (type === 'duplicate_error') {
+    icon = '⚠️'
+    notificationType = 'info'
+  } else if (type === 'duplicates_only') {
+    icon = '⚠️'
+    notificationType = 'info'
+  } else if (type === 'partial_duplicates') {
+    icon = '⚠️'
+    notificationType = 'info'
+  }
+  
+  showNotification(
+    `${icon} ${message}\n\n📊 Check the "Job Monitoring" tab for detailed results.`,
+    notificationType
+  )
+}
+
+// Show job-specific error notifications
+const showJobErrorNotification = (errors: any[]) => {
+  const duplicateErrors = errors.filter(err => err.includes('already exists'))
+  const otherErrors = errors.filter(err => !err.includes('already exists'))
+  
+  if (duplicateErrors.length > 0) {
+    showNotification(
+      `⚠️ Duplicate Documents Detected\n\nSome documents were not processed because they already exist:\n\n${duplicateErrors.slice(0, 3).join('\n')}${duplicateErrors.length > 3 ? `\n\n...and ${duplicateErrors.length - 3} more` : ''}\n\nCheck the Job Monitoring tab for full details.`,
+      'info'
+    )
+  }
+  
+  if (otherErrors.length > 0) {
+    showNotification(
+      `❌ Processing Errors\n\nSome documents failed to process:\n\n${otherErrors.slice(0, 2).join('\n')}${otherErrors.length > 2 ? `\n\n...and ${otherErrors.length - 2} more` : ''}\n\nCheck the Job Monitoring tab for details.`,
+      'error'
+    )
+  }
+}
+
+  // Upload files
+  const uploadFiles = async (files: File[]) => {
+    // Initialize progress tracking
+    const progressItems = files.map(file => ({
+      name: file.name,
+      status: 'uploading' as const
+    }))
+    uploadProgress.value = [...uploadProgress.value, ...progressItems]
+
+    try {
+      // Upload all files as a single job
+      const response = await documentsAPI.uploadDocuments(files)
+      console.log('Upload job started:', response)
+      
+      // Mark all files as success (they are now being processed in background)
+      uploadProgress.value.forEach(item => {
+        if (item.status === 'uploading') {
+          item.status = 'success'
+        }
+      })
+      
+      // Show job ID to user with better formatting
+      showNotification(
+        `✅ Upload started successfully!\nJob ID: ${response.job_id.split('-')[0]}...\n\n📊 Track progress in the "Job Monitoring" tab to see detailed results and any duplicate warnings.`,
+        'success'
+      )
+      
+      // Start monitoring job for duplicates and errors
+      monitorJobForErrors(response.job_id)
+      
+    } catch (error: any) {
+      console.error('Failed to upload files:', error)
+      
+      // Check if it's a 400 error (validation/duplicate error)
+      let errorMessage = 'Upload failed'
+      if (error.response && error.response.status === 400) {
+        errorMessage = error.response.data.detail || 'Invalid request'
+      } else if (error instanceof Error) {
+        errorMessage = error.message
+      }
+      
+      // Mark all uploading files as failed
+      uploadProgress.value.forEach(item => {
+        if (item.status === 'uploading') {
+          item.status = 'error'
+          item.error = errorMessage
+        }
+      })
+      
+      // Show user-friendly error message
+      if (error.response && error.response.status === 400 && errorMessage.includes('already exists')) {
+        showNotification(
+          `❌ Document Duplicate Error\n\n${errorMessage}\n\nPlease delete the existing document or rename your file.`,
+          'error'
+        )
+      } else {
+        showNotification(`❌ Upload Error: ${errorMessage}`, 'error')
+      }
+    }
 
   // Refresh documents list
   setTimeout(() => {

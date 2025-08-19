@@ -92,8 +92,9 @@ class DocumentProcessingService:
         # Performance optimization
         try:
             pipeline_options.accelerator_options = AcceleratorOptions(
-                num_threads=2,
-                device=AcceleratorDevice.AUTO
+                # num_threads=2,
+
+                device=AcceleratorDevice.MPS
             )
         except ImportError as e:
             logger.info(f"Accelerator options not available: {e}")
@@ -505,13 +506,23 @@ class DocumentProcessingService:
         return ['.pdf', '.docx', '.doc', '.xlsx', '.xls', '.pptx', '.ppt', '.html', '.md']
 
     def list_documents(self) -> List[Dict[str, Any]]:
-        """List all processed documents with statistics"""
+        """List all processed documents with statistics (optimized)"""
         try:
+            # Try optimized aggregated approach first
+            if hasattr(self.vector_store, 'get_documents_summary_aggregated'):
+                try:
+                    result = self.vector_store.get_documents_summary_aggregated()
+                    logger.info(f"📁 Listed {len(result)} processed documents (optimized)")
+                    return result
+                except Exception as e:
+                    logger.warning(f"Optimized document listing failed, falling back to old method: {e}")
+            
+            # Fallback to old method if optimized fails
             all_docs = self.vector_store.get_all_documents()
             doc_stats = self._build_document_stats(all_docs)
             result = self._finalize_document_stats(doc_stats)
 
-            logger.info(f"📁 Listed {len(result)} processed documents")
+            logger.info(f"📁 Listed {len(result)} processed documents (fallback method)")
             return result
 
         except Exception as e:
@@ -643,8 +654,18 @@ class DocumentProcessingService:
             return False
 
     def get_statistics(self) -> Dict[str, Any]:
-        """Get comprehensive processing statistics"""
+        """Get comprehensive processing statistics (optimized with SQL aggregations)"""
         try:
+            # Try optimized aggregated approach first
+            if hasattr(self.vector_store, 'get_statistics_aggregated'):
+                try:
+                    stats = self.vector_store.get_statistics_aggregated()
+                    logger.info(f"📊 Generated optimized statistics for {stats['total_documents']} documents")
+                    return stats
+                except Exception as e:
+                    logger.warning(f"Optimized statistics failed, falling back to old method: {e}")
+            
+            # Fallback to old method if optimized fails
             all_docs = self.vector_store.get_all_documents()
 
             stats = {
@@ -687,7 +708,7 @@ class DocumentProcessingService:
                     stats['total_chunks'] / stats['total_documents']
                 ))
 
-            logger.info(f"📊 Generated statistics for {stats['total_documents']} documents")
+            logger.info(f"📊 Generated statistics for {stats['total_documents']} documents (fallback method)")
             return stats
 
         except Exception as e:
@@ -872,7 +893,7 @@ class AzureOpenAIEmbeddingsCustom(Embeddings):
         """Process texts in batches to respect rate limits"""
         import time
 
-        batch_size = 50
+        batch_size = 100
         delay_between_batches = 5.0
         all_embeddings = []
         total_batches = (len(valid_texts) + batch_size - 1) // batch_size

@@ -15,6 +15,46 @@ router = APIRouter(tags=["documents"])
 
 # ===== HELPER FUNCTIONS =====
 
+async def get_cache_size_async(cache_dir_path):
+    """Async function to calculate cache directory size without blocking"""
+    import asyncio
+    from pathlib import Path
+    import os
+    
+    def calculate_size_sync(path):
+        """Synchronous calculation function to run in thread pool"""
+        try:
+            cache_dir = Path(path)
+            if not cache_dir.exists():
+                return {"path": str(cache_dir), "size_mb": 0, "file_count": 0}
+            
+            total_size = 0
+            file_count = 0
+            
+            # Use os.walk for better performance on large directories
+            for root, dirs, files in os.walk(cache_dir):
+                for file in files:
+                    file_path = os.path.join(root, file)
+                    try:
+                        total_size += os.path.getsize(file_path)
+                        file_count += 1
+                    except (OSError, IOError):
+                        # Skip files that can't be accessed
+                        continue
+            
+            return {
+                "path": str(cache_dir),
+                "size_mb": round(total_size / (1024 * 1024), 2),
+                "file_count": file_count
+            }
+        except Exception as e:
+            return {"path": str(cache_dir_path), "size_mb": 0, "file_count": 0, "error": str(e)}
+    
+    # Run the calculation in a thread pool to avoid blocking
+    loop = asyncio.get_event_loop()
+    result = await loop.run_in_executor(None, calculate_size_sync, cache_dir_path)
+    return result
+
 def _create_temp_directory() -> str:
     """Create temporary directory for document uploads"""
     temp_dir = "data/temp_documents"
@@ -49,9 +89,30 @@ def _process_single_document(file: UploadFile, document_service: ResilientDocume
         file_path = _save_uploaded_file(file, temp_dir)
 
         # PHASE 1: Process document with resilient service
-        stats = document_service.process_document_resilient(file_path)
+        try:
+            stats = document_service.process_document_resilient(file_path)
+        except ValueError as ve:
+            # Check if this is a duplicate document error
+            error_msg = str(ve)
+            if "already exists" in error_msg:
+                logging.warning(f"⚠️ Duplicate document detected: '{file.filename}' - {error_msg}")
+                return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "duplicate"}
+            else:
+                # Other ValueError (validation, format issues, etc.)
+                logging.error(f"❌ Document validation error for '{file.filename}': {error_msg}")
+                return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "validation"}
+        
+        # Check if resilient processor returned a failed status (e.g., for duplicates)
+        if isinstance(stats, dict) and stats.get("status") == "permanently_failed":
+            error_msg = stats.get("error", "Processing failed")
+            if "already exists" in error_msg.lower():
+                logging.warning(f"⚠️ Duplicate document detected via resilient processor: '{file.filename}' - {error_msg}")
+                return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "duplicate"}
+            else:
+                logging.error(f"❌ Document processing failed permanently: '{file.filename}' - {error_msg}")
+                return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "system"}
 
-        # PHASE 2: Upload to blob storage (CRITICAL - do this BEFORE cleanup)
+        # PHASE 2: Upload to blob storage (ONLY if document processing was successful)
         logging.info(f"📤 Uploading '{file.filename}' to Azure Blob Storage")
         upload_success = document_service.upload_blob(file_path, file.filename)
 
@@ -65,15 +126,10 @@ def _process_single_document(file: UploadFile, document_service: ResilientDocume
         stats["success"] = True
         return stats
 
-    except ValueError as e:
-        error_msg = str(e)
-        if "already exists" in error_msg:
-            # This is a duplicate document error
-            return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "duplicate"}
-        else:
-            return {"success": False, "filename": file.filename, "error": error_msg}
     except Exception as e:
-        return {"success": False, "filename": file.filename, "error": str(e)}
+        error_msg = str(e)
+        logging.error(f"❌ Unexpected error processing '{file.filename}': {error_msg}")
+        return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "system"}
     finally:
         if file_path:
             _cleanup_temp_file(file_path)
@@ -151,8 +207,40 @@ def _process_documents_background(job_id: str, files_data: list, document_servic
                     logging.error(
                         f"❌ Background file {i}/{len(files_data)} failed: '{result['filename']}' - {result['error']}")
 
-        # Mark as completed
-        processing_jobs[job_id]["status"] = "completed"
+        # Improved error handling: differentiate between duplicates and critical system errors
+        successful_count = len(processing_jobs[job_id]["results"])
+        failed_count = len(processing_jobs[job_id]["errors"])
+        
+        # Analyze error types - treat ALL errors (including duplicates) as failures
+        duplicate_errors = [e for e in processing_jobs[job_id]["errors"] if e.get("error_type") == "duplicate"]
+        critical_errors = [e for e in processing_jobs[job_id]["errors"] if e.get("error_type") != "duplicate"]
+        
+        if critical_errors:
+            # Critical errors (API keys, connectivity, system issues) = job failure
+            processing_jobs[job_id]["status"] = "failed"
+            error_details = critical_errors[0]
+            processing_jobs[job_id]["error"] = error_details.get("error", "Processing failed")
+            processing_jobs[job_id]["error_type"] = "critical"
+            logging.error(f"❌ Job {job_id} failed due to critical errors: {len(critical_errors)} critical, {len(duplicate_errors)} duplicates, {successful_count} successful")
+        elif duplicate_errors and successful_count == 0:
+            # Only duplicates and no successful processing = job failure due to duplicates
+            processing_jobs[job_id]["status"] = "failed"
+            error_details = duplicate_errors[0]
+            processing_jobs[job_id]["error"] = error_details.get("error", "Document already exists")
+            processing_jobs[job_id]["error_type"] = "duplicate"
+            logging.error(f"❌ Job {job_id} failed - all documents were duplicates: {len(duplicate_errors)} duplicates, 0 new documents processed")
+        elif duplicate_errors and successful_count > 0:
+            # Mixed results: some successful, some duplicates = partial failure
+            processing_jobs[job_id]["status"] = "failed"
+            error_details = duplicate_errors[0]
+            processing_jobs[job_id]["error"] = f"Partial failure: {len(duplicate_errors)} document(s) were duplicates, {successful_count} processed successfully"
+            processing_jobs[job_id]["error_type"] = "partial_duplicate"
+            logging.error(f"❌ Job {job_id} failed due to partial duplicates: {successful_count} successful, {len(duplicate_errors)} duplicates")
+        else:
+            # All files successful, no duplicates
+            processing_jobs[job_id]["status"] = "completed"
+            logging.info(f"✅ Job {job_id} completed successfully: {successful_count} files processed")
+        
         processing_jobs[job_id]["processed_files"] = len(files_data)
         processing_jobs[job_id]["completed_at"] = __import__('datetime').datetime.now(
             __import__('datetime').timezone.utc).isoformat()
@@ -392,6 +480,13 @@ async def get_upload_job_status(job_id: str):
             }
         elif job_info["status"] == "failed":
             response_data["error"] = job_info.get("error", "Unknown error")
+            response_data["error_type"] = job_info.get("error_type", "unknown")
+        
+        # Add warnings for completed jobs (duplicates, etc.)
+        if job_info["status"] == "completed":
+            if job_info.get("warning"):
+                response_data["warning"] = job_info.get("warning")
+                response_data["warning_type"] = job_info.get("warning_type", "info")
 
     logging.info(f"📊 Job {job_id} status: {job_info['status']} ({progress_percentage}% complete)")
 
@@ -771,6 +866,61 @@ async def sync_blobs_endpoint(
 
 # ===== ADMIN DASHBOARD ENDPOINTS =====
 
+# Redis cache helper functions for admin dashboard
+async def get_cached_dashboard_stats(cache_key: str):
+    """Get cached dashboard statistics from Redis"""
+    try:
+        import json
+        import redis.asyncio as redis
+        from app.core.config import settings
+        
+        # Connect to Redis
+        redis_client = redis.Redis(
+            host=settings.REDIS_HOST,
+            port=settings.REDIS_PORT,
+            password=settings.REDIS_PASSWORD if settings.REDIS_PASSWORD else None,
+            ssl=settings.REDIS_SSL,
+            db=settings.REDIS_DB,
+            decode_responses=True
+        )
+        
+        cached_data = await redis_client.get(cache_key)
+        await redis_client.close()
+        
+        if cached_data:
+            return json.loads(cached_data)
+        return None
+    except Exception as e:
+        import logging
+        logging.warning(f"Redis cache read failed: {e}")
+        return None
+
+async def set_cached_dashboard_stats(cache_key: str, data: dict, ttl_seconds: int = 300):
+    """Cache dashboard statistics in Redis with TTL"""
+    try:
+        import json
+        import redis.asyncio as redis
+        from app.core.config import settings
+        
+        # Connect to Redis
+        redis_client = redis.Redis(
+            host=settings.REDIS_HOST,
+            port=settings.REDIS_PORT,
+            password=settings.REDIS_PASSWORD if settings.REDIS_PASSWORD else None,
+            ssl=settings.REDIS_SSL,
+            db=settings.REDIS_DB,
+            decode_responses=True
+        )
+        
+        await redis_client.setex(cache_key, ttl_seconds, json.dumps(data))
+        await redis_client.close()
+        
+        import logging
+        logging.info(f"📦 Cached dashboard stats with {ttl_seconds}s TTL")
+    except Exception as e:
+        import logging
+        logging.warning(f"Redis cache write failed: {e}")
+
 @router.get("/documents/admin/dashboard")
 async def get_admin_dashboard(
         document_query_service: DocumentQueryServiceDep,
@@ -791,13 +941,30 @@ async def get_admin_dashboard(
     import logging
     logging.info("📊 Loading admin dashboard data")
 
+    # Check cache first
+    cache_key = "admin_dashboard_stats"
+    cached_result = await get_cached_dashboard_stats(cache_key)
+    if cached_result:
+        logging.info("📦 Returning cached admin dashboard data")
+        return JSONResponse(content=cached_result, status_code=200)
+    
+    logging.info("📊 No cache found, generating fresh admin dashboard data")
+
     try:
         dashboard_data = {}
 
-        # 1. Processing Statistics (from processing-stats endpoint)
+        # Get processing stats once and reuse
+        processing_stats = {}
         try:
             processing_stats = document_service.get_processing_stats()
-            processing_stats.update({
+        except Exception as e:
+            logging.warning(f"Failed to get processing stats: {e}")
+            processing_stats = {"error": str(e)}
+
+        # 1. Processing Statistics (from processing-stats endpoint)
+        try:
+            stats_with_features = processing_stats.copy()
+            stats_with_features.update({
                 "system_status": "operational",
                 "resilience_enabled": True,
                 "features": {
@@ -807,15 +974,15 @@ async def get_admin_dashboard(
                     "batch_processing": True
                 }
             })
-            dashboard_data["processing_stats"] = processing_stats
+            dashboard_data["processing_stats"] = stats_with_features
         except Exception as e:
-            logging.warning(f"Failed to get processing stats: {e}")
+            logging.warning(f"Failed to format processing stats: {e}")
             dashboard_data["processing_stats"] = {"error": str(e)}
 
+        # 2. Queue Status (reuse processing stats)
         try:
-            stats = document_service.get_processing_stats()
-            queue_count = stats.get("queued_jobs", 0)
-            dlq_count = stats.get("dlq_jobs", 0)
+            queue_count = processing_stats.get("queued_jobs", 0)
+            dlq_count = processing_stats.get("dlq_jobs", 0)
 
             dashboard_data["queue_status"] = {
                 "retry_queue_count": queue_count,
@@ -826,26 +993,21 @@ async def get_admin_dashboard(
             logging.warning(f"Failed to get queue status: {e}")
             dashboard_data["queue_status"] = {"error": str(e)}
 
+        # 3. Cache Overview (reuse processing stats + quick async cache size)
         try:
-            # Get cache statistics from processing stats
-            processing_stats = document_service.get_processing_stats()
             cache_connected = processing_stats.get("cache_connected", False)
             cache_keys = processing_stats.get("cache_keys", 0)
             memory_usage = processing_stats.get("memory_usage", "N/A")
 
-            # Get cache directory info if available
+            # Get cache directory info if available (optimized async)
             cache_dir_info = {"path": str(document_service.cache_dir), "size_mb": 0, "file_count": 0}
 
             if hasattr(document_service, 'cache_dir'):
-                from pathlib import Path
-                cache_dir = Path(document_service.cache_dir)
-                if cache_dir.exists():
-                    total_size = sum(f.stat().st_size for f in cache_dir.rglob('*') if f.is_file())
-                    file_count = sum(1 for f in cache_dir.rglob('*') if f.is_file())
-                    cache_dir_info.update({
-                        "size_mb": round(total_size / (1024 * 1024), 2),
-                        "file_count": file_count
-                    })
+                try:
+                    cache_dir_info = await get_cache_size_async(document_service.cache_dir)
+                except Exception as e:
+                    logging.debug(f"Cache size calculation skipped: {e}")
+                    cache_dir_info = {"path": str(document_service.cache_dir), "size_mb": 0, "file_count": 0}
 
             dashboard_data["cache_overview"] = {
                 "connected": cache_connected,
@@ -896,12 +1058,18 @@ async def get_admin_dashboard(
 
         logging.info(f"✅ Admin dashboard loaded successfully (health: {health_score}%)")
 
+        # Prepare response data
+        response_data = {
+            "dashboard": dashboard_data,
+            "timestamp": str(__import__('datetime').datetime.now(__import__('datetime').timezone.utc)),
+            "summary": f"System health: {health_score}%, {len(health_issues)} issues detected"
+        }
+        
+        # Cache the result for 5 minutes (300 seconds)
+        await set_cached_dashboard_stats(cache_key, response_data, ttl_seconds=300)
+
         return JSONResponse(
-            content={
-                "dashboard": dashboard_data,
-                "timestamp": str(__import__('datetime').datetime.now(__import__('datetime').timezone.utc)),
-                "summary": f"System health: {health_score}%, {len(health_issues)} issues detected"
-            },
+            content=response_data,
             status_code=200
         )
 

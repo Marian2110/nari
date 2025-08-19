@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 from typing import List, Dict, Any
 
+from docling.datamodel.accelerator_options import AcceleratorOptions, AcceleratorDevice
 from docling.document_converter import DocumentConverter
 from docling.datamodel.base_models import InputFormat
 from docling.datamodel.pipeline_options import PdfPipelineOptions
@@ -48,7 +49,6 @@ class DoclingDocumentProcessor(IDocumentProcessor):
         
         # Performance optimization
         try:
-            from docling.datamodel.accelerator_options import AcceleratorDevice, AcceleratorOptions
             pipeline_options.accelerator_options = AcceleratorOptions(
                 num_threads=2,
                 device=AcceleratorDevice.AUTO

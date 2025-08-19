@@ -346,7 +346,7 @@ async def process_chat_message(
     model_params = personas_service.get_model_parameters(persona)
     logging.debug(f"💬 Model params: max_tokens={model_params['max_tokens']}, temperature={model_params['temperature']}")
 
-    # Handle RAG logic
+    # Handle RAG logic with granular error handling
     try:
         rag_result = await _handle_rag_logic(
             rag_service, chat_history, final_session_id, user_query, system_prompt, persona
@@ -355,18 +355,46 @@ async def process_chat_message(
         # Check if no context was found
         if rag_result[0] is None:
             context_data = rag_result[1]
-            response_content = context_data["no_context_message"]
-            
-            # Use different message for continuing conversations
-            if context_data.get("has_conversation_context"):
-                response_content = "Nu am găsit informații specifice în documentele mele pentru această întrebare, dar pot să continui conversația pe baza celor discutate anterior. Te rog să reformulezi întrebarea sau să încerci o altă întrebare legată de subiectele educaționale."
-            
-            chat_history.add_message(final_session_id, "assistant", response_content)
-            return _create_no_context_response(response_content, final_session_id, persona, context_data)
+    except VectorSearchError as e:
+        logging.error(f"💭 Vector search failed: {str(e)}")
+        raise HTTPException(
+            status_code=503,
+            detail="Vector search service temporarily unavailable"
+        )
+    except EmbeddingError as e:
+        logging.error(f"💭 Embedding generation failed: {str(e)}")
+        raise HTTPException(
+            status_code=503,
+            detail="Embedding service temporarily unavailable"
+        )
+    except OpenAIError as e:
+        logging.error(f"💭 OpenAI API error: {str(e)}")
+        raise HTTPException(
+            status_code=503,
+            detail="Language model service temporarily unavailable"
+        )
+    except Exception as e:
+        logging.error(f"💭 Unexpected error in chat processing: {str(e)}")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
+    # Check if we have no context
+    if rag_result[0] is None:
+        context_data = rag_result[1]
+        response_content = context_data["no_context_message"]
+        
+        # Use different message for continuing conversations
+        if context_data.get("has_conversation_context"):
+            response_content = "Nu am găsit informații specifice în documentele mele pentru această întrebare, dar pot să continui conversația pe baza celor discutate anterior. Te rog să reformulezi întrebarea sau să încerci o altă întrebare legată de subiectele educaționale."
+        
+        chat_history.add_message(final_session_id, "assistant", response_content)
+        return _create_no_context_response(response_content, final_session_id, persona, context_data)
+
+    # If we have context, proceed with RAG
+    try:
         enhanced_prompt, sources = rag_result
     except Exception as rag_error:
         logging.error(f"Critical RAG error: {str(rag_error)}")
+        raise HTTPException(status_code=500, detail="Error processing RAG results")
         error_message = "A apărut o eroare în procesarea întrebării. Vă rugăm să încercați din nou."
         return JSONResponse(
             content={

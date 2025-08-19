@@ -82,6 +82,7 @@ export interface JobResult {
 export interface JobError {
   filename: string
   error: string
+  error_type?: 'duplicate' | 'critical'
 }
 
 export interface JobStatus {
@@ -105,6 +106,9 @@ export interface JobStatus {
     }
   }
   error?: string
+  error_type?: 'critical' | 'unknown'
+  warning?: string
+  warning_type?: 'duplicates_only' | 'partial_duplicates' | 'info'
 }
 
 export interface JobSummary {

@@ -205,7 +205,7 @@ class RedisProcessingCache(IProcessingCache):
     
     def get_cache_statistics(self) -> Dict[str, Any]:
         """
-        Get cache statistics.
+        Get cache statistics (optimized - no full key scanning).
         
         Returns:
             Dictionary with cache statistics
@@ -213,23 +213,20 @@ class RedisProcessingCache(IProcessingCache):
         try:
             redis_info = self.redis_cache.redis_client.info()
             
-            # Count cached items
-            chunks_pattern = f"{self.chunks_prefix}*"
-            embeddings_pattern = f"{self.embeddings_prefix}*"
-            
-            chunks_keys = list(self.redis_cache.redis_client.scan_iter(match=chunks_pattern))
-            embeddings_keys = list(self.redis_cache.redis_client.scan_iter(match=embeddings_pattern))
-            
+            # Skip the expensive scan_iter operation for large key counts
+            # Instead, return basic Redis info and note about key scanning
             stats = {
-                "cached_chunks_count": len(chunks_keys),
-                "cached_embeddings_count": len(embeddings_keys),
+                "cached_chunks_count": "Use Redis CLI: EVAL \"return #redis.call('keys', ARGV[1])\" 0 narada:cache:chunks:*",
+                "cached_embeddings_count": "Use Redis CLI: EVAL \"return #redis.call('keys', ARGV[1])\" 0 narada:cache:embeddings:*",
                 "redis_memory_used": redis_info.get("used_memory_human", "unknown"),
                 "redis_connected_clients": redis_info.get("connected_clients", 0),
+                "redis_total_keys": redis_info.get("db0", {}).get("keys", "unknown") if "db0" in redis_info else "unknown",
                 "default_ttl_seconds": self.default_ttl,
-                "cache_hit_info": "Use Redis MONITOR command for detailed hit/miss statistics"
+                "cache_hit_info": "Key scanning disabled for performance - use Redis CLI for detailed counts",
+                "performance_note": "Key counting disabled to prevent admin dashboard timeouts"
             }
             
-            logger.debug(f"📊 Cache statistics: {stats}")
+            logger.debug(f"📊 Cache statistics (optimized): memory={stats['redis_memory_used']}, clients={stats['redis_connected_clients']}")
             return stats
             
         except Exception as e:

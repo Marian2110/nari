@@ -1,5 +1,5 @@
 """
-RAG (Retrieval Augmented Generation) service for enhancing LLM responses with document knowledge
+RAG (Retrieval Augmented Generation) service for enhancing LLM responses with document knowledge.
 """
 import logging
 from typing import Dict, Any
@@ -8,12 +8,18 @@ from app.application.services.document_processing_service import DocumentProcess
 from app.application.services.document_query_service import DocumentQueryService
 from app.application.services.cross_lingual_service import CrossLingualService
 from app.core.config import settings
+from app.core.cache import redis_cache
 
 logger = logging.getLogger(__name__)
 
 
 class RAGService:
     """Service for enhancing chatbot responses with document knowledge"""
+
+    @redis_cache(ttl=3600, key_prefix="persona_context")
+    async def get_persona_context(self, persona: str) -> dict:
+        """Get cached persona context"""
+        return self.persona_context.get(persona, {})
 
     def __init__(self, document_service: DocumentProcessingService, query_service: DocumentQueryService):
         """Initialize the RAG service"""
@@ -22,8 +28,8 @@ class RAGService:
         self.translation_service = CrossLingualService.create_default()
         self.top_k_results = 8  # Increased for more options
         
-        # CROSS-LINGUAL CONFIGURATION
-        self.cross_lingual_enabled = True
+        # CROSS-LINGUAL CONFIGURATION - DISABLED for better performance
+        self.cross_lingual_enabled = False  # Disabled to eliminate 50+ second delays
         self.cross_lingual_threshold_adjustment = 0.15  # Lower threshold for translated queries
         
         # SIMILARITY THRESHOLDS - Ajustat pentru cross-lingual search
@@ -92,7 +98,7 @@ class RAGService:
             'performanță': ['rezultate', 'realizări', 'succese', 'progres']
         }
     
-    def preprocess_query(self, query: str, persona: str = 'elev') -> str:
+    async def preprocess_query(self, query: str, persona: str = 'elev') -> str:
         """Preprocessing query pentru rezultate mai bune
         
         Args:
@@ -114,9 +120,10 @@ class RAGService:
                 logger.debug(f"🔍 RAG: Enhanced query with pattern '{pattern}' -> added '{enhancement}'")
                 break  # Only first match to avoid over-enhancement
                 
-        # Add persona-specific context
-        if persona in self.persona_context:
-            persona_enhancement = self.persona_context[persona]
+        # Add persona-specific context using cached version
+        persona_context = await self.get_persona_context(persona)
+        if persona_context:
+            persona_enhancement = persona_context
             enhanced_query = f"{enhanced_query} {persona_enhancement}"
             logger.debug(f"🔍 RAG: Added persona context for '{persona}': '{persona_enhancement}'")
         
@@ -286,8 +293,7 @@ class RAGService:
         
         # STEP 3: Vector Similarity Search using DocumentQueryService
         vector_results = self.query_service.search_documents(clean_query, k=self.top_k_results)
-        logger.info(f"🚀 RAG: Vector search returned {len(vector_results)} results")
-        logger.info(f"🚀 RAG: Vector search returned {len(vector_results)} results")
+        logger.info(f"🚀 RAG: Vector search returned {len(vector_results)} results with top_k={self.top_k_results}")
         
         if not use_hybrid:
             # Return vector results only - cleaner and more precise

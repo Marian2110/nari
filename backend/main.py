@@ -1,9 +1,14 @@
-import logging
 import os
 import warnings
+import logging
+from app.core.logging import setup_logging
+from app.core.config import settings
 
 # Fix tokenizers parallelism warning
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
+
+# Setup structured logging
+setup_logging(debug=settings.DEBUG)
 
 # Suppress Pydantic warnings about protected namespaces
 warnings.filterwarnings(

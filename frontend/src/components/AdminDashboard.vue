@@ -341,7 +341,7 @@ onUnmounted(() => {
                 <ChartBarIcon class="w-6 h-6 text-green-600"/>
                 <h3 class="text-lg font-semibold text-gray-900">Documents Summary</h3>
               </div>
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div class="text-center">
                   <div class="text-2xl font-bold text-gray-900">
                     {{ dashboardData.dashboard.document_stats.total_documents.toLocaleString() }}
@@ -353,12 +353,6 @@ onUnmounted(() => {
                     {{ dashboardData.dashboard.document_stats.total_chunks.toLocaleString() }}
                   </div>
                   <div class="text-sm text-gray-600">Total Chunks</div>
-                </div>
-                <div class="text-center">
-                  <div class="text-2xl font-bold text-gray-900">
-                    {{ dashboardData.dashboard.document_stats.documents_with_tables }}
-                  </div>
-                  <div class="text-sm text-gray-600">With Tables</div>
                 </div>
               </div>
             </div>

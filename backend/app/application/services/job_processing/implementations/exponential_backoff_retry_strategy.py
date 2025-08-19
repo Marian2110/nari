@@ -86,6 +86,8 @@ class ExponentialBackoffRetryStrategy(IRetryStrategy):
             
             # Check for specific error patterns that shouldn't be retried
             error_message = str(error).lower()
+            logger.info(f"🔍 Checking error message for non-retryable patterns: '{error_message}'")
+            
             non_retryable_patterns = [
                 "authentication failed",
                 "unauthorized",
@@ -93,13 +95,17 @@ class ExponentialBackoffRetryStrategy(IRetryStrategy):
                 "invalid api key",
                 "quota exceeded permanently",
                 "file format not supported",
-                "corrupted file"
+                "corrupted file",
+                "already exists",  # Duplicate documents should not be retried
+                "duplicate document",  # Alternative duplicate error message
             ]
             
             for pattern in non_retryable_patterns:
                 if pattern in error_message:
-                    logger.info(f"❌ Job {job.job_id} failed with non-retryable error pattern: {pattern}")
+                    logger.info(f"❌ Job {job.job_id} failed with non-retryable error pattern: '{pattern}' found in '{error_message}'")
                     return False
+                    
+            logger.info(f"✅ No non-retryable patterns found in error message: '{error_message}'")
             
             logger.info(f"✅ Job {job.job_id} is retryable (attempt {job.retry_count + 1}/{job.max_retries})")
             return True

@@ -71,9 +71,9 @@
         <div class="flex justify-between items-start mb-3">
           <div class="flex-1">
             <div class="flex items-center gap-2 mb-1">
-              <!-- Show filename instead of job ID -->
+              <!-- Show job ID when completed/failed, current file when processing -->
               <span class="text-sm font-medium text-gray-900">
-                {{ job.current_file || 'Processing...' }}
+                {{ job.status === 'processing' ? (job.current_file || 'Processing...') : job.job_id }}
               </span>
               <span 
                 class="px-2 py-1 rounded-full text-xs font-medium"
@@ -125,7 +125,7 @@
     >
       <div class="bg-white rounded-lg p-6 w-full max-w-4xl max-h-[90vh] overflow-y-auto">
         <div class="flex justify-between items-center mb-4">
-          <h4 class="text-lg font-semibold">📊 Job Details: {{ selectedJobDetails.job_id.split('-')[0] }}...</h4>
+          <h4 class="text-lg font-semibold">📊 Job Details: {{ selectedJobDetails.job_id }}</h4>
           <button 
             @click="closeJobDetails"
             class="text-gray-500 hover:text-gray-700 text-xl"
@@ -171,7 +171,7 @@
               <div><strong>Total Successful:</strong> {{ selectedJobDetails.completed_results.summary.total_successful }}</div>
               <div><strong>Total Failed:</strong> {{ selectedJobDetails.completed_results.summary.total_failed }}</div>
               <div><strong>Total Chunks:</strong> {{ selectedJobDetails.completed_results.summary.total_chunks_created }}</div>
-              <div><strong>Total Time:</strong> {{ selectedJobDetails.completed_results.summary.total_processing_time }}s</div>
+              <div><strong>Total Time:</strong> {{ calculateJobDuration(selectedJobDetails.started_at, selectedJobDetails.completed_at) }}</div>
             </div>
           </div>
 
@@ -188,7 +188,6 @@
                 <div class="grid grid-cols-3 gap-4 mt-2 text-green-700">
                   <div><strong>Chunks:</strong> {{ file.chunks_created }}</div>
                   <div><strong>Pages:</strong> {{ file.total_pages }}</div>
-                  <div><strong>Time:</strong> {{ file.processing_time }}s</div>
                 </div>
                 <div class="mt-1 text-green-600">
                   <strong>Content:</strong> {{ file.content_types.join(', ') }}
@@ -354,6 +353,31 @@ const getProgressBarColor = (status: string) => {
 
 const formatDate = (dateString: string) => {
   return new Date(dateString).toLocaleString()
+}
+
+const calculateJobDuration = (startTime: string, endTime?: string) => {
+  if (!endTime) return '0s'
+  
+  const start = new Date(startTime)
+  const end = new Date(endTime)
+  const durationMs = end.getTime() - start.getTime()
+  const durationSeconds = Math.round(durationMs / 1000)
+  
+  if (durationSeconds < 60) {
+    return `${durationSeconds}s`
+  } else if (durationSeconds < 3600) {
+    const minutes = Math.floor(durationSeconds / 60)
+    const seconds = durationSeconds % 60
+    return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`
+  } else {
+    const hours = Math.floor(durationSeconds / 3600)
+    const minutes = Math.floor((durationSeconds % 3600) / 60)
+    const seconds = durationSeconds % 60
+    let result = `${hours}h`
+    if (minutes > 0) result += ` ${minutes}m`
+    if (seconds > 0) result += ` ${seconds}s`
+    return result
+  }
 }
 
 // Lifecycle
