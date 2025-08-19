@@ -28,8 +28,7 @@ class RAGService:
         self.translation_service = CrossLingualService.create_default()
         self.top_k_results = 8  # Increased for more options
         
-        # CROSS-LINGUAL CONFIGURATION - DISABLED for better performance
-        self.cross_lingual_enabled = False  # Disabled to eliminate 50+ second delays
+        self.cross_lingual_enabled = True
         self.cross_lingual_threshold_adjustment = 0.15  # Lower threshold for translated queries
         
         # SIMILARITY THRESHOLDS - Ajustat pentru cross-lingual search
@@ -644,8 +643,9 @@ class RAGService:
             if not filtered_docs and not is_retry:
                 return await self._retry_with_enhanced_query(query, persona, recent_chat, last_citations)
             
-            # Also retry for detected follow-up queries (regardless of scores)
-            if not is_retry and filtered_docs:
+            # DISABLED: Auto-retry for follow-up queries (optimizing for latency)
+            # This retry logic adds 4+ seconds of latency - disabled for performance
+            if False and not is_retry and filtered_docs:
                 from app.infrastructure.search.query_rewriter import is_followup
                 if is_followup(query):
                     logger.info(f"{retry_prefix}: Detected follow-up query '{query}', trying enhancement")

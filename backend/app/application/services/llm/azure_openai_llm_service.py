@@ -42,10 +42,22 @@ class AzureOpenAILLMService(ILLMService):
         self.azure_endpoint = azure_endpoint or settings.AZURE_OPENAI_ENDPOINT
         self.deployment_name = deployment_name or settings.AZURE_OPENAI_DEPLOYMENT_NAME
         
+        # Configure with optimized timeouts and connection pooling
+        import httpx
+        
         self.client = AzureOpenAI(
             api_key=self.api_key,
             api_version=self.api_version,
-            azure_endpoint=self.azure_endpoint
+            azure_endpoint=self.azure_endpoint,
+            timeout=httpx.Timeout(30.0, connect=5.0),  # 30s total, 5s connect
+            max_retries=2,
+            http_client=httpx.Client(
+                limits=httpx.Limits(
+                    max_connections=20,
+                    max_keepalive_connections=5
+                ),
+                timeout=httpx.Timeout(30.0, connect=5.0)
+            )
         )
         
         logger.info(f"✅ AzureOpenAILLMService initialized (deployment: {self.deployment_name})")

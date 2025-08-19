@@ -225,11 +225,13 @@ async def _create_streaming_generator(
         session_id: str,
         request: Request
 ):
-    """Create the streaming response generator with client disconnect detection."""
+    """Create the streaming response generator with client disconnect detection and optimized chunking."""
     full_response = ""
     chunk_count = 0
+    buffer = ""
+    buffer_size = 10  # Buffer multiple small tokens for better streaming performance
     
-    logger.debug(f"🌊 Starting streaming response for session {session_id} with {len(sources)} sources")
+    logger.debug(f"🌊 Starting optimized streaming response for session {session_id} with {len(sources)} sources")
 
     # Send sources early in the stream if available
     if sources:
@@ -258,9 +260,24 @@ async def _create_streaming_generator(
                 
             if text_chunk:
                 full_response += text_chunk
+                buffer += text_chunk
                 chunk_count += 1
-                yield f"data: {json.dumps({'text': text_chunk})}\n\n"
-                await asyncio.sleep(0.01)
+                
+                # Send buffered content when buffer is full or on specific characters
+                should_flush = (
+                    len(buffer) >= buffer_size or  # Buffer is full
+                    text_chunk.endswith((' ', '.', '!', '?', ',', ';', ':', '\n')) or  # Natural break points
+                    chunk_count % 15 == 0  # Periodic flush to ensure responsiveness
+                )
+                
+                if should_flush and buffer:
+                    yield f"data: {json.dumps({'text': buffer})}\n\n"
+                    buffer = ""
+        
+        # Flush any remaining buffer content
+        if buffer:
+            yield f"data: {json.dumps({'text': buffer})}\n\n"
+            logger.debug(f"🌊 Flushed final buffer: {len(buffer)} chars")
 
         # Only save complete response if client didn't disconnect
         if not await request.is_disconnected():

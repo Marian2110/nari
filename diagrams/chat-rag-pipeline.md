@@ -1,202 +1,174 @@
-# 💬 Narada - Pipeline Chat & RAG
-
 ```mermaid
 flowchart TD
-    subgraph "🎯 User Interface"
-        ChatUI[Chat Interface<br/>Vue.js + Streaming]
-        PersonaSelect[Persona Selection<br/>Elev/Profesor/Părinte]
-        HistoryUI[Chat History<br/>Session Management]
-    end
-
-    subgraph "⚡ API Gateway"
-        ChatAPI[Chat API Endpoint<br/>FastAPI + WebSocket]
-        SessionMgr[Session Manager<br/>User Context]
-        InputValidation[Input Validation<br/>Safety & Format]
-    end
-
-    subgraph "🧠 RAG Processing Engine"
-        QueryAnalysis[Query Analysis<br/>Intent & Context Detection]
-        
-        subgraph "🔍 Information Retrieval"
-            QueryEnhance[Query Enhancement<br/>Context + History Integration]
-            VectorSearch[Vector Similarity Search<br/>PostgreSQL + pgvector]
-            ContextFilter[Context Filtering<br/>Relevance + Quality Scoring]
-            SourceRanking[Source Ranking<br/>Confidence-based Selection]
-        end
-        
-        PromptBuilder[Prompt Construction<br/>System + Context + History]
-        SafetyFilter[Safety & Content Filter<br/>Educational Guidelines]
-    end
-
-    subgraph "🤖 LLM Integration"
-        AzureOpenAI[Azure OpenAI<br/>GPT-4 Turbo]
-        StreamingResp[Streaming Response<br/>Real-time Generation]
-        ResponseValidation[Response Validation<br/>Quality & Safety Check]
-    end
-
-    subgraph "💾 Persistence Layer"
-        ChatHistory[(Chat History<br/>PostgreSQL)]
-        SessionCache[(Session Cache<br/>Redis)]
-        ResponseSources[(Source Citations<br/>Document References)]
-    end
-
-    subgraph "📊 Persona Adaptation"
-        PersonaService[Persona Service<br/>Content Adaptation]
-        
-        subgraph "👥 Persona Profiles"
-            ElevProfile[Elev Profile<br/>Simplified Language]
-            ProfesorProfile[Profesor Profile<br/>Pedagogical Focus]
-            ParinteProfile[Părinte Profile<br/>Guidance & Support]
-        end
-    end
-
-    subgraph "🔄 Feedback & Learning"
-        ResponseTracking[Response Tracking<br/>Quality Metrics]
-        UserFeedback[User Feedback<br/>Implicit & Explicit]
-        ContextLearning[Context Learning<br/>Session Improvements]
-    end
-
-    %% Main chat flow
-    ChatUI --> ChatAPI
-    PersonaSelect --> SessionMgr
-    HistoryUI --> SessionMgr
-    
-    ChatAPI --> InputValidation
-    InputValidation --> QueryAnalysis
-    SessionMgr --> QueryAnalysis
-    
-    %% RAG processing flow
-    QueryAnalysis --> QueryEnhance
-    QueryEnhance --> VectorSearch
-    VectorSearch --> ContextFilter
-    ContextFilter --> SourceRanking
-    
-    SourceRanking --> PromptBuilder
-    QueryAnalysis --> PromptBuilder
-    SessionMgr -.-> PromptBuilder
-    
-    %% Persona integration
-    SessionMgr --> PersonaService
-    PersonaService --> ElevProfile
-    PersonaService --> ProfesorProfile
-    PersonaService --> ParinteProfile
-    
-    PersonaService --> PromptBuilder
-    PersonaService --> SafetyFilter
-    
-    %% LLM processing
-    PromptBuilder --> SafetyFilter
-    SafetyFilter --> AzureOpenAI
-    AzureOpenAI --> StreamingResp
-    StreamingResp --> ResponseValidation
-    
-    %% Response delivery
-    ResponseValidation --> ChatUI
-    StreamingResp -.-> ChatUI
-    
-    %% Persistence
-    QueryAnalysis --> ChatHistory
-    ResponseValidation --> ChatHistory
-    SourceRanking --> ResponseSources
-    SessionMgr --> SessionCache
-    
-    %% Feedback loop
-    ChatUI --> UserFeedback
-    ResponseValidation --> ResponseTracking
-    UserFeedback --> ContextLearning
-    ResponseTracking --> ContextLearning
-    ContextLearning -.-> QueryEnhance
-
-    %% No-context handling
-    ContextFilter -.-> NoContextResponse[No Context Response<br/>Fallback Message]
-    NoContextResponse -.-> ChatUI
-
     %% Styling
-    classDef ui fill:#e1f5fe,stroke:#01579b,color:#000
+    classDef frontend fill:#e1f5fe,stroke:#01579b,color:#000
     classDef api fill:#f3e5f5,stroke:#4a148c,color:#000
     classDef rag fill:#e8f5e8,stroke:#1b5e20,color:#000
     classDef llm fill:#fff3e0,stroke:#e65100,color:#000
     classDef storage fill:#f3e5f5,stroke:#6a1b9a,color:#000
     classDef persona fill:#fce4ec,stroke:#880e4f,color:#000
-    classDef feedback fill:#f1f8e9,stroke:#33691e,color:#000
-    classDef fallback fill:#ffebee,stroke:#c62828,color:#000
+    classDef process fill:#f1f8e9,stroke:#33691e,color:#000
+    classDef decision fill:#ffecb3,stroke:#ff6f00,color:#000
+    classDef user fill:#f0f4c3,stroke:#558b2f,color:#000
 
-    class ChatUI,PersonaSelect,HistoryUI ui
-    class ChatAPI,SessionMgr,InputValidation api
-    class QueryAnalysis,QueryEnhance,VectorSearch,ContextFilter,SourceRanking,PromptBuilder,SafetyFilter rag
-    class AzureOpenAI,StreamingResp,ResponseValidation llm
-    class ChatHistory,SessionCache,ResponseSources storage
+    %% Actor
+    User([User])
+    class User user
+
+    %% Main flow organized by stages
+    subgraph "Step 1: User Interface"
+        ChatUI["Chat Interface"]
+        PersonaSelector["Role Selector<br/>Student/Teacher/Parent"]
+    end
+    class ChatUI,PersonaSelector frontend
+
+    subgraph "Step 2: API & Session Management"
+        API["FastAPI Endpoint"]
+        SessionManager["Session Manager"]
+        RedisCache["Session Cache<br/>(Redis)"]
+    end
+    class API,SessionManager api
+    class RedisCache storage
+
+    subgraph "Step 3: Query Processing"
+        QueryProcessor["Query Analyzer"]
+        QueryExpander["Query Expander"]
+    end
+    class QueryProcessor,QueryExpander process
+
+    subgraph "Step 4: RAG System"
+        VectorSearch["Vector Search<br/>(PostgreSQL + pgvector)"]
+        RelevanceFilter["Relevance Filter<br/>(Threshold: 0.55)"]
+        SourceRanker["Source Ranker"]
+        RelevanceCheck{"Relevant context<br/>exists?"}
+        ContextBuilder["Context Builder<br/>(Max 3000 tokens)"]
+    end
+    class VectorSearch,RelevanceFilter,SourceRanker,ContextBuilder rag
+    class RelevanceCheck decision
+
+    subgraph "Step 5: Response Personalization"
+        PersonaService["Personalization Service"]
+        subgraph "User Profiles"
+            ElevProfile["Student Profile<br/>Simple language, examples"]
+            ProfesorProfile["Teacher Profile<br/>Pedagogical terms"]
+            ParinteProfile["Parent Profile<br/>Practical guides"]
+        end
+    end
     class PersonaService,ElevProfile,ProfesorProfile,ParinteProfile persona
-    class ResponseTracking,UserFeedback,ContextLearning feedback
-    class NoContextResponse fallback
+
+    subgraph "Step 6: Response Generation"
+        PromptBuilder["Prompt Builder"]
+        AzureOpenAI["Azure OpenAI<br/>(GPT-4)"]
+        ResponseHandler["Response Handler"]
+        NoContextResponse["Default Response<br/>No Context"]
+    end
+    class PromptBuilder,AzureOpenAI,ResponseHandler,NoContextResponse llm
+
+    subgraph "Step 7: Persistence"
+        ChatHistory["Conversation History<br/>(PostgreSQL)"]
+    end
+    class ChatHistory storage
+
+    %% Conversation flow
+    User --> |"1. Sends question"| ChatUI
+    ChatUI --> |"Sets role"| PersonaSelector
+    
+    ChatUI --> |"2. HTTP Request"| API
+    API --> |"3. Get/create session"| SessionManager
+    SessionManager <--> |"Session cache"| RedisCache
+    PersonaSelector --> |"User role"| SessionManager
+    
+    API --> |"4. Original query"| QueryProcessor
+    SessionManager --> |"Session context"| QueryProcessor
+    QueryProcessor --> |"5. Query enrichment"| QueryExpander
+    
+    QueryExpander --> |"6. Enriched query"| VectorSearch
+    VectorSearch --> |"7. Similar results"| RelevanceFilter
+    RelevanceFilter --> |"8. Filtered results"| SourceRanker
+    SourceRanker --> |"9. Ranked sources"| RelevanceCheck
+    
+    RelevanceCheck --> |"YES"| ContextBuilder
+    RelevanceCheck --> |"NO"| NoContextResponse
+    
+    ContextBuilder --> |"10. Document context"| PromptBuilder
+    SessionManager --> |"User role"| PersonaService
+    PersonaService --> |"11. Personalized instructions"| PromptBuilder
+    QueryProcessor --> |"Original query"| PromptBuilder
+    
+    PromptBuilder --> |"12. Complete prompt"| AzureOpenAI
+    AzureOpenAI --> |"13. Generated response"| ResponseHandler
+    NoContextResponse --> |"Fallback response"| ResponseHandler
+    
+    ResponseHandler --> |"14. Response"| ChatUI
+    ResponseHandler --> |"15. Save conversation"| ChatHistory
+    ChatUI --> |"16. Display response"| User
 ```
 
-## 📋 Procesul Chat & RAG - Pas cu Pas
+# 🔄 Conversational & RAG (Retrieval-Augmented Generation) Process
 
-### 1️⃣ **User Interaction**
-- **Chat Interface**: Interfață modernă cu streaming real-time
-- **Persona Selection**: Adaptare automată pentru Elev/Profesor/Părinte
-- **Session Management**: Continuitatea conversațiilor și context
-- **History Access**: Vizualizare și reluare conversații anterioare
+## 📝 General Overview
 
-### 2️⃣ **Query Processing**
-- **Input Validation**: Verificare format și filtrare conținut inadecvat
-- **Query Analysis**: Detectare intent și analiza contextului
-- **Session Context**: Integrare istoric conversație pentru continuitate
-- **Safety Filtering**: Aplicare ghiduri educaționale și securitate
+This diagram illustrates the complete flow of a conversation in the Narada system, structured in clear stages, from the user submitting a question to generating a personalized response. The process uses RAG (Retrieval-Augmented Generation) technology to enhance language model responses with accurate information from educational documents.
 
-### 3️⃣ **RAG Information Retrieval**
-- **Query Enhancement**: Îmbogățire query cu context istoric
-- **Vector Search**: Căutare semantică în PostgreSQL + pgvector
-- **Context Filtering**: Filtrare relevanță cu scoruri de încredere
-- **Source Ranking**: Clasificare surse pe bază de calitate și relevanță
+## 🔢 Process Stages
 
-### 4️⃣ **Persona Adaptation**
-- **Elev Profile**: Limbaj simplificat, exemple practice, încurajare
-- **Profesor Profile**: Focus pedagogic, metodologii, resurse didactice  
-- **Părinte Profile**: Ghiduri suport, progres copil, comunicare
-- **Dynamic Adjustment**: Adaptare automată stil și conținut
+### 1️⃣ **User Interface**
+- The **User** enters a question or request in the **Chat Interface**
+- A **Role Selector** allows the user to choose their profile (Student, Teacher, Parent)
+- The chosen role influences how responses will be formulated
 
-### 5️⃣ **LLM Generation**
-- **Prompt Construction**: Combinare system prompt + context + istoric
-- **Azure OpenAI Integration**: GPT-4 Turbo pentru generare răspuns
-- **Streaming Response**: Afișare progresivă pentru UX îmbunătățit
-- **Response Validation**: Verificare calitate și aderență la ghiduri
+### 2️⃣ **API & Session Management**
+- The **FastAPI Endpoint** receives the HTTP request
+- The **Session Manager** handles the conversation context:
+  - Creates or retrieves existing sessions
+  - Stores user information in **Redis Cache**
+  - Maintains conversation history for context
 
-### 6️⃣ **Response Delivery & Persistence**
-- **Real-time Streaming**: Afișare progresivă răspuns utilizator
-- **Source Citations**: Referințe automate la documente folosite
-- **Chat History**: Salvare conversație pentru continuitate
-- **Session Caching**: Redis pentru performanță și context rapid
+### 3️⃣ **Query Processing**
+- The **Query Analyzer** determines the intent and subject of the question
+- The **Query Expander** enriches the question for more efficient searching:
+  - Adds relevant educational terms
+  - Reformulates for better semantic search
+  - Integrates context from previous questions
 
-### 7️⃣ **Feedback & Learning**
-- **Response Tracking**: Metrici calitate și engagement
-- **User Feedback**: Colectare feedback implicit și explicit
-- **Context Learning**: Îmbunătățire continuă pe bază de feedback
-- **Quality Optimization**: Ajustare algoritmi pe bază de rezultate
+### 4️⃣ **RAG (Retrieval-Augmented Generation) System**
+- **Vector Search** identifies relevant documents using **PostgreSQL with pgvector**
+- **Relevance Filter** eliminates results below the similarity threshold (0.55)
+- **Source Ranker** prioritizes documents by relevance
+- **Relevance Check** determines if there is enough context for an answer:
+  - If YES: The process continues with context building
+  - If NO: A predefined response for lack of information is used
+- **Context Builder** selects and combines the most relevant fragments (max 3000 tokens)
 
-## 🎯 **Caracteristici Avansate**
+### 5️⃣ **Response Personalization**
+- **Personalization Service** adapts content based on the user's role:
+  - **Student Profile**: Accessible language, simple explanations, concrete examples
+  - **Teacher Profile**: Specialized terminology, teaching methodologies, pedagogical concepts
+  - **Parent Profile**: Practical information, support recommendations, educational progress
 
-### 🔍 **Smart RAG Features**
-- **Context-Aware Search**: Înțelegere nuanțe și context educational
-- **Multi-Source Integration**: Combinare informații din multiple documente  
-- **Confidence Scoring**: Evaluare încredere pentru fiecare răspuns
-- **No-Context Handling**: Răspunsuri elegante când nu există informație
+### 6️⃣ **Response Generation**
+- **Prompt Builder** integrates:
+  - Context from relevant documents
+  - Personalized instructions according to role
+  - Original question and conversation history
+- **Azure OpenAI (GPT-4)** generates the response based on the complete prompt
+- **Response Handler** formats the response for display
 
-### 👥 **Persona Intelligence**
-- **Adaptive Language**: Ajustare vocabular pe vârsta și rolul utilizatorului
-- **Educational Guidelines**: Respectare principii pedagogice
-- **Personalized Examples**: Exemple relevante pentru fiecare persona
-- **Progressive Disclosure**: Informații adaptate la nivelul utilizatorului
+### 7️⃣ **Persistence**
+- The conversation is saved in the **PostgreSQL Database**
+- Session information is updated in the **Redis Cache**
+- The response is presented to the user in the chat interface
 
-### ⚡ **Performance Features**
-- **Streaming Responses**: Latență redusă cu afișare progresivă
-- **Intelligent Caching**: Cache multi-nivel pentru viteza optimă
-- **Session Optimization**: Context persistent pentru conversații fluide
-- **Load Balancing**: Scalare automată pe bază de trafic
+## 🔍 Key Decision Points
 
-### 🛡️ **Safety & Quality**
-- **Content Filtering**: Asigurare conținut educațional adecvat
-- **Hallucination Prevention**: Răspunsuri bazate strict pe surse
-- **Educational Standards**: Aderență la principiile educaționale
-- **Continuous Monitoring**: Monitorizare calitate și siguranță răspunsuri
+1. **Context Relevance Check**:
+   - The system decides if the information found is relevant enough (score > 0.55)
+   - If there isn't sufficient context, a standard response is provided that invites reformulation
+
+2. **Role-Based Personalization**:
+   - Adaptation of complexity level, vocabulary, and formatting
+   - Each profile has specific instructions for the language model
+
+3. **Context Optimization**:
+   - Limiting context to 3000 tokens for efficiency and cost
+   - Prioritizing fragments with higher relevance scores
