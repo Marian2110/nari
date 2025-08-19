@@ -9,12 +9,13 @@
 | **Azure Container Apps** | €15-25 | €40-60 | €80-120 |
 | **PostgreSQL Flexible Server** | €25-35 | €45-65 | €90-130 |
 | **Azure Cache for Redis** | €15-20 | €25-35 | €50-75 |
-| **Azure OpenAI** | €30-50 | €150-250 | €400-600 |
+| **Azure OpenAI** | €40-60 | €200-300 | €500-700 |
 | **Azure Blob Storage** | €2-5 | €5-10 | €15-25 |
 | **Azure Key Vault** | €1-2 | €2-3 | €3-5 |
+| **Azure Container Registry** | €5-7 | €8-12 | €15-20 |
 | **Azure DevOps** | €0 (Free tier) | €15-25 | €30-50 |
 | **Networking & Misc** | €5-10 | €10-15 | €20-30 |
-| **TOTAL ESTIMAT** | **€93-147** | **€292-463** | **€688-1035** |
+| **TOTAL ESTIMAT** | **€108-164** | **€350-525** | **€803-1155** |
 
 ---
 
@@ -24,7 +25,11 @@
 ```
 🔹 Configurare Actuală:
   - Backend: 2 vCPU, 4Gi RAM, 1-3 replicas
+    • Cost per replica: ~€35-40/lună
+    • Total backend: €70-90/lună la 3 replicas
   - Frontend: 0.25 vCPU, 0.5Gi RAM, 1-3 replicas
+    • Cost per replica: ~€5-8/lună
+    • Total frontend: €15-25/lună la 3 replicas
   
 💡 Scaling Logic:
   - 10 users: 1-2 replicas (€15-25/lună)
@@ -34,6 +39,11 @@
 ⚡ Auto-scaling triggers:
   - CPU > 70% sau Memory > 80%
   - HTTP requests > 100/min per replica
+
+💰 Cost Optimization:
+  - Scale down în perioada de noapte
+  - Reserved instances pentru workload constant
+  - Optimizare memory footprint
 ```
 
 ### 🗄️ **PostgreSQL Flexible Server**
@@ -78,17 +88,30 @@ Embeddings (text-embedding-3-small):
 10 Utilizatori:
   - ~500 întrebări/lună
   - ~200K tokens input, 100K output
-  - Cost: $2-5/user/lună = €30-50/lună
+  - Chat cost: $5-7/user/lună
+  - Embedding cost: $1-2/user/lună
+  - Total: €40-60/lună
   
 50 Utilizatori:
   - ~2500 întrebări/lună  
   - ~1M tokens input, 500K output
-  - Cost: $3-5/user/lună = €150-250/lună
+  - Chat cost: $6-8/user/lună
+  - Embedding cost: $2-3/user/lună
+  - Total: €200-300/lună
   
 100+ Utilizatori:
   - ~5000+ întrebări/lună
   - ~2M+ tokens input, 1M+ output
-  - Cost: $4-6/user/lună = €400-600/lună
+  - Chat cost: $7-9/user/lună
+  - Embedding cost: $3-4/user/lună
+  - Total: €500-700/lună
+
+⚠️ Optimizări Necesare:
+  - Implementare agresivă de caching (-30% cost)
+  - Optimizare prompturi și tokenizare (-15%)
+  - Batch processing pentru embeddings (-20%)
+  - Token limits per request
+  - Monitoring și alerting pentru usage anomalii
 ```
 
 ### 💾 **Azure Blob Storage**
@@ -220,8 +243,9 @@ Monthly:
   - Basic tiers pentru toate serviciile
   - Single region deployment
   - Manual scaling monitoring
+  - Container Registry Basic tier
   
-💰 Cost estimate: €93-147/lună
+💰 Cost estimate: €108-164/lună
 ⏱️ Response time target: <5s for chat
 ```
 
@@ -231,8 +255,9 @@ Monthly:
   - High availability pentru database
   - Auto-scaling configurat
   - Advanced monitoring
+  - Caching optimization implementat
   
-💰 Cost estimate: €292-463/lună
+💰 Cost estimate: €350-525/lună
 ⏱️ Response time target: <6s for chat
 ```
 
@@ -242,8 +267,10 @@ Monthly:
   - Multi-region pentru resilience
   - Premium tiers cu clustering
   - Advanced security și compliance
+  - Multiple OpenAI endpoints
+  - Reserved instances pentru core services
   
-💰 Cost estimate: €688-1035/lună
+💰 Cost estimate: €803-1155/lună
 ⏱️ Response time target: <8s for chat
 ```
 
