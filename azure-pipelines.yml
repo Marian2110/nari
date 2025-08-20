@@ -371,6 +371,7 @@ stages:
                 OPENAI_KEY=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-api-key --query value --output tsv)
                 OPENAI_ENDPOINT=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-endpoint --query value --output tsv)
                 REDIS_PASSWORD=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-password --query value --output tsv 2>/dev/null || echo "")
+                DATABASE_URL=$(az keyvault secret show --vault-name $(keyVaultName) --name database-url --query value --output tsv 2>/dev/null || echo "")
                 
                 # Configure Redis settings for Azure Cache for Redis
                 REDIS_HOST="narada-redis-cache.redis.cache.windows.net"
@@ -389,7 +390,7 @@ stages:
                     --set-env-vars \
                       PYTHONUNBUFFERED=1 \
                       UVICORN_RELOAD=false \
-                      DATABASE_URL="postgresql://narada_user:narada_password@narada-postgres-db.postgres.database.azure.com:5432/narada_sessions?sslmode=require" \
+                      DATABASE_URL="$DATABASE_URL" \
                       REDIS_HOST="$REDIS_HOST" \
                       REDIS_PORT="$REDIS_PORT" \
                       REDIS_PASSWORD="$REDIS_PASSWORD" \
@@ -422,14 +423,14 @@ stages:
                     --env-vars \
                       PYTHONUNBUFFERED=1 \
                       UVICORN_RELOAD=false \
-                      DATABASE_URL="postgresql://narada_user:narada_password@narada-postgres-db.postgres.database.azure.com:5432/narada_sessions?sslmode=require" \
+                      DATABASE_URL="$DATABASE_URL" \
                       REDIS_HOST="$REDIS_HOST" \
                       REDIS_PORT="$REDIS_PORT" \
+                      REDIS_PASSWORD="$REDIS_PASSWORD" \
                       REDIS_SSL="$REDIS_SSL" \
                       REDIS_DB="$REDIS_DB" \
-                      REDIS_PASSWORD=secretref:redis-password \
-                      AZURE_OPENAI_API_KEY=secretref:openai-api-key \
-                      AZURE_OPENAI_ENDPOINT=secretref:openai-endpoint \
+                      AZURE_OPENAI_API_KEY="$OPENAI_KEY" \
+                      AZURE_OPENAI_ENDPOINT="$OPENAI_ENDPOINT" \
                       AZURE_OPENAI_API_VERSION=2024-02-15-preview \
                       AZURE_OPENAI_DEPLOYMENT_NAME=gpt-4.1-mini
                 fi

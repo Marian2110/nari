@@ -21,6 +21,12 @@ withDefaults(defineProps<Props>(), {
 })
 </script>
 
+<script lang="ts">
+export default {
+  name: 'NaradaLogo'
+};
+</script>
+
 <style scoped>
 .narada-logo {
   display: inline-block;

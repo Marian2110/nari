@@ -42,7 +42,7 @@
           <!-- Persona Selector -->
           <div class="max-w-md mx-auto">
             <h4 class="text-lg font-semibold text-gray-800 mb-4">
-              Cu cine vorbești astăzi?
+              Cu cine vorbesc astăzi?
             </h4>
             <div class="grid grid-cols-1 gap-3">
               <label 
@@ -303,7 +303,7 @@
 
 <script setup lang="ts">
 import {nextTick, onMounted, ref, watch} from 'vue'
-import {ArrowDownTrayIcon, ArrowPathIcon, ChatBubbleLeftRightIcon, DocumentIcon, PaperAirplaneIcon, XMarkIcon} from '@heroicons/vue/24/outline'
+import {ArrowDownTrayIcon, ArrowPathIcon, DocumentIcon, PaperAirplaneIcon, XMarkIcon} from '@heroicons/vue/24/outline'
 import {chatAPI, documentsAPI, type ChatMessage, type ChatRequest} from '../services/api'
 import {v4 as uuidv4} from 'uuid'
 import NaradaLogo from './NaradaLogo.vue'
