@@ -1,6 +1,12 @@
 # Narada Chatbot Backend
 
-## Setup
+This README contains specific instructions for setting up and developing the backend component of the Narada Chatbot project.
+
+## Overview
+
+The backend implements a FastAPI application with RAG (Retrieval-Augmented Generation) capabilities, using PostgreSQL with pgvector for document storage and retrieval, and integrates with Azure OpenAI for language processing.
+
+## Detailed Setup Instructions
 
 ### 1. Install Python with pyenv
 
@@ -101,17 +107,36 @@ Create a `.env` file in the root of the project by copying the `.env.template` f
 cp .env.template .env
 ```
 
-Update the `.env` file with your Azure credentials for OpenAI and Blob Storage.
+Edit the `.env` file with appropriate values for your environment.
 
-### 6. Run the FastAPI Application
+## Development Guidelines
+
+### Running the Development Server
 
 ```bash
-uvicorn main:app --reload
+uvicorn main:app --reload --host 0.0.0.0 --port 8080
 ```
 
-The API will be available at `http://127.0.0.1:8000`.
+### Running Tests
 
-## Testing the API
+```bash
+pytest
+```
 
-You can access the automatically generated API documentation at:
-http://127.0.0.1:8000/docs
+### API Documentation
+
+Once the server is running, access the API documentation at:
+- Swagger UI: http://localhost:8080/docs
+- ReDoc: http://localhost:8080/redoc
+
+## Backend Architecture
+
+The backend follows a clean architecture approach with the following structure:
+- `app/`: Main application code
+  - `api/`: API endpoints and routes
+  - `application/`: Application services and business logic
+  - `domain/`: Domain entities and interfaces
+  - `infrastructure/`: Infrastructure implementations (database, LLM, etc.)
+- `tests/`: Test suite for the application
+
+For more information about the overall project, refer to the [main README](../README.md) in the project root.

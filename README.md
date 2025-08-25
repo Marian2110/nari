@@ -80,6 +80,8 @@ pip install -r requirements.txt
 uvicorn main:app --reload --host 0.0.0.0 --port 8080
 ```
 
+For detailed backend setup instructions, including Python environment configuration and advanced setup options, see the [Backend README](./backend/README.md).
+
 ### Frontend Development
 
 ```bash
@@ -87,3 +89,14 @@ cd frontend
 npm install
 npm run dev
 ```
+
+For detailed frontend development guidelines, IDE configuration, and TypeScript support, see the [Frontend README](./frontend/README.md).
+
+## Project Structure
+
+This is a monorepo project with the following structure:
+- **Root**: Overall project configuration and documentation
+- **Backend**: FastAPI-based backend with RAG capabilities and document processing
+- **Frontend**: Vue 3 application with modern UI for educational interaction
+
+Each component has its own dedicated README with specific instructions for that part of the project.
