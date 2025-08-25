@@ -109,8 +109,6 @@ class DocumentProcessingService:
         return converter
 
     def _setup_chunker(self) -> HybridChunker:
-        """Setup intelligent chunker optimized for text-embedding-3-small"""
-
         try:
             # Use default HybridChunker configuration
             # The chunker will use its built-in optimized settings

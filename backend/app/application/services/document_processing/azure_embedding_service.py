@@ -182,7 +182,6 @@ class AzureOpenAIEmbeddingService(IEmbeddingService):
 
     def get_embedding_dimensions(self) -> int:
         """Get the dimension size of embeddings from this service"""
-        # Azure text-embedding-3-small has 1536 dimensions
         return 1536
 
     def get_deployment_info(self) -> dict:

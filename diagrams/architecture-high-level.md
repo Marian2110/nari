@@ -17,7 +17,7 @@ flowchart TD
     PostgreSQL["PostgreSQL<br/><b>Flexible Server</b>"]
     Redis["Redis Cache<br/><b>Azure Cache for Redis</b>"]
     OpenAI["Azure OpenAI<br/><b>Cognitive Services</b><br/>GPT-4.1-mini"]
-    Embeddings["Azure OpenAI<br/><b>Embeddings Service</b><br/>text-embedding-3-small"]
+    Embeddings["Azure OpenAI<br/><b>Embeddings Service</b><br/>text-embedding-ada-002"]
     BlobStorage["Blob Storage<br/><b>Azure Storage Account</b>"]
     KeyVault["Key Vault<br/><b>Azure Key Vault</b>"]
 
@@ -72,7 +72,7 @@ flowchart TD
 
 - **Azure OpenAI - Embeddings**
   - **Azure Service**: Cognitive Services
-  - **Model**: text-embedding-3-small
+  - **Model**: text-embedding-ada-002
   - **Usage**: Vector embeddings for document similarity search
 
 - **Key Vault**

@@ -69,10 +69,9 @@ class DoclingDocumentProcessor(IDocumentProcessor):
         """Setup intelligent chunker optimized for Azure embeddings"""
 
         try:
-            # Optimized for Azure text-embedding-3-small (8191 token context)
             chunker = HybridChunker(
-                max_tokens=400,  # Conservative for better coherence
-                merge_text_over_n_tokens=50,  # Merge small fragments
+                max_tokens=400,
+                merge_text_over_n_tokens=50,
                 overlap_tokens=50,  # Context continuity
                 similarity_threshold=0.6  # Quality over quantity
             )

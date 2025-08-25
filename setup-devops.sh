@@ -59,8 +59,8 @@ else
         azureOpenAIApiVersion="2024-12-01-preview" \
         azureOpenAIDeploymentName="gpt-4.1-mini" \
         azureEmbeddingApiVersion="2024-02-01" \
-        azureEmbeddingModelName="text-embedding-3-small" \
-        azureEmbeddingDeploymentName="text-embedding-3-small" \
+        azureEmbeddingModelName="text-embedding-ada-002" \
+        azureEmbeddingDeploymentName="text-embedding-ada-002" \
         azureStorageContainerName="documents" \
       --authorize true
 fi
