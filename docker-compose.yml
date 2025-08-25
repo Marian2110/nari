@@ -58,10 +58,6 @@ services:
       - ./backend/.env
     environment:
       - PYTHONUNBUFFERED=1
-      - DATABASE_URL=postgresql://narada_user:narada_password@postgres:5432/narada_sessions
-      - REDIS_HOST=redis
-      - REDIS_PORT=6379
-      - REDIS_SSL=false
       - UVICORN_RELOAD=false
     volumes:
       - backend_data:/app/data
