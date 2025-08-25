@@ -17,7 +17,7 @@ class OpenAIService:
             llm_service: LLM service implementation (defaults to AzureOpenAILLMService)
         """
         self._llm_service = llm_service or AzureOpenAILLMService()
-        logger.debug("✅ OpenAIService initialized")
+        logger.debug("OpenAIService initialized")
 
     async def instance_stream_chat_completion(self, messages, max_tokens=4096, temperature=1.0):
         """
@@ -56,7 +56,7 @@ class OpenAIService:
                 yield chunk.content
 
         except Exception as e:
-            logger.error(f"❌ Error in instance streaming chat completion: {e}")
+            logger.error(f"Error in instance streaming chat completion: {e}")
             yield f"Error: {str(e)}"
             raise
 
@@ -73,7 +73,7 @@ class OpenAIService:
             Complete response text
         """
         try:
-            logger.debug(f"✅ Complete chat called with {len(messages)} messages")
+            logger.debug(f"Complete chat called with {len(messages)} messages")
 
             # Convert legacy format to new format
             chat_messages = []
@@ -99,7 +99,7 @@ class OpenAIService:
             return await self._llm_service.complete_chat(request)
 
         except Exception as e:
-            logger.error(f"❌ Error in complete chat: {e}")
+            logger.error(f"Error in complete chat: {e}")
             raise
 
     def get_service_info(self) -> Dict[str, Any]:

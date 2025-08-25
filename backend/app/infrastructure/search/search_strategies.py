@@ -4,13 +4,12 @@ Separates different search approaches for better maintainability.
 """
 import logging
 import re
-from typing import List, Dict, Any
-from abc import ABC
+from typing import List
 
+from app.application.services.document_query_service import DocumentQueryService
 from app.domain.interfaces.query_processing_interfaces import (
     ISearchStrategy, SearchResult, SearchMethod
 )
-from app.application.services.document_query_service import DocumentQueryService
 
 logger = logging.getLogger(__name__)
 
@@ -24,16 +23,16 @@ class VectorSearchStrategy(ISearchStrategy):
     def __init__(self, document_service: DocumentQueryService):
         """Initialize with document query service."""
         self.document_service = document_service
-        logger.info("✅ VectorSearchStrategy initialized")
+        logger.info("VectorSearchStrategy initialized")
 
     async def search(self, query: str, limit: int = 10) -> List[SearchResult]:
         """Execute vector similarity search."""
-        logger.debug(f"🔍 Vector search: '{query[:50]}...' (limit: {limit})")
+        logger.debug(f"Vector search: '{query[:50]}...' (limit: {limit})")
 
         try:
             # Execute vector search using document service
             raw_results = self.document_service.search_documents(query, k=limit)
-            
+
             # Convert to standardized SearchResult format
             search_results = []
             for doc in raw_results:
@@ -51,11 +50,11 @@ class VectorSearchStrategy(ISearchStrategy):
                 )
                 search_results.append(result)
 
-            logger.info(f"🔍 Vector search returned {len(search_results)} results")
+            logger.info(f"Vector search returned {len(search_results)} results")
             return search_results
 
         except Exception as e:
-            logger.error(f"❌ Vector search failed: {e}")
+            logger.error(f"Vector search failed: {e}")
             return []
 
     def get_method(self) -> SearchMethod:
@@ -73,7 +72,7 @@ class KeywordSearchStrategy(ISearchStrategy):
         """Initialize with document query service."""
         self.document_service = document_service
         self._stopwords = self._load_stopwords()
-        logger.info("✅ KeywordSearchStrategy initialized")
+        logger.info("KeywordSearchStrategy initialized")
 
     def _load_stopwords(self) -> set:
         """Load Romanian stopwords for filtering."""
@@ -86,7 +85,7 @@ class KeywordSearchStrategy(ISearchStrategy):
 
     async def search(self, query: str, limit: int = 10) -> List[SearchResult]:
         """Execute keyword-based search."""
-        logger.debug(f"🔍 Keyword search: '{query[:50]}...' (limit: {limit})")
+        logger.debug(f"Keyword search: '{query[:50]}...' (limit: {limit})")
 
         try:
             # Extract keywords from query
@@ -120,24 +119,24 @@ class KeywordSearchStrategy(ISearchStrategy):
             scored_results.sort(key=lambda x: x.score, reverse=True)
             final_results = scored_results[:limit]
 
-            logger.info(f"🔍 Keyword search returned {len(final_results)} results")
+            logger.info(f"Keyword search returned {len(final_results)} results")
             return final_results
 
         except Exception as e:
-            logger.error(f"❌ Keyword search failed: {e}")
+            logger.error(f"Keyword search failed: {e}")
             return []
 
     def _extract_keywords(self, query: str, min_length: int = 3) -> List[str]:
         """Extract meaningful keywords from query."""
         # Remove punctuation and split
         words = re.findall(r'\b\w+\b', query.lower())
-        
+
         # Filter stopwords and short words
         keywords = [
-            word for word in words 
+            word for word in words
             if len(word) >= min_length and word not in self._stopwords
         ]
-        
+
         logger.debug(f"Extracted {len(keywords)} keywords: {keywords}")
         return keywords
 
@@ -179,25 +178,25 @@ class HybridSearchStrategy(ISearchStrategy):
     """
 
     def __init__(
-        self, 
-        document_service: DocumentQueryService,
-        vector_weight: float = 0.7,
-        keyword_weight: float = 0.3
+            self,
+            document_service: DocumentQueryService,
+            vector_weight: float = 0.7,
+            keyword_weight: float = 0.3
     ):
         """Initialize with document service and search weights."""
         self.document_service = document_service
         self.vector_weight = vector_weight
         self.keyword_weight = keyword_weight
-        
+
         # Initialize component strategies
         self.vector_strategy = VectorSearchStrategy(document_service)
         self.keyword_strategy = KeywordSearchStrategy(document_service)
-        
-        logger.info(f"✅ HybridSearchStrategy initialized (vector: {vector_weight}, keyword: {keyword_weight})")
+
+        logger.info(f"HybridSearchStrategy initialized (vector: {vector_weight}, keyword: {keyword_weight})")
 
     async def search(self, query: str, limit: int = 10) -> List[SearchResult]:
         """Execute hybrid search combining vector and keyword results."""
-        logger.debug(f"🔍 Hybrid search: '{query[:50]}...' (limit: {limit})")
+        logger.debug(f"Hybrid search: '{query[:50]}...' (limit: {limit})")
 
         try:
             # Execute both search strategies
@@ -206,19 +205,20 @@ class HybridSearchStrategy(ISearchStrategy):
 
             # Merge and re-score results
             merged_results = self._merge_results(vector_results, keyword_results)
-            
+
             # Sort by hybrid score and limit
             merged_results.sort(key=lambda x: x.score, reverse=True)
             final_results = merged_results[:limit]
 
-            logger.info(f"🔍 Hybrid search returned {len(final_results)} results")
+            logger.info(f"Hybrid search returned {len(final_results)} results")
             return final_results
 
         except Exception as e:
-            logger.error(f"❌ Hybrid search failed: {e}")
+            logger.error(f"Hybrid search failed: {e}")
             return []
 
-    def _merge_results(self, vector_results: List[SearchResult], keyword_results: List[SearchResult]) -> List[SearchResult]:
+    def _merge_results(self, vector_results: List[SearchResult], keyword_results: List[SearchResult]) -> List[
+        SearchResult]:
         """Merge vector and keyword results with hybrid scoring."""
         # Create a mapping of source+content to results for deduplication
         result_map = {}
@@ -250,10 +250,10 @@ class HybridSearchStrategy(ISearchStrategy):
         hybrid_results = []
         for data in result_map.values():
             hybrid_score = (
-                self.vector_weight * data['vector_score'] +
-                self.keyword_weight * data['keyword_score']
+                    self.vector_weight * data['vector_score'] +
+                    self.keyword_weight * data['keyword_score']
             )
-            
+
             # Update result with hybrid score and additional metadata
             result = data['result']
             result.score = hybrid_score
@@ -266,7 +266,7 @@ class HybridSearchStrategy(ISearchStrategy):
                     'keyword': self.keyword_weight
                 }
             })
-            
+
             hybrid_results.append(result)
 
         return hybrid_results
@@ -284,27 +284,27 @@ class SearchStrategyFactory:
 
     @staticmethod
     def create_strategy(
-        strategy_type: SearchMethod,
-        document_service: DocumentQueryService,
-        **kwargs
+            strategy_type: SearchMethod,
+            document_service: DocumentQueryService,
+            **kwargs
     ) -> ISearchStrategy:
         """Create a search strategy based on type."""
-        
+
         if strategy_type == SearchMethod.VECTOR_ONLY:
             return VectorSearchStrategy(document_service)
-        
+
         elif strategy_type == SearchMethod.KEYWORD_ONLY:
             return KeywordSearchStrategy(document_service)
-        
+
         elif strategy_type == SearchMethod.HYBRID:
             vector_weight = kwargs.get('vector_weight', 0.7)
             keyword_weight = kwargs.get('keyword_weight', 0.3)
             return HybridSearchStrategy(
-                document_service, 
+                document_service,
                 vector_weight=vector_weight,
                 keyword_weight=keyword_weight
             )
-        
+
         else:
             raise ValueError(f"Unknown search strategy type: {strategy_type}")
 

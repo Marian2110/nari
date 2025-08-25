@@ -72,7 +72,7 @@ class DocumentProcessingService:
         # Lazy-loaded vector store
         self._vector_store = None
 
-        logger.info("✅ DocumentProcessingService initialized with Docling engine")
+        logger.info("DocumentProcessingService initialized with Docling engine")
 
     def _setup_docling_converter(self) -> DocumentConverter:
         """Setup Docling converter with optimal configuration"""
@@ -105,7 +105,7 @@ class DocumentProcessingService:
             }
         )
 
-        logger.info("✅ Docling converter configured for educational content")
+        logger.info("Docling converter configured for educational content")
         return converter
 
     def _setup_chunker(self) -> HybridChunker:
@@ -115,7 +115,7 @@ class DocumentProcessingService:
             # Use default HybridChunker configuration
             # The chunker will use its built-in optimized settings
             chunker = HybridChunker()
-            logger.info("✅ HybridChunker initialized with default settings")
+            logger.info("HybridChunker initialized with default settings")
         except Exception as e:
             logger.warning(f"HybridChunker initialization failed: {e}, falling back to basic chunker")
             chunker = HybridChunker()
@@ -125,14 +125,14 @@ class DocumentProcessingService:
     def set_vector_store(self, vector_store: PostgresVectorStore):
         """Set the vector store instance (for dependency injection)"""
         self._vector_store = vector_store
-        logger.info("✅ Vector store injected into DocumentProcessingService")
+        logger.info("Vector store injected into DocumentProcessingService")
 
     @property
     def vector_store(self) -> PostgresVectorStore:
         """Get vector store connection (lazy-loaded if not injected)"""
         if self._vector_store is None:
             self._vector_store = PostgresVectorStore()
-            logger.info("✅ Lazy-loaded PostgreSQL vector store")
+            logger.info("Lazy-loaded PostgreSQL vector store")
         return self._vector_store
 
     # ==================== CORE PROCESSING METHODS ====================
@@ -149,7 +149,7 @@ class DocumentProcessingService:
         """
         file_path = Path(file_path)
 
-        logger.info(f"📄 Processing document: {file_path.name}")
+        logger.info(f"Processing document: {file_path.name}")
 
         try:
             # Convert document with Docling
@@ -160,7 +160,7 @@ class DocumentProcessingService:
                 raise ValueError(f"Document conversion failed: {conv_result.status}")
 
             if conv_result.status.name == "PARTIAL_SUCCESS":
-                logger.warning(f"⚠️ Partial conversion for {file_path.name}")
+                logger.warning(f"Partial conversion for {file_path.name}")
 
             # Apply intelligent chunking
             docling_document = conv_result.document
@@ -180,11 +180,11 @@ class DocumentProcessingService:
                     "metadata": metadata
                 })
 
-            logger.info(f"📄 Generated {len(chunks)} intelligent chunks from {file_path.name}")
+            logger.info(f"Generated {len(chunks)} intelligent chunks from {file_path.name}")
             return chunks
 
         except Exception as e:
-            logger.error(f"❌ Failed to process {file_path.name}: {e}")
+            logger.error(f"Failed to process {file_path.name}: {e}")
             raise
 
     def _build_chunk_metadata(self, chunk, file_path: Path, chunk_index: int) -> Dict[str, Any]:
@@ -343,7 +343,7 @@ class DocumentProcessingService:
         start_time = __import__('time').time()
         file_name = Path(file_path).name
 
-        logger.info(f"📄 Adding document to vector store: {file_name}")
+        logger.info(f"Adding document to vector store: {file_name}")
 
         try:
             # Process document
@@ -354,7 +354,7 @@ class DocumentProcessingService:
 
             # Generate embeddings
             texts = [chunk['page_content'] for chunk in chunks]
-            logger.info(f"🔄 Generating embeddings for {len(texts)} chunks")
+            logger.info(f"Generating embeddings for {len(texts)} chunks")
             embeddings = self._embeddings.embed_documents(texts)
 
             # Add to vector store
@@ -375,11 +375,11 @@ class DocumentProcessingService:
             }
 
             logger.info(
-                f"✅ Successfully added {file_name}: {stats['chunks_created']} chunks in {stats['processing_time_seconds']}s")
+                f"Successfully added {file_name}: {stats['chunks_created']} chunks in {stats['processing_time_seconds']}s")
             return stats
 
         except Exception as e:
-            logger.error(f"❌ Failed to add document {file_name}: {e}")
+            logger.error(f"Failed to add document {file_name}: {e}")
             raise
 
     def search_documents(self, query: str, k: int = 5, filter_content_type: Optional[str] = None) -> List[
@@ -395,7 +395,7 @@ class DocumentProcessingService:
         Returns:
             Enhanced search results
         """
-        logger.debug(f"🔍 Searching: '{query[:50]}...' (k={k}, filter={filter_content_type})")
+        logger.debug(f"Searching: '{query[:50]}...' (k={k}, filter={filter_content_type})")
 
         try:
             # Generate query embedding
@@ -432,11 +432,11 @@ class DocumentProcessingService:
                 if len(filtered_results) >= k:
                     break
 
-            logger.debug(f"🔍 Returning {len(filtered_results)} search results")
+            logger.debug(f"Returning {len(filtered_results)} search results")
             return filtered_results
 
         except Exception as e:
-            logger.error(f"❌ Search failed: {e}")
+            logger.error(f"Search failed: {e}")
             raise
 
     def _build_context_string(self, metadata: Dict) -> str:
@@ -512,21 +512,21 @@ class DocumentProcessingService:
             if hasattr(self.vector_store, 'get_documents_summary_aggregated'):
                 try:
                     result = self.vector_store.get_documents_summary_aggregated()
-                    logger.info(f"📁 Listed {len(result)} processed documents (optimized)")
+                    logger.info(f"Listed {len(result)} processed documents (optimized)")
                     return result
                 except Exception as e:
                     logger.warning(f"Optimized document listing failed, falling back to old method: {e}")
-            
+
             # Fallback to old method if optimized fails
             all_docs = self.vector_store.get_all_documents()
             doc_stats = self._build_document_stats(all_docs)
             result = self._finalize_document_stats(doc_stats)
 
-            logger.info(f"📁 Listed {len(result)} processed documents (fallback method)")
+            logger.info(f"Listed {len(result)} processed documents (fallback method)")
             return result
 
         except Exception as e:
-            logger.error(f"❌ Failed to list documents: {e}")
+            logger.error(f"Failed to list documents: {e}")
             raise
 
     def _build_document_stats(self, all_docs: List[Dict]) -> Dict[str, Dict]:
@@ -621,20 +621,20 @@ class DocumentProcessingService:
         try:
             # Delete from vector store
             deleted_count = self.vector_store.delete_documents_by_source([source_name])
-            logger.info(f"🗑️ Deleted {deleted_count} chunks from vector store for {source_name}")
-            
+            logger.info(f"Deleted {deleted_count} chunks from vector store for {source_name}")
+
             # Also try to delete the corresponding blob from Azure Storage
             blob_deleted = self._delete_blob_if_exists(source_name)
             if blob_deleted:
-                logger.info(f"🗑️ Also deleted blob '{source_name}' from Azure Storage")
+                logger.info(f"Also deleted blob '{source_name}' from Azure Storage")
             else:
-                logger.debug(f"ℹ️ No blob found or blob deletion failed for '{source_name}'")
-            
+                logger.debug(f"No blob found or blob deletion failed for '{source_name}'")
+
             return deleted_count
         except Exception as e:
-            logger.error(f"❌ Failed to delete document {source_name}: {e}")
+            logger.error(f"Failed to delete document {source_name}: {e}")
             raise
-    
+
     def _delete_blob_if_exists(self, blob_name: str) -> bool:
         """Try to delete a blob from Azure Storage if it exists"""
         try:
@@ -642,13 +642,13 @@ class DocumentProcessingService:
                 settings.AZURE_STORAGE_CONNECTION_STRING,
                 settings.AZURE_STORAGE_CONTAINER_NAME
             )
-            
+
             if not blob_manager.is_available():
                 logger.debug("Azure Blob Storage not available, skipping blob deletion")
                 return False
-            
+
             return blob_manager.delete_blob(blob_name)
-            
+
         except Exception as e:
             logger.debug(f"Could not delete blob '{blob_name}': {e}")
             return False
@@ -660,11 +660,11 @@ class DocumentProcessingService:
             if hasattr(self.vector_store, 'get_statistics_aggregated'):
                 try:
                     stats = self.vector_store.get_statistics_aggregated()
-                    logger.info(f"📊 Generated optimized statistics for {stats['total_documents']} documents")
+                    logger.info(f"Generated optimized statistics for {stats['total_documents']} documents")
                     return stats
                 except Exception as e:
                     logger.warning(f"Optimized statistics failed, falling back to old method: {e}")
-            
+
             # Fallback to old method if optimized fails
             all_docs = self.vector_store.get_all_documents()
 
@@ -708,11 +708,11 @@ class DocumentProcessingService:
                     stats['total_chunks'] / stats['total_documents']
                 ))
 
-            logger.info(f"📊 Generated statistics for {stats['total_documents']} documents (fallback method)")
+            logger.info(f"Generated statistics for {stats['total_documents']} documents (fallback method)")
             return stats
 
         except Exception as e:
-            logger.error(f"❌ Failed to generate statistics: {e}")
+            logger.error(f"Failed to generate statistics: {e}")
             raise
 
     # ==================== BLOB STORAGE INTEGRATION ====================
@@ -732,7 +732,7 @@ class DocumentProcessingService:
             return blob_manager.list_blobs(prefix)
 
         except Exception as e:
-            logger.error(f"❌ Failed to list blobs: {e}")
+            logger.error(f"Failed to list blobs: {e}")
             return []
 
     def upload_blob(self, file_path: str, blob_name: str = None) -> bool:
@@ -758,7 +758,7 @@ class DocumentProcessingService:
             return blob_manager.upload_blob(file_path, blob_name)
 
         except Exception as e:
-            logger.error(f"❌ Failed to upload {file_path}: {e}")
+            logger.error(f"Failed to upload {file_path}: {e}")
             return False
 
     def download_blob_to_temp(self, blob_name: str) -> str:
@@ -775,7 +775,7 @@ class DocumentProcessingService:
             return blob_manager.download_to_temp(blob_name)
 
         except Exception as e:
-            logger.error(f"❌ Failed to download blob {blob_name}: {e}")
+            logger.error(f"Failed to download blob {blob_name}: {e}")
             raise
 
     def delete_blob(self, blob_name: str) -> bool:
@@ -800,7 +800,7 @@ class DocumentProcessingService:
             return blob_manager.delete_blob(blob_name)
 
         except Exception as e:
-            logger.error(f"❌ Failed to delete blob {blob_name}: {e}")
+            logger.error(f"Failed to delete blob {blob_name}: {e}")
             return False
 
     def process_blob(self, blob_name: str) -> Dict[str, Any]:
@@ -829,7 +829,7 @@ class DocumentProcessingService:
                     os.unlink(temp_path)
 
         except Exception as e:
-            logger.error(f"❌ Failed to process blob {blob_name}: {e}")
+            logger.error(f"Failed to process blob {blob_name}: {e}")
             raise
 
 
@@ -912,7 +912,7 @@ class AzureOpenAIEmbeddingsCustom(Embeddings):
             batch_embeddings = self._process_single_batch(batch_texts, batch_num, total_batches)
             all_embeddings.extend(batch_embeddings)
 
-        logger.info(f"✅ Successfully generated {len(all_embeddings)} embeddings across {total_batches} batches")
+        logger.info(f"Successfully generated {len(all_embeddings)} embeddings across {total_batches} batches")
         return all_embeddings
 
     def _process_single_batch(self, batch_texts: List[str], batch_num: int, total_batches: int) -> List[List[float]]:
@@ -926,11 +926,11 @@ class AzureOpenAIEmbeddingsCustom(Embeddings):
                 model=self.deployment
             )
             batch_embeddings = [item.embedding for item in response.data]
-            logger.info(f"✅ Batch {batch_num}/{total_batches} completed ({len(batch_embeddings)} embeddings)")
+            logger.info(f"Batch {batch_num}/{total_batches} completed ({len(batch_embeddings)} embeddings)")
             return batch_embeddings
 
         except Exception as batch_error:
-            logger.error(f"❌ Batch {batch_num} failed: {batch_error}")
+            logger.error(f"Batch {batch_num} failed: {batch_error}")
             return self._retry_batch_on_rate_limit(batch_texts, batch_num, batch_error)
 
     def _retry_batch_on_rate_limit(self, batch_texts: List[str], batch_num: int, batch_error: Exception) -> List[
@@ -947,10 +947,10 @@ class AzureOpenAIEmbeddingsCustom(Embeddings):
                     model=self.deployment
                 )
                 batch_embeddings = [item.embedding for item in response.data]
-                logger.info(f"✅ Batch {batch_num} retry succeeded")
+                logger.info(f"Batch {batch_num} retry succeeded")
                 return batch_embeddings
             except Exception as retry_error:
-                logger.error(f"❌ Batch {batch_num} retry failed: {retry_error}")
+                logger.error(f"Batch {batch_num} retry failed: {retry_error}")
                 raise retry_error
         else:
             raise batch_error
@@ -1049,11 +1049,11 @@ class BlobStorageManager:
             with open(file_path, "rb") as data:
                 blob_client.upload_blob(data, overwrite=True)
 
-            logger.info(f"✅ Successfully uploaded {file_path.name} to blob storage as '{blob_name}'")
+            logger.info(f"Successfully uploaded {file_path.name} to blob storage as '{blob_name}'")
             return True
 
         except Exception as e:
-            logger.error(f"❌ Failed to upload {file_path.name} to blob storage: {e}")
+            logger.error(f"Failed to upload {file_path.name} to blob storage: {e}")
             return False
 
     def download_to_temp(self, blob_name: str) -> str:
@@ -1101,11 +1101,11 @@ class BlobStorageManager:
             )
 
             blob_client.delete_blob()
-            logger.info(f"🗑️ Successfully deleted blob '{blob_name}'")
+            logger.info(f"Successfully deleted blob '{blob_name}'")
             return True
 
         except Exception as e:
-            logger.error(f"❌ Failed to delete blob '{blob_name}': {e}")
+            logger.error(f"Failed to delete blob '{blob_name}': {e}")
             return False
 
 

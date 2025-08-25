@@ -55,19 +55,19 @@ class PostgresVectorStore:
                 conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
                 conn.commit()
 
-                logger.info("✅ pgvector extension enabled successfully")
+                logger.info("pgvector extension enabled successfully")
 
             # Create tables
             Base.metadata.create_all(self.engine)
-            logger.info("✅ Vector store tables created successfully")
-            
+            logger.info("Vector store tables created successfully")
+
             # Create HNSW index on embedding column for fast vector similarity search
             self._create_vector_index()
 
         except Exception as e:
-            logger.error(f"❌ Error initializing PostgreSQL vector store: {e}")
+            logger.error(f"Error initializing PostgreSQL vector store: {e}")
             raise
-    
+
     def _create_vector_index(self):
         """Create HNSW index on embedding column for optimized vector similarity search"""
         try:
@@ -76,26 +76,26 @@ class PostgresVectorStore:
                 index_check = conn.execute(text(
                     "SELECT 1 FROM pg_indexes WHERE indexname = 'documents_embedding_hnsw_idx'"
                 )).fetchone()
-                
+
                 if not index_check:
-                    logger.info("🚀 Creating HNSW index on embedding column - this may take a few minutes for large datasets...")
-                    
+                    logger.info(
+                        "Creating HNSW index on embedding column - this may take a few minutes for large datasets...")
+
                     # Create HNSW index optimized for cosine distance
                     # m=16, ef_construction=64 are good balanced values for most use cases
-                    # Note: Removed CONCURRENTLY to work within transaction
                     conn.execute(text(
                         "CREATE INDEX documents_embedding_hnsw_idx "
                         "ON documents USING hnsw (embedding vector_cosine_ops) "
                         "WITH (m = 16, ef_construction = 64);"
                     ))
                     conn.commit()
-                    
-                    logger.info("✅ HNSW index created successfully - vector searches should be much faster now!")
+
+                    logger.info("HNSW index created successfully - vector searches should be much faster now!")
                 else:
-                    logger.info("✅ HNSW index already exists")
-                    
+                    logger.info("HNSW index already exists")
+
         except Exception as e:
-            logger.warning(f"⚠️ Could not create HNSW index (this is optional but improves performance): {e}")
+            logger.warning(f"Could not create HNSW index (this is optional but improves performance): {e}")
             # Don't raise - the service can still work without the index, just slower
 
     def add_documents(self, documents: List[Dict[str, Any]], embeddings: List[List[float]]):
@@ -129,10 +129,10 @@ class PostgresVectorStore:
                 session.add_all(db_documents)
                 session.commit()
 
-                logger.info(f"✅ Added {len(db_documents)} documents to PostgreSQL vector store")
+                logger.info(f"Added {len(db_documents)} documents to PostgreSQL vector store")
 
         except Exception as e:
-            logger.error(f"❌ Error adding documents to vector store: {e}")
+            logger.error(f"Error adding documents to vector store: {e}")
             raise
 
     def similarity_search_with_relevance_scores(self,
@@ -192,11 +192,11 @@ class PostgresVectorStore:
 
                     documents.append((doc_dict, row.similarity_score))
 
-                logger.debug(f"🔍 Found {len(documents)} similar documents in PostgreSQL vector store")
+                logger.debug(f"Found {len(documents)} similar documents in PostgreSQL vector store")
                 return documents
 
         except Exception as e:
-            logger.error(f"❌ Error searching vector store: {e}")
+            logger.error(f"Error searching vector store: {e}")
             raise
 
     def get_all_documents(self) -> List[Dict[str, Any]]:
@@ -235,11 +235,11 @@ class PostgresVectorStore:
 
                     result.append(doc_dict)
 
-                logger.info(f"📁 Retrieved {len(result)} chunks from PostgreSQL vector store")
+                logger.info(f"Retrieved {len(result)} chunks from PostgreSQL vector store")
                 return result
 
         except Exception as e:
-            logger.error(f"❌ Error retrieving documents: {e}")
+            logger.error(f"Error retrieving documents: {e}")
             raise
 
     def delete_documents_by_source(self, sources: List[str]) -> int:
@@ -259,11 +259,11 @@ class PostgresVectorStore:
 
                 session.commit()
 
-                logger.info(f"🗑️ Deleted {deleted_count} documents from PostgreSQL vector store")
+                logger.info(f"Deleted {deleted_count} documents from PostgreSQL vector store")
                 return deleted_count
 
         except Exception as e:
-            logger.error(f"❌ Error deleting documents: {e}")
+            logger.error(f"Error deleting documents: {e}")
             raise
 
     def get_document_count(self) -> int:
@@ -278,9 +278,9 @@ class PostgresVectorStore:
                 return count
 
         except Exception as e:
-            logger.error(f"❌ Error getting document count: {e}")
+            logger.error(f"Error getting document count: {e}")
             raise
-    
+
     def get_statistics_aggregated(self) -> Dict[str, Any]:
         """Get document statistics using SQL aggregations (optimized)
         
@@ -294,48 +294,47 @@ class PostgresVectorStore:
             with self.SessionLocal() as session:
                 # Get basic counts with SQL aggregation using regex for robust JSON matching
                 basic_stats_query = text("""
-                    SELECT 
-                        COUNT(DISTINCT metadata_source) as total_documents,
-                        COUNT(*) as total_chunks,
-                        COUNT(DISTINCT CASE 
-                            WHEN metadata_json ~ '"has_tables"\s*:\s*(true|True)'
-                            THEN metadata_source END) as documents_with_tables,
-                        COUNT(DISTINCT CASE 
-                            WHEN metadata_json ~ '"has_formulas"\s*:\s*(true|True)'
-                            THEN metadata_source END) as documents_with_formulas
-                    FROM documents
-                """)
-                
+                                         SELECT COUNT(DISTINCT metadata_source)                  as total_documents,
+                                                COUNT(*)                                         as total_chunks,
+                                                COUNT(DISTINCT CASE
+                                                                   WHEN metadata_json ~ '"has_tables"\s*:\s*(true|True)'
+                                                                       THEN metadata_source END) as documents_with_tables,
+                                                COUNT(DISTINCT CASE
+                                                                   WHEN metadata_json ~ '"has_formulas"\s*:\s*(true|True)'
+                                                                       THEN metadata_source END) as documents_with_formulas
+                                         FROM documents
+                                         """)
+
                 basic_result = session.execute(basic_stats_query).fetchone()
-                
+
                 # Get content type distribution
                 content_type_query = text("""
-                    SELECT 
-                        COALESCE(
-                            CASE 
-                                WHEN metadata_json LIKE '%"content_type": "%'
-                                THEN SPLIT_PART(SPLIT_PART(metadata_json, '"content_type": "', 2), '"', 1)
-                                ELSE 'text'
-                            END, 'unknown'
-                        ) as content_type,
-                        COUNT(*) as count
-                    FROM documents 
-                    GROUP BY content_type
-                """)
-                
+                                          SELECT COALESCE(
+                                                         CASE
+                                                             WHEN metadata_json LIKE '%"content_type": "%'
+                                                                 THEN SPLIT_PART(
+                                                                     SPLIT_PART(metadata_json, '"content_type": "', 2),
+                                                                     '"', 1)
+                                                             ELSE 'text'
+                                                             END, 'unknown'
+                                                 )        as content_type,
+                                                 COUNT(*) as count
+                                          FROM documents
+                                          GROUP BY content_type
+                                          """)
+
                 content_type_result = session.execute(content_type_query).fetchall()
-                
+
                 # Get file type distribution  
                 file_type_query = text("""
-                    SELECT 
-                        COALESCE(metadata_file_type, 'unknown') as file_type,
-                        COUNT(*) as count
-                    FROM documents 
-                    GROUP BY metadata_file_type
-                """)
-                
+                                       SELECT COALESCE(metadata_file_type, 'unknown') as file_type,
+                                              COUNT(*)                                as count
+                                       FROM documents
+                                       GROUP BY metadata_file_type
+                                       """)
+
                 file_type_result = session.execute(file_type_query).fetchall()
-                
+
                 # Build response
                 stats = {
                     "total_documents": basic_result.total_documents or 0,
@@ -346,22 +345,23 @@ class PostgresVectorStore:
                     "file_type_distribution": {row.file_type: row.count for row in file_type_result},
                     "average_chunks_per_document": 0
                 }
-                
+
                 # Calculate average
                 if stats["total_documents"] > 0:
                     stats["average_chunks_per_document"] = int(round(
                         stats["total_chunks"] / stats["total_documents"]
                     ))
-                
-                logger.info(f"📊 Generated aggregated statistics: {stats['total_documents']} docs, {stats['total_chunks']} chunks")
+
+                logger.info(
+                    f"Generated aggregated statistics: {stats['total_documents']} docs, {stats['total_chunks']} chunks")
                 return stats
-                
+
         except Exception as e:
-            logger.error(f"❌ Error getting aggregated statistics: {e}")
+            logger.error(f"Error getting aggregated statistics: {e}")
             # Fallback to old method if SQL aggregation fails
             logger.warning("Falling back to old statistics method")
             raise
-    
+
     def get_documents_summary_aggregated(self) -> List[Dict[str, Any]]:
         """Get document list using SQL aggregations (optimized)
         
@@ -375,57 +375,59 @@ class PostgresVectorStore:
             with self.SessionLocal() as session:
                 # Get document summaries with aggregated chunk statistics
                 documents_query = text("""
-                    SELECT 
-                        metadata_source as source,
-                        metadata_file_type as file_type,
-                        COUNT(*) as chunk_count,
-                        MIN(created_at) as created_at,
-                        -- Aggregate content types
-                        STRING_AGG(DISTINCT 
-                            CASE 
-                                WHEN metadata_json ~ '"content_type"\s*:\s*"([^"]+)"'
-                                THEN SUBSTRING(metadata_json FROM '"content_type"\s*:\s*"([^"]+)"')
-                                ELSE 'text'
-                            END, 
-                            ',' ORDER BY 
-                            CASE 
-                                WHEN metadata_json ~ '"content_type"\s*:\s*"([^"]+)"'
-                                THEN SUBSTRING(metadata_json FROM '"content_type"\s*:\s*"([^"]+)"')
-                                ELSE 'text'
-                            END
-                        ) as content_types,
-                        -- Aggregate page numbers (simplified)
-                        MIN(
-                            CASE 
-                                WHEN metadata_json ~ '"pages"\s*:\s*\[([0-9,\s]+)\]'
-                                THEN CAST(SUBSTRING(metadata_json FROM '"pages"\s*:\s*\[([0-9]+)') AS INTEGER)
-                                ELSE 1
-                            END
-                        ) as min_page,
-                        MAX(
-                            CASE 
-                                WHEN metadata_json ~ '"pages"\s*:\s*\[([0-9,\s]+)\]'
-                                THEN CAST(COALESCE(NULLIF(SUBSTRING(metadata_json FROM '"pages"\s*:\s*\[[0-9,\s]*([0-9]+)\s*\]'), ''), '1') AS INTEGER)
-                                ELSE 1
-                            END
-                        ) as max_page,
-                        -- Check for special features
-                        BOOL_OR(metadata_json ~ '"has_tables"\s*:\s*(true|True)') as has_tables,
-                        BOOL_OR(metadata_json ~ '"has_formulas"\s*:\s*(true|True)') as has_formulas
-                    FROM documents 
-                    WHERE metadata_source IS NOT NULL AND metadata_source != ''
-                    GROUP BY metadata_source, metadata_file_type
-                    ORDER BY MIN(created_at) DESC
-                """)
-                
+                                       SELECT metadata_source                                             as source,
+                                              metadata_file_type                                          as file_type,
+                                              COUNT(*)                                                    as chunk_count,
+                                              MIN(created_at)                                             as created_at,
+                                              -- Aggregate content types
+                                              STRING_AGG(DISTINCT
+                                                         CASE
+                                                             WHEN metadata_json ~ '"content_type"\s*:\s*"([^"]+)"'
+                                                                 THEN SUBSTRING(metadata_json FROM '"content_type"\s*:\s*"([^"]+)"')
+                                                             ELSE 'text'
+                                                             END,
+                                                         ',' ORDER BY
+                                                             CASE
+                                                                 WHEN metadata_json ~ '"content_type"\s*:\s*"([^"]+)"'
+                                                                     THEN SUBSTRING(metadata_json FROM '"content_type"\s*:\s*"([^"]+)"')
+                                                                 ELSE 'text'
+                                                                 END
+                                              )                                                           as content_types,
+                                              -- Aggregate page numbers (simplified)
+                                              MIN(
+                                                      CASE
+                                                          WHEN metadata_json ~ '"pages"\s*:\s*\[([0-9,\s]+)\]'
+                                                              THEN CAST(SUBSTRING(metadata_json FROM '"pages"\s*:\s*\[([0-9]+)') AS INTEGER)
+                                                          ELSE 1
+                                                          END
+                                              )                                                           as min_page,
+                                              MAX(
+                                                      CASE
+                                                          WHEN metadata_json ~ '"pages"\s*:\s*\[([0-9,\s]+)\]'
+                                                              THEN CAST(COALESCE(NULLIF(
+                                                                                         SUBSTRING(metadata_json FROM '"pages"\s*:\s*\[[0-9,\s]*([0-9]+)\s*\]'),
+                                                                                         ''), '1') AS INTEGER)
+                                                          ELSE 1
+                                                          END
+                                              )                                                           as max_page,
+                                              -- Check for special features
+                                              BOOL_OR(metadata_json ~ '"has_tables"\s*:\s*(true|True)')   as has_tables,
+                                              BOOL_OR(metadata_json ~ '"has_formulas"\s*:\s*(true|True)') as has_formulas
+                                       FROM documents
+                                       WHERE metadata_source IS NOT NULL
+                                         AND metadata_source != ''
+                                       GROUP BY metadata_source, metadata_file_type
+                                       ORDER BY MIN(created_at) DESC
+                                       """)
+
                 results = session.execute(documents_query).fetchall()
-                
+
                 # Build document list
                 documents = []
                 for row in results:
                     # Parse content types
                     content_types = [ct.strip() for ct in (row.content_types or 'text').split(',') if ct.strip()]
-                    
+
                     # Build pages list
                     pages = []
                     if row.min_page and row.max_page:
@@ -433,7 +435,7 @@ class PostgresVectorStore:
                             pages = [row.min_page]
                         else:
                             pages = list(range(row.min_page, row.max_page + 1))
-                    
+
                     document = {
                         'source': row.source,
                         'file_type': row.file_type or 'unknown',
@@ -446,11 +448,11 @@ class PostgresVectorStore:
                         'created_at': row.created_at
                     }
                     documents.append(document)
-                
-                logger.info(f"📁 Retrieved {len(documents)} document summaries using SQL aggregation")
+
+                logger.info(f"Retrieved {len(documents)} document summaries using SQL aggregation")
                 return documents
-                
+
         except Exception as e:
-            logger.error(f"❌ Error getting document summaries: {e}")
+            logger.error(f"Error getting document summaries: {e}")
             logger.warning("Falling back to old document listing method")
             raise

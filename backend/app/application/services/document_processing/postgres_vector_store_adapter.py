@@ -18,7 +18,7 @@ class PostgresVectorStoreAdapter(IVectorStoreService):
     This allows the existing PostgresVectorStore to work with the new interface
     without modification, following the Open/Closed Principle.
     """
-    
+
     def __init__(self, postgres_vector_store: PostgresVectorStore = None):
         """
         Initialize the adapter with a PostgresVectorStore instance.
@@ -27,8 +27,8 @@ class PostgresVectorStoreAdapter(IVectorStoreService):
             postgres_vector_store: The PostgresVectorStore to adapt
         """
         self._vector_store = postgres_vector_store or PostgresVectorStore()
-        logger.info("✅ PostgresVectorStoreAdapter initialized")
-    
+        logger.info("PostgresVectorStoreAdapter initialized")
+
     def add_documents(self, documents: List[Dict[str, Any]], embeddings: List[List[float]]) -> None:
         """
         Add documents with embeddings to vector store.
@@ -39,11 +39,11 @@ class PostgresVectorStoreAdapter(IVectorStoreService):
         """
         try:
             self._vector_store.add_documents(documents, embeddings)
-            logger.debug(f"✅ Added {len(documents)} documents to vector store")
+            logger.debug(f"Added {len(documents)} documents to vector store")
         except Exception as e:
-            logger.error(f"❌ Failed to add documents to vector store: {e}")
+            logger.error(f"Failed to add documents to vector store: {e}")
             raise
-    
+
     def get_all_documents(self) -> List[Dict[str, Any]]:
         """
         Get all documents from vector store.
@@ -54,9 +54,9 @@ class PostgresVectorStoreAdapter(IVectorStoreService):
         try:
             return self._vector_store.get_all_documents()
         except Exception as e:
-            logger.error(f"❌ Failed to get all documents from vector store: {e}")
+            logger.error(f"Failed to get all documents from vector store: {e}")
             raise
-    
+
     def delete_documents_by_source(self, sources: List[str]) -> int:
         """
         Delete all documents from specified sources.
@@ -70,12 +70,12 @@ class PostgresVectorStoreAdapter(IVectorStoreService):
         try:
             return self._vector_store.delete_documents_by_source(sources)
         except Exception as e:
-            logger.error(f"❌ Failed to delete documents by source: {e}")
+            logger.error(f"Failed to delete documents by source: {e}")
             raise
-    
-    def similarity_search_with_relevance_scores(self, 
-                                               query_embedding: List[float], 
-                                               k: int = 5) -> List[tuple]:
+
+    def similarity_search_with_relevance_scores(self,
+                                                query_embedding: List[float],
+                                                k: int = 5) -> List[tuple]:
         """
         Similarity search with relevance scores.
         
@@ -89,9 +89,9 @@ class PostgresVectorStoreAdapter(IVectorStoreService):
         try:
             return self._vector_store.similarity_search_with_relevance_scores(query_embedding, k=k)
         except Exception as e:
-            logger.error(f"❌ Failed to perform similarity search: {e}")
+            logger.error(f"Failed to perform similarity search: {e}")
             raise
-    
+
     @property
     def wrapped_store(self) -> PostgresVectorStore:
         """

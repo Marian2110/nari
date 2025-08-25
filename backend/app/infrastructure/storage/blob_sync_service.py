@@ -26,7 +26,7 @@ class BlobSyncService:
         Returns:
             Set of processed blob names
         """
-        logger.debug(f"🔄 Retrieving processed blobs from vector store")
+        logger.debug(f"Retrieving processed blobs from vector store")
         processed_blobs = set()
 
         try:
@@ -36,10 +36,10 @@ class BlobSyncService:
                 for metadata in results['metadatas']:
                     if metadata and 'source' in metadata:
                         processed_blobs.add(metadata['source'])
-                        
-            logger.debug(f"🔄 Found {len(processed_blobs)} already processed documents in vector store")
+
+            logger.debug(f"Found {len(processed_blobs)} already processed documents in vector store")
         except Exception as e:
-            logger.error(f"❌ Error getting processed blobs: {str(e)}")
+            logger.error(f"Error getting processed blobs: {str(e)}")
 
         return processed_blobs
 
@@ -52,10 +52,10 @@ class BlobSyncService:
         Returns:
             Dictionary with synchronisation results
         """
-        logger.info(f"🔄 Starting blob synchronization with prefix: '{prefix or 'None'}'")
-        
+        logger.info(f"Starting blob synchronization with prefix: '{prefix or 'None'}'")
+
         all_blobs = self.document_service.list_blobs(prefix)
-        logger.info(f"🔄 Found {len(all_blobs)} total blobs in storage")
+        logger.info(f"Found {len(all_blobs)} total blobs in storage")
 
         processed_blobs = self.get_processed_blobs()
 
@@ -64,23 +64,25 @@ class BlobSyncService:
             blob_name = blob_info["name"]
             if blob_name not in processed_blobs and blob_name.split('/')[-1] not in processed_blobs:
                 blobs_to_process.append(blob_name)
-                
-        logger.info(f"🔄 Identified {len(blobs_to_process)} new blobs to process (skipping {len(processed_blobs)} already processed)")
+
+        logger.info(
+            f"Identified {len(blobs_to_process)} new blobs to process (skipping {len(processed_blobs)} already processed)")
 
         processed = []
         failed = []
 
         for i, blob_name in enumerate(blobs_to_process, 1):
             try:
-                logger.info(f"🔄 Processing blob {i}/{len(blobs_to_process)}: '{blob_name}'")
+                logger.info(f"Processing blob {i}/{len(blobs_to_process)}: '{blob_name}'")
                 self.document_service.process_blob(blob_name)
                 processed.append(blob_name)
-                logger.info(f"✅ Successfully processed blob {i}/{len(blobs_to_process)}: '{blob_name}'")
+                logger.info(f"Successfully processed blob {i}/{len(blobs_to_process)}: '{blob_name}'")
             except Exception as e:
-                logger.error(f"❌ Failed to process blob {i}/{len(blobs_to_process)} '{blob_name}': {str(e)}")
+                logger.error(f"Failed to process blob {i}/{len(blobs_to_process)} '{blob_name}': {str(e)}")
                 failed.append({"name": blob_name, "error": str(e)})
-                
-        logger.info(f"🔄 Synchronization completed: {len(processed)} processed, {len(failed)} failed, {len(processed_blobs)} skipped")
+
+        logger.info(
+            f"Synchronization completed: {len(processed)} processed, {len(failed)} failed, {len(processed_blobs)} skipped")
 
         return {
             "new_documents": len(processed),

@@ -5,8 +5,8 @@ Provides educational patterns and persona-specific context.
 import logging
 from typing import Dict
 
-from app.domain.interfaces.query_processing_interfaces import IEducationalContextProvider
 from app.domain.config.cross_lingual_config import EducationalContext
+from app.domain.interfaces.query_processing_interfaces import IEducationalContextProvider
 
 logger = logging.getLogger(__name__)
 
@@ -21,8 +21,8 @@ class DefaultEducationalContextProvider(IEducationalContextProvider):
         """Initialize with predefined educational patterns."""
         self._educational_patterns = EducationalContext.EDUCATIONAL_PATTERNS
         self._persona_context = EducationalContext.PERSONA_CONTEXT
-        
-        logger.info("✅ DefaultEducationalContextProvider initialized")
+
+        logger.info("DefaultEducationalContextProvider initialized")
 
     def get_educational_patterns(self) -> Dict[str, str]:
         """Get educational query patterns and their enhancements."""
@@ -44,8 +44,8 @@ class AdaptiveEducationalContextProvider(IEducationalContextProvider):
         self.base_provider = base_provider or DefaultEducationalContextProvider()
         self._custom_patterns = {}
         self._custom_persona_context = {}
-        
-        logger.info("✅ AdaptiveEducationalContextProvider initialized")
+
+        logger.info("AdaptiveEducationalContextProvider initialized")
 
     def get_educational_patterns(self) -> Dict[str, str]:
         """Get combined base and custom patterns."""
@@ -58,7 +58,7 @@ class AdaptiveEducationalContextProvider(IEducationalContextProvider):
         # Check custom context first
         if persona in self._custom_persona_context:
             return self._custom_persona_context[persona]
-        
+
         return self.base_provider.get_persona_context(persona)
 
     def add_custom_pattern(self, pattern: str, enhancement: str) -> None:

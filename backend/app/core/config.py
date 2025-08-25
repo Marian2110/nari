@@ -16,7 +16,7 @@ class Settings(BaseModel):
     DEBUG: bool = os.getenv("DEBUG", "False").lower() == "true"
     API_PREFIX: str = "/api/v1"
     UVICORN_RELOAD: bool = os.getenv("UVICORN_RELOAD", "false").lower() == "true"
-    
+
     # Database connection pooling settings
     SQLALCHEMY_ENGINE_OPTIONS: dict = {
         'pool_size': int(os.getenv("DB_POOL_SIZE", "10")),
@@ -50,8 +50,7 @@ class Settings(BaseModel):
 
     # PostgreSQL settings
     DATABASE_URL: str = os.getenv("DATABASE_URL")
-    DATABASE_URL_ASYNC: str = os.getenv("DATABASE_URL_ASYNC", DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://") if DATABASE_URL else "")
-    
+
     # Redis Cache settings (local development + Azure Cache for Redis)
     REDIS_HOST: str = os.getenv("REDIS_HOST", "localhost")
     REDIS_PORT: int = int(os.getenv("REDIS_PORT", "6379"))
@@ -60,7 +59,6 @@ class Settings(BaseModel):
     REDIS_SSL: bool = os.getenv("REDIS_SSL", "false").lower() == "true"
     REDIS_DB: int = int(os.getenv("REDIS_DB", "0"))
     CACHE_TTL_SECONDS: int = int(os.getenv("CACHE_TTL_SECONDS", str(7 * 24 * 3600)))  # 7 days default
-
 
     class Config:
         env_file = ".env"

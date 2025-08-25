@@ -21,7 +21,8 @@ class QueryRewriter:
         self.model = settings.AZURE_OPENAI_DEPLOYMENT_NAME
         self.temperature = settings.QUERY_REWRITE_TEMPERATURE
 
-    def _build_prompt(self, user_text: str, recent_chat: List[Dict], last_citations: List[str], persona: str) -> List[Dict]:
+    def _build_prompt(self, user_text: str, recent_chat: List[Dict], last_citations: List[str], persona: str) -> List[
+        Dict]:
         convo_lines = []
         for turn in recent_chat[-settings.QUERY_REWRITE_MAX_HISTORY_TURNS * 2:]:
             # Handle different formats of chat history
@@ -32,12 +33,12 @@ class QueryRewriter:
                 # Fallback for string format
                 role = "user"
                 text = str(turn)[:400]
-            
+
             prefix = "USER" if role == "user" else "ASSISTANT"
             convo_lines.append(f"{prefix}: {text}")
-        
+
         convo = "\n".join(convo_lines[-6:])
-        
+
         # Handle document citations safely
         if last_citations and len(last_citations) > 0:
             # Extract just filenames if they're dict objects
@@ -50,7 +51,7 @@ class QueryRewriter:
             docs = ", ".join(doc_names)
         else:
             docs = "(niciun document specific)"
-        
+
         # Define persona-specific context
         persona_contexts = {
             'elev': {
@@ -81,10 +82,10 @@ class QueryRewriter:
                 ]
             }
         }
-        
+
         current_persona = persona_contexts.get(persona, persona_contexts['elev'])
         examples_text = "\n".join([f"  {ex}" for ex in current_persona['examples']])
-        
+
         sys = (
             "Ești un expert în transformarea întrebărilor vage în întrebări specifice și clare pentru căutare în documente educaționale. "
             "Analizează conversația și transformă întrebarea utilizatorului într-o întrebare completă, detaliată și specifică. "
@@ -92,7 +93,7 @@ class QueryRewriter:
             f"Utilizatorul este {current_persona['role_desc']}, deci întrebarea trebuie formulată {current_persona['perspective']}. "
             "Folosește contextul conversației pentru a înțelege despre ce subiect vorbește utilizatorul și completează întrebarea cu informații specifice pentru rolul său."
         )
-        
+
         user = (
             f"ROLUL UTILIZATORULUI: {persona.upper()} - {current_persona['role_desc']}\n\n"
             f"CONTEXT CONVERSAȚIE:\n{convo}\n\n"
@@ -103,7 +104,7 @@ class QueryRewriter:
             f"Exemple de transformări corecte pentru rolul de {persona}:\n{examples_text}\n\n"
             "Returnează DOAR întrebarea rescrisă, fără explicații suplimentare:"
         )
-        
+
         return [
             {"role": "system", "content": sys},
             {"role": "user", "content": user}
@@ -112,12 +113,12 @@ class QueryRewriter:
     def rewrite(self, user_text: str, recent_chat: List[Dict], last_citations: List[str], persona: str) -> str:
         if not persona:
             raise ValueError("Persona parameter is mandatory for query rewriting")
-            
+
         try:
             messages = self._build_prompt(user_text, recent_chat or [], last_citations or [], persona)
-            
-            logger.debug(f"🔄 Query rewriter attempting to enhance: '{user_text}' for persona '{persona}'")
-            
+
+            logger.debug(f"Query rewriter attempting to enhance: '{user_text}' for persona '{persona}'")
+
             resp = self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,

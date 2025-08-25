@@ -4,11 +4,11 @@ Handles only caching logic for translations.
 """
 import logging
 import time
-from typing import Optional, Dict, Any
 from collections import OrderedDict
+from typing import Optional, Dict, Any
 
-from app.domain.interfaces.translation_interfaces import ICacheManager, Language
 from app.domain.config.cross_lingual_config import CacheConfiguration
+from app.domain.interfaces.translation_interfaces import ICacheManager, Language
 
 logger = logging.getLogger(__name__)
 
@@ -30,8 +30,8 @@ class InMemoryTranslationCache(ICacheManager):
         self._cache: OrderedDict[str, Dict[str, Any]] = OrderedDict()
         self._max_size = config.max_size
         self._default_ttl = config.default_ttl
-        
-        logger.info(f"✅ InMemoryTranslationCache initialized (max_size: {self._max_size}, ttl: {self._default_ttl}s)")
+
+        logger.info(f"InMemoryTranslationCache initialized (max_size: {self._max_size}, ttl: {self._default_ttl}s)")
 
     def get(self, key: str) -> Optional[str]:
         """
@@ -48,7 +48,7 @@ class InMemoryTranslationCache(ICacheManager):
             return None
 
         entry = self._cache[key]
-        
+
         # Check if entry has expired
         if self._is_expired(entry):
             logger.debug(f"Cache entry expired for key: {self._truncate_key(key)}")
@@ -57,7 +57,7 @@ class InMemoryTranslationCache(ICacheManager):
 
         # Move to end (LRU update)
         self._cache.move_to_end(key)
-        
+
         logger.debug(f"Cache hit for key: {self._truncate_key(key)}")
         return entry['value']
 
@@ -85,7 +85,7 @@ class InMemoryTranslationCache(ICacheManager):
             'timestamp': time.time(),
             'ttl': ttl
         }
-        
+
         logger.debug(f"Cached translation for key: {self._truncate_key(key)}")
 
     def clear(self) -> None:
@@ -98,10 +98,10 @@ class InMemoryTranslationCache(ICacheManager):
         """Get cache statistics for monitoring."""
         current_time = time.time()
         expired_count = sum(
-            1 for entry in self._cache.values() 
+            1 for entry in self._cache.values()
             if self._is_expired(entry, current_time)
         )
-        
+
         return {
             'total_entries': len(self._cache),
             'expired_entries': expired_count,
@@ -117,13 +117,13 @@ class InMemoryTranslationCache(ICacheManager):
             key for key, entry in self._cache.items()
             if self._is_expired(entry, current_time)
         ]
-        
+
         for key in expired_keys:
             del self._cache[key]
-        
+
         if expired_keys:
             logger.info(f"Cleaned up {len(expired_keys)} expired cache entries")
-        
+
         return len(expired_keys)
 
     def create_cache_key(self, text: str, target_language: Language, context: Optional[str] = None) -> str:
@@ -141,14 +141,14 @@ class InMemoryTranslationCache(ICacheManager):
         # Use hash for consistent key length and avoid special characters
         text_hash = hash(text.strip().lower())
         context_part = f"_{hash(context)}" if context else ""
-        
+
         return f"{target_language.value}:{text_hash}{context_part}"
 
     def _is_expired(self, entry: Dict[str, Any], current_time: Optional[float] = None) -> bool:
         """Check if a cache entry is expired."""
         if current_time is None:
             current_time = time.time()
-        
+
         return (current_time - entry['timestamp']) > entry['ttl']
 
     def _truncate_key(self, key: str, max_length: int = 50) -> str:

@@ -104,9 +104,9 @@ flowchart TD
     ChatUI --> |"16. Display response"| User
 ```
 
-# 🔄 Conversational & RAG (Retrieval-Augmented Generation) Process
+# Conversational & RAG (Retrieval-Augmented Generation) Process
 
-## 📝 General Overview
+## General Overview
 
 This diagram illustrates the complete flow of a conversation in the Narada system, structured in clear stages, from the user submitting a question to generating a personalized response. The process uses RAG (Retrieval-Augmented Generation) technology to enhance language model responses with accurate information from educational documents.
 
@@ -159,7 +159,7 @@ This diagram illustrates the complete flow of a conversation in the Narada syste
 - Session information is updated in the **Redis Cache**
 - The response is presented to the user in the chat interface
 
-## 🔍 Key Decision Points
+## Key Decision Points
 
 1. **Context Relevance Check**:
    - The system decides if the information found is relevant enough (score > 0.55)

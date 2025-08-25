@@ -20,17 +20,17 @@ async def get_cache_size_async(cache_dir_path):
     import asyncio
     from pathlib import Path
     import os
-    
+
     def calculate_size_sync(path):
         """Synchronous calculation function to run in thread pool"""
         try:
             cache_dir = Path(path)
             if not cache_dir.exists():
                 return {"path": str(cache_dir), "size_mb": 0, "file_count": 0}
-            
+
             total_size = 0
             file_count = 0
-            
+
             # Use os.walk for better performance on large directories
             for root, dirs, files in os.walk(cache_dir):
                 for file in files:
@@ -41,7 +41,7 @@ async def get_cache_size_async(cache_dir_path):
                     except (OSError, IOError):
                         # Skip files that can't be accessed
                         continue
-            
+
             return {
                 "path": str(cache_dir),
                 "size_mb": round(total_size / (1024 * 1024), 2),
@@ -49,11 +49,12 @@ async def get_cache_size_async(cache_dir_path):
             }
         except Exception as e:
             return {"path": str(cache_dir_path), "size_mb": 0, "file_count": 0, "error": str(e)}
-    
+
     # Run the calculation in a thread pool to avoid blocking
     loop = asyncio.get_event_loop()
     result = await loop.run_in_executor(None, calculate_size_sync, cache_dir_path)
     return result
+
 
 def _create_temp_directory() -> str:
     """Create temporary directory for document uploads"""
@@ -95,32 +96,32 @@ def _process_single_document(file: UploadFile, document_service: ResilientDocume
             # Check if this is a duplicate document error
             error_msg = str(ve)
             if "already exists" in error_msg:
-                logging.warning(f"⚠️ Duplicate document detected: '{file.filename}' - {error_msg}")
+                logging.warning(f"Duplicate document detected: '{file.filename}' - {error_msg}")
                 return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "duplicate"}
             else:
                 # Other ValueError (validation, format issues, etc.)
-                logging.error(f"❌ Document validation error for '{file.filename}': {error_msg}")
+                logging.error(f"Document validation error for '{file.filename}': {error_msg}")
                 return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "validation"}
-        
+
         # Check if resilient processor returned a failed status (e.g., for duplicates)
         if isinstance(stats, dict) and stats.get("status") == "permanently_failed":
             error_msg = stats.get("error", "Processing failed")
             if "already exists" in error_msg.lower():
-                logging.warning(f"⚠️ Duplicate document detected via resilient processor: '{file.filename}' - {error_msg}")
+                logging.warning(f"Duplicate document detected via resilient processor: '{file.filename}' - {error_msg}")
                 return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "duplicate"}
             else:
-                logging.error(f"❌ Document processing failed permanently: '{file.filename}' - {error_msg}")
+                logging.error(f"Document processing failed permanently: '{file.filename}' - {error_msg}")
                 return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "system"}
 
         # PHASE 2: Upload to blob storage (ONLY if document processing was successful)
-        logging.info(f"📤 Uploading '{file.filename}' to Azure Blob Storage")
+        logging.info(f"Uploading '{file.filename}' to Azure Blob Storage")
         upload_success = document_service.upload_blob(file_path, file.filename)
 
         if upload_success:
-            logging.info(f"✅ Successfully uploaded '{file.filename}' to blob storage")
+            logging.info(f"Successfully uploaded '{file.filename}' to blob storage")
             stats["uploaded_to_blob"] = True
         else:
-            logging.warning(f"⚠️ Failed to upload '{file.filename}' to blob storage - download will not work")
+            logging.warning(f"Failed to upload '{file.filename}' to blob storage - download will not work")
             stats["uploaded_to_blob"] = False
 
         stats["success"] = True
@@ -128,7 +129,7 @@ def _process_single_document(file: UploadFile, document_service: ResilientDocume
 
     except Exception as e:
         error_msg = str(e)
-        logging.error(f"❌ Unexpected error processing '{file.filename}': {error_msg}")
+        logging.error(f"Unexpected error processing '{file.filename}': {error_msg}")
         return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "system"}
     finally:
         if file_path:
@@ -163,7 +164,7 @@ def _process_documents_background(job_id: str, files_data: list, document_servic
             processing_jobs[job_id]["current_file"] = file_info["filename"]
             processing_jobs[job_id]["processed_files"] = i - 1
 
-            logging.info(f"📄 Background processing {i}/{len(files_data)}: '{file_info['filename']}'")
+            logging.info(f"Background processing {i}/{len(files_data)}: '{file_info['filename']}'")
 
             # Recreate UploadFile-like object from saved data
             class MockUploadFile:
@@ -193,67 +194,71 @@ def _process_documents_background(job_id: str, files_data: list, document_servic
                 }
                 processing_jobs[job_id]["results"].append(file_stats)
                 logging.info(
-                    f"✅ Background file {i}/{len(files_data)} processed: '{result.get('file_name', file_info['filename'])}' → {result.get('chunks_created', 0)} chunks")
+                    f"Background file {i}/{len(files_data)} processed: '{result.get('file_name', file_info['filename'])}' → {result.get('chunks_created', 0)} chunks")
             else:
                 error_info = {"filename": result["filename"], "error": result["error"]}
                 if result.get("error_type") == "duplicate":
                     error_info["error_type"] = "duplicate"
                 processing_jobs[job_id]["errors"].append(error_info)
-                
+
                 if result.get("error_type") == "duplicate":
                     logging.warning(
-                        f"⚠️ Background file {i}/{len(files_data)} skipped (duplicate): '{result['filename']}' - {result['error']}")
+                        f"Background file {i}/{len(files_data)} skipped (duplicate): '{result['filename']}' - {result['error']}")
                 else:
                     logging.error(
-                        f"❌ Background file {i}/{len(files_data)} failed: '{result['filename']}' - {result['error']}")
+                        f"Background file {i}/{len(files_data)} failed: '{result['filename']}' - {result['error']}")
 
         # Improved error handling: differentiate between duplicates and critical system errors
         successful_count = len(processing_jobs[job_id]["results"])
         failed_count = len(processing_jobs[job_id]["errors"])
-        
+
         # Analyze error types - treat ALL errors (including duplicates) as failures
         duplicate_errors = [e for e in processing_jobs[job_id]["errors"] if e.get("error_type") == "duplicate"]
         critical_errors = [e for e in processing_jobs[job_id]["errors"] if e.get("error_type") != "duplicate"]
-        
+
         if critical_errors:
             # Critical errors (API keys, connectivity, system issues) = job failure
             processing_jobs[job_id]["status"] = "failed"
             error_details = critical_errors[0]
             processing_jobs[job_id]["error"] = error_details.get("error", "Processing failed")
             processing_jobs[job_id]["error_type"] = "critical"
-            logging.error(f"❌ Job {job_id} failed due to critical errors: {len(critical_errors)} critical, {len(duplicate_errors)} duplicates, {successful_count} successful")
+            logging.error(
+                f"Job {job_id} failed due to critical errors: {len(critical_errors)} critical, {len(duplicate_errors)} duplicates, {successful_count} successful")
         elif duplicate_errors and successful_count == 0:
             # Only duplicates and no successful processing = job failure due to duplicates
             processing_jobs[job_id]["status"] = "failed"
             error_details = duplicate_errors[0]
             processing_jobs[job_id]["error"] = error_details.get("error", "Document already exists")
             processing_jobs[job_id]["error_type"] = "duplicate"
-            logging.error(f"❌ Job {job_id} failed - all documents were duplicates: {len(duplicate_errors)} duplicates, 0 new documents processed")
+            logging.error(
+                f"Job {job_id} failed - all documents were duplicates: {len(duplicate_errors)} duplicates, 0 new documents processed")
         elif duplicate_errors and successful_count > 0:
             # Mixed results: some successful, some duplicates = partial failure
             processing_jobs[job_id]["status"] = "failed"
             error_details = duplicate_errors[0]
-            processing_jobs[job_id]["error"] = f"Partial failure: {len(duplicate_errors)} document(s) were duplicates, {successful_count} processed successfully"
+            processing_jobs[job_id][
+                "error"] = f"Partial failure: {len(duplicate_errors)} document(s) were duplicates, {successful_count} processed successfully"
             processing_jobs[job_id]["error_type"] = "partial_duplicate"
-            logging.error(f"❌ Job {job_id} failed due to partial duplicates: {successful_count} successful, {len(duplicate_errors)} duplicates")
+            logging.error(
+                f"Job {job_id} failed due to partial duplicates: {successful_count} successful, {len(duplicate_errors)} duplicates")
         else:
             # All files successful, no duplicates
             processing_jobs[job_id]["status"] = "completed"
-            logging.info(f"✅ Job {job_id} completed successfully: {successful_count} files processed")
-        
+            logging.info(f"Job {job_id} completed successfully: {successful_count} files processed")
+
         processing_jobs[job_id]["processed_files"] = len(files_data)
         processing_jobs[job_id]["completed_at"] = __import__('datetime').datetime.now(
             __import__('datetime').timezone.utc).isoformat()
 
         logging.info(
-            f"✅ Background processing completed for job {job_id}: {len(processing_jobs[job_id]['results'])} successful, {len(processing_jobs[job_id]['errors'])} failed")
+            f"Background processing completed for job {job_id}: {len(processing_jobs[job_id]['results'])} successful, {len(processing_jobs[job_id]['errors'])} failed")
 
     except Exception as e:
         processing_jobs[job_id]["status"] = "failed"
         processing_jobs[job_id]["error"] = str(e)
         processing_jobs[job_id]["completed_at"] = __import__('datetime').datetime.now(
             __import__('datetime').timezone.utc).isoformat()
-        logging.error(f"❌ Background processing failed for job {job_id}: {e}")
+        logging.error(f"Background processing failed for job {job_id}: {e}")
 
 
 def _start_auto_cleanup_task(background_tasks: BackgroundTasks):
@@ -263,7 +268,7 @@ def _start_auto_cleanup_task(background_tasks: BackgroundTasks):
         background_tasks.add_task(_auto_cleanup_jobs_periodically)
         cleanup_task_started = True
         import logging
-        logging.info(f"🧹 Started auto-cleanup task for jobs older than {AUTO_CLEANUP_INTERVAL_HOURS} hour(s)")
+        logging.info(f"Started auto-cleanup task for jobs older than {AUTO_CLEANUP_INTERVAL_HOURS} hour(s)")
 
 
 async def _auto_cleanup_jobs_periodically():
@@ -293,7 +298,7 @@ async def _auto_cleanup_jobs_periodically():
                             if age_hours >= AUTO_CLEANUP_INTERVAL_HOURS:
                                 jobs_to_remove.append(job_id)
                         except Exception as e:
-                            logging.warning(f"⚠️ Failed to parse completion time for job {job_id}: {e}")
+                            logging.warning(f"Failed to parse completion time for job {job_id}: {e}")
                             # If we can't parse the time, clean up jobs older than 24 hours from start
                             started_at = job_info.get("started_at")
                             if started_at:
@@ -310,14 +315,14 @@ async def _auto_cleanup_jobs_periodically():
                 for job_id in jobs_to_remove:
                     job_status = processing_jobs[job_id].get("status", "unknown")
                     del processing_jobs[job_id]
-                    logging.info(f"🧹 Auto-cleaned up {job_status} job {job_id}")
+                    logging.info(f"Auto-cleaned up {job_status} job {job_id}")
 
-                logging.info(f"🧹 Auto-cleanup completed: removed {len(jobs_to_remove)} old jobs")
+                logging.info(f"Auto-cleanup completed: removed {len(jobs_to_remove)} old jobs")
             else:
-                logging.debug("🧹 Auto-cleanup: no old jobs to remove")
+                logging.debug("Auto-cleanup: no old jobs to remove")
 
         except Exception as e:
-            logging.error(f"❌ Auto-cleanup task failed: {e}")
+            logging.error(f"Auto-cleanup task failed: {e}")
             # Continue running even if there's an error
 
 
@@ -329,22 +334,6 @@ async def upload_documents(
 ):
     """
     Smart document upload endpoint with integrated resilience and automatic batch processing.
-    
-    Now processes documents in the background to avoid blocking the main thread!
-    
-    Features:
-    - Non-blocking background processing - API remains responsive
-    - Handles both single file and multiple file uploads automatically
-    - Built-in resilience with caching, retry, and recovery mechanisms
-    - Intelligent batch processing for large documents
-    - Job tracking system for monitoring progress
-    
-    Supports: PDF, DOCX, XLSX, PPTX, HTML, MD and more with:
-    - Advanced layout analysis via Docling
-    - Table structure preservation
-    - Mathematical formula detection
-    - Intelligent chunking and content classification
-    - Azure OpenAI embeddings with batch optimization
 
     Args:
         files: Single file or list of files to upload
@@ -363,7 +352,7 @@ async def upload_documents(
     # Handle both single file and list of files
     files_to_process = files
 
-    logging.info(f"📄 Starting non-blocking upload job {job_id}: {len(files_to_process)} file(s)")
+    logging.info(f"Starting non-blocking upload job {job_id}: {len(files_to_process)} file(s)")
 
     # Validate all files first (this is quick)
     for file in files_to_process:
@@ -395,7 +384,7 @@ async def upload_documents(
     # Start auto-cleanup task if not already started
     _start_auto_cleanup_task(background_tasks)
 
-    logging.info(f"📄 Job {job_id} queued for background processing: {len(files_data)} files")
+    logging.info(f"Job {job_id} queued for background processing: {len(files_data)} files")
 
     # Return job ID immediately for tracking
     return JSONResponse(
@@ -425,10 +414,10 @@ async def get_upload_job_status(job_id: str):
     """
     import logging
 
-    logging.info(f"📊 Checking status for job {job_id}")
+    logging.info(f"Checking status for job {job_id}")
 
     if job_id not in processing_jobs:
-        logging.warning(f"📊 Job {job_id} not found")
+        logging.warning(f"Job {job_id} not found")
         raise HTTPException(
             status_code=404,
             detail=f"Job {job_id} not found. It may have expired or never existed."
@@ -481,14 +470,14 @@ async def get_upload_job_status(job_id: str):
         elif job_info["status"] == "failed":
             response_data["error"] = job_info.get("error", "Unknown error")
             response_data["error_type"] = job_info.get("error_type", "unknown")
-        
+
         # Add warnings for completed jobs (duplicates, etc.)
         if job_info["status"] == "completed":
             if job_info.get("warning"):
                 response_data["warning"] = job_info.get("warning")
                 response_data["warning_type"] = job_info.get("warning_type", "info")
 
-    logging.info(f"📊 Job {job_id} status: {job_info['status']} ({progress_percentage}% complete)")
+    logging.info(f"Job {job_id} status: {job_info['status']} ({progress_percentage}% complete)")
 
     return JSONResponse(
         content=response_data,
@@ -513,7 +502,7 @@ async def cleanup_upload_job(job_id: str):
     """
     import logging
 
-    logging.info(f"🧹 Cleaning up job {job_id}")
+    logging.info(f"Cleaning up job {job_id}")
 
     if job_id not in processing_jobs:
         raise HTTPException(
@@ -532,7 +521,7 @@ async def cleanup_upload_job(job_id: str):
     # Remove job from memory
     del processing_jobs[job_id]
 
-    logging.info(f"✅ Job {job_id} cleaned up successfully")
+    logging.info(f"Job {job_id} cleaned up successfully")
 
     return JSONResponse(
         content={
@@ -559,7 +548,7 @@ async def list_all_upload_jobs():
     """
     import logging
 
-    logging.info("📋 Listing all upload jobs")
+    logging.info("Listing all upload jobs")
 
     jobs_summary = []
 
@@ -590,7 +579,7 @@ async def list_all_upload_jobs():
         status = job["status"]
         status_counts[status] = status_counts.get(status, 0) + 1
 
-    logging.info(f"📋 Found {len(jobs_summary)} upload jobs: {status_counts}")
+    logging.info(f"Found {len(jobs_summary)} upload jobs: {status_counts}")
 
     return JSONResponse(
         content={
@@ -631,11 +620,11 @@ async def search_documents(
         Enhanced search results with context and metadata
     """
     import logging
-    logging.info(f"🔍 Enhanced search: '{query}' (limit: {limit}, type: {content_type})")
+    logging.info(f"Enhanced search: '{query}' (limit: {limit}, type: {content_type})")
 
     try:
         results = document_service.search_documents(query, k=limit, filter_content_type=content_type)
-        logging.info(f"🔍 Found {len(results)} enhanced matches for query: '{query}'")
+        logging.info(f"Found {len(results)} enhanced matches for query: '{query}'")
 
         # Log top results for debugging
         for i, result in enumerate(results[:3], 1):
@@ -643,11 +632,11 @@ async def search_documents(
             source = result.get('source', 'Unknown')
             content_type_found = result.get('content_type', 'text')
             context = result.get('context', '')
-            logging.debug(f"🔍 Result {i}: {source} [{content_type_found}] (score: {score:.3f}) {context}")
+            logging.debug(f"Result {i}: {source} [{content_type_found}] (score: {score:.3f}) {context}")
 
         return {"results": results}
     except Exception as e:
-        logging.error(f"❌ Error in enhanced search with query '{query}': {str(e)}")
+        logging.error(f"Error in enhanced search with query '{query}': {str(e)}")
         raise HTTPException(
             status_code=500,
             detail=f"Error searching documents: {str(e)}"
@@ -670,11 +659,11 @@ async def list_documents(
         List of all documents with enhanced metadata
     """
     import logging
-    logging.info("📁 Listing all documents with Docling enhancements")
+    logging.info("Listing all documents with Docling enhancements")
 
     try:
         documents = document_service.list_documents()
-        logging.info(f"📁 Found {len(documents)} documents in enhanced vector store")
+        logging.info(f"Found {len(documents)} documents in enhanced vector store")
 
         # Log document names for debugging
         for i, doc in enumerate(documents[:5], 1):  # Log first 5
@@ -691,11 +680,11 @@ async def list_documents(
             features_str = f" [{', '.join(features)}]" if features else ""
 
             logging.debug(
-                f"📁 Document {i}: {doc_name} ({chunks} chunks, {total_pages} pages, {len(content_types)} types){features_str}")
+                f"Document {i}: {doc_name} ({chunks} chunks, {total_pages} pages, {len(content_types)} types){features_str}")
 
         return {"documents": documents}
     except Exception as e:
-        logging.error(f"❌ Error listing enhanced documents: {str(e)}")
+        logging.error(f"Error listing enhanced documents: {str(e)}")
         raise HTTPException(
             status_code=500,
             detail=f"Error listing documents: {str(e)}"
@@ -717,7 +706,7 @@ async def download_document(
         File response with the document
     """
     import logging
-    logging.info(f"⬇️ Starting download for document: '{document_name}'")
+    logging.info(f"Starting download for document: '{document_name}'")
 
     try:
         # Download the blob to a temporary file
@@ -726,7 +715,7 @@ async def download_document(
         # Get the filename for the response
         filename = os.path.basename(document_name)
 
-        logging.info(f"✅ Successfully prepared download for document: '{filename}'")
+        logging.info(f"Successfully prepared download for document: '{filename}'")
 
         # Return the file as a response
         return FileResponse(
@@ -736,7 +725,7 @@ async def download_document(
         )
 
     except Exception as e:
-        logging.error(f"❌ Error downloading document '{document_name}': {str(e)}")
+        logging.error(f"Error downloading document '{document_name}': {str(e)}")
         raise HTTPException(
             status_code=404,
             detail=f"Document not found or error downloading: {str(e)}"
@@ -760,16 +749,16 @@ async def get_document_statistics(
         Detailed statistics about the document collection
     """
     import logging
-    logging.info("📊 Generating comprehensive document statistics")
+    logging.info("Generating comprehensive document statistics")
 
     try:
         stats = document_service.get_statistics()
 
         # Log key metrics
-        logging.info(f"📊 Statistics: {stats['total_documents']} docs, {stats['total_chunks']} chunks")
-        logging.info(f"📊 Content types: {list(stats['content_type_distribution'].keys())}")
+        logging.info(f"Statistics: {stats['total_documents']} docs, {stats['total_chunks']} chunks")
+        logging.info(f"Content types: {list(stats['content_type_distribution'].keys())}")
         logging.info(
-            f"📊 Special features: {stats['documents_with_tables']} with tables, {stats['documents_with_formulas']} with formulas")
+            f"Special features: {stats['documents_with_tables']} with tables, {stats['documents_with_formulas']} with formulas")
 
         return {
             "statistics": stats,
@@ -785,7 +774,7 @@ async def get_document_statistics(
             }
         }
     except Exception as e:
-        logging.error(f"❌ Error generating statistics: {str(e)}")
+        logging.error(f"Error generating statistics: {str(e)}")
         raise HTTPException(
             status_code=500,
             detail=f"Error generating statistics: {str(e)}"
@@ -808,19 +797,19 @@ async def delete_document(
         Confirmation of deletion with count of removed chunks
     """
     import logging
-    logging.info(f"🗑️ Deleting document: '{document_name}'")
+    logging.info(f"Deleting document: '{document_name}'")
 
     try:
         deleted_count = document_service.delete_document(document_name)
 
         if deleted_count > 0:
-            logging.info(f"✅ Successfully deleted '{document_name}': {deleted_count} chunks removed")
+            logging.info(f"Successfully deleted '{document_name}': {deleted_count} chunks removed")
             return {
                 "message": f"Document '{document_name}' deleted successfully",
                 "chunks_deleted": deleted_count
             }
         else:
-            logging.warning(f"⚠️ Document '{document_name}' not found or already deleted")
+            logging.warning(f"Document '{document_name}' not found or already deleted")
             raise HTTPException(
                 status_code=404,
                 detail=f"Document '{document_name}' not found"
@@ -829,7 +818,7 @@ async def delete_document(
     except HTTPException:
         raise
     except Exception as e:
-        logging.error(f"❌ Error deleting document '{document_name}': {str(e)}")
+        logging.error(f"Error deleting document '{document_name}': {str(e)}")
         raise HTTPException(
             status_code=500,
             detail=f"Error deleting document: {str(e)}"
@@ -844,7 +833,7 @@ async def sync_blobs_endpoint(
     Synchronize documents from Azure Blob Storage with the vector store.
     """
     import logging
-    logging.info("🔄 Starting Azure Blob Storage synchronization")
+    logging.info("Starting Azure Blob Storage synchronization")
 
     try:
         result = blob_sync_service.sync_blobs()
@@ -854,13 +843,13 @@ async def sync_blobs_endpoint(
             new_docs = result.get('new_documents', 0)
             updated_docs = result.get('updated_documents', 0)
             total_docs = result.get('total_documents', 0)
-            logging.info(f"✅ Sync completed: {new_docs} new, {updated_docs} updated, {total_docs} total documents")
+            logging.info(f"Sync completed: {new_docs} new, {updated_docs} updated, {total_docs} total documents")
         else:
-            logging.info("✅ Azure Blob sync completed successfully")
+            logging.info("Azure Blob sync completed successfully")
 
         return JSONResponse(content=result, status_code=200)
     except Exception as e:
-        logging.error(f"❌ Error during Azure Blob sync: {str(e)}")
+        logging.error(f"Error during Azure Blob sync: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -873,7 +862,7 @@ async def get_cached_dashboard_stats(cache_key: str):
         import json
         import redis.asyncio as redis
         from app.core.config import settings
-        
+
         # Connect to Redis
         redis_client = redis.Redis(
             host=settings.REDIS_HOST,
@@ -883,10 +872,10 @@ async def get_cached_dashboard_stats(cache_key: str):
             db=settings.REDIS_DB,
             decode_responses=True
         )
-        
+
         cached_data = await redis_client.get(cache_key)
         await redis_client.close()
-        
+
         if cached_data:
             return json.loads(cached_data)
         return None
@@ -895,13 +884,14 @@ async def get_cached_dashboard_stats(cache_key: str):
         logging.warning(f"Redis cache read failed: {e}")
         return None
 
+
 async def set_cached_dashboard_stats(cache_key: str, data: dict, ttl_seconds: int = 300):
     """Cache dashboard statistics in Redis with TTL"""
     try:
         import json
         import redis.asyncio as redis
         from app.core.config import settings
-        
+
         # Connect to Redis
         redis_client = redis.Redis(
             host=settings.REDIS_HOST,
@@ -911,15 +901,16 @@ async def set_cached_dashboard_stats(cache_key: str, data: dict, ttl_seconds: in
             db=settings.REDIS_DB,
             decode_responses=True
         )
-        
+
         await redis_client.setex(cache_key, ttl_seconds, json.dumps(data))
         await redis_client.close()
-        
+
         import logging
-        logging.info(f"📦 Cached dashboard stats with {ttl_seconds}s TTL")
+        logging.info(f"Cached dashboard stats with {ttl_seconds}s TTL")
     except Exception as e:
         import logging
         logging.warning(f"Redis cache write failed: {e}")
+
 
 @router.get("/documents/admin/dashboard")
 async def get_admin_dashboard(
@@ -939,16 +930,16 @@ async def get_admin_dashboard(
         Comprehensive admin dashboard data
     """
     import logging
-    logging.info("📊 Loading admin dashboard data")
+    logging.info("Loading admin dashboard data")
 
     # Check cache first
     cache_key = "admin_dashboard_stats"
     cached_result = await get_cached_dashboard_stats(cache_key)
     if cached_result:
-        logging.info("📦 Returning cached admin dashboard data")
+        logging.info("Returning cached admin dashboard data")
         return JSONResponse(content=cached_result, status_code=200)
-    
-    logging.info("📊 No cache found, generating fresh admin dashboard data")
+
+    logging.info("No cache found, generating fresh admin dashboard data")
 
     try:
         dashboard_data = {}
@@ -1056,7 +1047,7 @@ async def get_admin_dashboard(
             "issues": health_issues
         }
 
-        logging.info(f"✅ Admin dashboard loaded successfully (health: {health_score}%)")
+        logging.info(f"Admin dashboard loaded successfully (health: {health_score}%)")
 
         # Prepare response data
         response_data = {
@@ -1064,7 +1055,7 @@ async def get_admin_dashboard(
             "timestamp": str(__import__('datetime').datetime.now(__import__('datetime').timezone.utc)),
             "summary": f"System health: {health_score}%, {len(health_issues)} issues detected"
         }
-        
+
         # Cache the result for 5 minutes (300 seconds)
         await set_cached_dashboard_stats(cache_key, response_data, ttl_seconds=300)
 
@@ -1074,7 +1065,7 @@ async def get_admin_dashboard(
         )
 
     except Exception as e:
-        logging.error(f"❌ Failed to load admin dashboard: {e}")
+        logging.error(f"Failed to load admin dashboard: {e}")
         raise HTTPException(
             status_code=500,
             detail=f"Admin dashboard loading failed: {str(e)}"
@@ -1096,7 +1087,7 @@ async def process_retry_queue(
     - Clearing accumulated failed jobs
     """
     import logging
-    logging.info("📋 Processing retry queue manually")
+    logging.info("Processing retry queue manually")
 
     try:
         stats = document_service.process_retry_queue()
@@ -1109,7 +1100,7 @@ async def process_retry_queue(
             status_code=200
         )
     except Exception as e:
-        logging.error(f"❌ Retry queue processing failed: {e}")
+        logging.error(f"Retry queue processing failed: {e}")
         raise HTTPException(
             status_code=500,
             detail=f"Retry processing failed: {str(e)}"
@@ -1135,7 +1126,7 @@ async def get_cache_info(
     import logging
     from pathlib import Path
 
-    logging.info("📦 Retrieving cache information")
+    logging.info("Retrieving cache information")
 
     try:
         # Get basic processing stats
@@ -1185,7 +1176,7 @@ async def get_cache_info(
             status_code=200
         )
     except Exception as e:
-        logging.error(f"❌ Failed to get cache info: {e}")
+        logging.error(f"Failed to get cache info: {e}")
         raise HTTPException(
             status_code=500,
             detail=f"Cache info retrieval failed: {str(e)}"
@@ -1208,7 +1199,7 @@ async def cleanup_old_cache(
     """
     import logging
 
-    logging.info(f"🧹 Starting cache cleanup: removing files older than {days} days")
+    logging.info(f"Starting cache cleanup: removing files older than {days} days")
 
     try:
         cleaned_count = document_service.cleanup_old_cache(days)
@@ -1224,7 +1215,7 @@ async def cleanup_old_cache(
             status_code=200
         )
     except Exception as e:
-        logging.error(f"❌ Cache cleanup failed: {e}")
+        logging.error(f"Cache cleanup failed: {e}")
         raise HTTPException(
             status_code=500,
             detail=f"Cache cleanup failed: {str(e)}"
@@ -1247,7 +1238,7 @@ async def get_queue_status(
     import logging
     import json
 
-    logging.info("📋 Retrieving detailed queue status")
+    logging.info("Retrieving detailed queue status")
 
     try:
         # Get basic processing stats
@@ -1307,7 +1298,7 @@ async def get_queue_status(
             status_code=200
         )
     except Exception as e:
-        logging.error(f"❌ Failed to get queue status: {e}")
+        logging.error(f"Failed to get queue status: {e}")
         raise HTTPException(
             status_code=500,
             detail=f"Queue status retrieval failed: {str(e)}"

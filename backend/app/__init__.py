@@ -1,5 +1,5 @@
 """
-Narada Backend Application - Clean Architecture
+Narada Backend Application 
 
 Structure:
 - api/: HTTP layer (FastAPI endpoints)

@@ -5,12 +5,12 @@ Orchestrates translation components without implementing the details.
 import logging
 from typing import List, Optional
 
+from app.application.factories.translation_factory import DefaultTranslationServiceFactory
+from app.domain.config.cross_lingual_config import CrossLingualSystemConfig
 from app.domain.interfaces.translation_interfaces import (
     ITranslator, ILanguageDetector, ICacheManager, ICrossLingualSearchEngine,
     Language, TranslationResult, QueryVariant
 )
-from app.domain.config.cross_lingual_config import CrossLingualSystemConfig
-from app.application.factories.translation_factory import DefaultTranslationServiceFactory
 
 logger = logging.getLogger(__name__)
 
@@ -21,11 +21,11 @@ class CrossLingualService(ICrossLingualSearchEngine):
     """
 
     def __init__(
-        self,
-        language_detector: ILanguageDetector,
-        translator: ITranslator,
-        cache_manager: ICacheManager,
-        config: CrossLingualSystemConfig = CrossLingualSystemConfig()
+            self,
+            language_detector: ILanguageDetector,
+            translator: ITranslator,
+            cache_manager: ICacheManager,
+            config: CrossLingualSystemConfig = CrossLingualSystemConfig()
     ):
         """
         Initialize the cross-lingual service with injected dependencies.
@@ -40,8 +40,8 @@ class CrossLingualService(ICrossLingualSearchEngine):
         self.translator = translator
         self.cache_manager = cache_manager
         self.config = config
-        
-        logger.info("✅ CrossLingualService initialized with dependency injection")
+
+        logger.info("CrossLingualService initialized with dependency injection")
 
     @classmethod
     def create_default(cls, config: CrossLingualSystemConfig = CrossLingualSystemConfig()) -> 'CrossLingualService':
@@ -55,10 +55,10 @@ class CrossLingualService(ICrossLingualSearchEngine):
             Configured CrossLingualService instance
         """
         factory = DefaultTranslationServiceFactory(config)
-        
+
         return cls(
             language_detector=factory.create_language_detector(),
-            translator=factory.create_translator(), 
+            translator=factory.create_translator(),
             cache_manager=factory.create_cache_manager(),
             config=config
         )
@@ -68,10 +68,10 @@ class CrossLingualService(ICrossLingualSearchEngine):
         return self.language_detector.detect_language(text)
 
     async def translate_with_cache(
-        self, 
-        text: str, 
-        target_language: Language, 
-        context: Optional[str] = None
+            self,
+            text: str,
+            target_language: Language,
+            context: Optional[str] = None
     ) -> TranslationResult:
         """
         Translate text with caching support.
@@ -86,12 +86,12 @@ class CrossLingualService(ICrossLingualSearchEngine):
         """
         # Create cache key
         cache_key = self.cache_manager.create_cache_key(text, target_language, context)
-        
+
         # Check cache first
         cached_result = self.cache_manager.get(cache_key)
         if cached_result:
-            logger.info(f"🔄 Translation cache hit for: '{text[:30]}...'")
-            
+            logger.info(f"Translation cache hit for: '{text[:30]}...'")
+
             # Return cached result as TranslationResult
             source_language = Language.ENGLISH if target_language == Language.ROMANIAN else Language.ROMANIAN
             return TranslationResult(
@@ -102,20 +102,20 @@ class CrossLingualService(ICrossLingualSearchEngine):
                 confidence=0.9,
                 source="cache"
             )
-        
+
         # Perform translation
         result = await self.translator.translate(text, target_language, context)
-        
+
         # Cache successful translation
         if result.source != "fallback":
             self.cache_manager.set(cache_key, result.translated_text)
-        
+
         return result
 
     async def create_query_variants(
-        self, 
-        original_query: str, 
-        persona: str = "elev"
+            self,
+            original_query: str,
+            persona: str = "elev"
     ) -> List[QueryVariant]:
         """
         Create multiple variants of a query for cross-lingual search.
@@ -129,9 +129,9 @@ class CrossLingualService(ICrossLingualSearchEngine):
         """
         variants = []
         detected_lang = self.detect_language(original_query)
-        
-        logger.debug(f"🔍 Creating cross-lingual variants for '{original_query[:30]}...' (detected: {detected_lang})")
-        
+
+        logger.debug(f"Creating cross-lingual variants for '{original_query[:30]}...' (detected: {detected_lang})")
+
         # 1. Original query - always first priority
         variants.append(QueryVariant(
             query=original_query,
@@ -140,26 +140,26 @@ class CrossLingualService(ICrossLingualSearchEngine):
             weight=self.config.cross_lingual_weights.original_query,
             priority=1
         ))
-        
+
         # 2. Translation to other language
         await self._add_translated_variants(variants, original_query, detected_lang, persona)
-        
+
         # Sort by priority
         variants.sort(key=lambda x: x.priority)
-        
-        logger.debug(f"🔍 Generated {len(variants)} cross-lingual query variants")
+
+        logger.debug(f"Generated {len(variants)} cross-lingual query variants")
         return variants
 
     async def _add_translated_variants(
-        self, 
-        variants: List[QueryVariant], 
-        original_query: str, 
-        detected_lang: Language, 
-        persona: str
+            self,
+            variants: List[QueryVariant],
+            original_query: str,
+            detected_lang: Language,
+            persona: str
     ) -> None:
         """Add translated variants based on detected language."""
         weights = self.config.cross_lingual_weights
-        
+
         if detected_lang == Language.ROMANIAN:
             # Translate to English
             result = await self.translate_with_cache(original_query, Language.ENGLISH, persona)
@@ -171,7 +171,7 @@ class CrossLingualService(ICrossLingualSearchEngine):
                     weight=weights.translated_query,
                     priority=2
                 ))
-                
+
         elif detected_lang == Language.ENGLISH:
             # Translate to Romanian
             result = await self.translate_with_cache(original_query, Language.ROMANIAN, persona)
@@ -183,17 +183,17 @@ class CrossLingualService(ICrossLingualSearchEngine):
                     weight=weights.translated_query,
                     priority=2
                 ))
-                
+
         elif detected_lang in [Language.MIXED, Language.UNKNOWN]:
             # Try both translations for ambiguous queries
             await self._add_both_translations(variants, original_query, persona, weights)
 
     async def _add_both_translations(
-        self, 
-        variants: List[QueryVariant], 
-        original_query: str, 
-        persona: str, 
-        weights
+            self,
+            variants: List[QueryVariant],
+            original_query: str,
+            persona: str,
+            weights
     ) -> None:
         """Add both English and Romanian translations for mixed/unknown queries."""
         # English translation
@@ -206,7 +206,7 @@ class CrossLingualService(ICrossLingualSearchEngine):
                 weight=weights.mixed_language_translation,
                 priority=2
             ))
-        
+
         # Romanian translation
         ro_result = await self.translate_with_cache(original_query, Language.ROMANIAN, persona)
         if ro_result.translated_text != original_query:
@@ -218,12 +218,11 @@ class CrossLingualService(ICrossLingualSearchEngine):
                 priority=3
             ))
 
-
     def calculate_adjusted_score(
-        self, 
-        original_score: float, 
-        query_variant: QueryVariant,
-        match_language: Optional[Language] = None
+            self,
+            original_score: float,
+            query_variant: QueryVariant,
+            match_language: Optional[Language] = None
     ) -> float:
         """
         Calculate adjusted score for cross-lingual matches.
@@ -238,11 +237,11 @@ class CrossLingualService(ICrossLingualSearchEngine):
         """
         weights = self.config.cross_lingual_weights
         adjusted_score = original_score * query_variant.weight
-        
+
         # Bonus for same-language matches
         if match_language and match_language == query_variant.language:
             adjusted_score *= weights.same_language_bonus
-        
+
         return min(adjusted_score, 1.0)  # Cap at 1.0
 
     def cleanup_cache(self) -> int:

@@ -1,4 +1,4 @@
-# 🚀 Narada - Deployment Architecture
+# Narada - Deployment Architecture
 
 ```mermaid
 flowchart TD
@@ -38,9 +38,9 @@ flowchart TD
     class OpenAI,Embeddings,KeyVault service
 ```
 
-## 📋 Core Components
+## Core Components
 
-### 📱 **Application Components**
+### **Application Components**
 
 - **Backend API**
   - **Azure Service**: Container App
@@ -48,7 +48,7 @@ flowchart TD
 - **Frontend**
   - **Azure Service**: Container App
 
-### 🗄️ **Database & Storage**
+### **Database & Storage**
 
 - **PostgreSQL**
   - **Azure Service**: PostgreSQL Flexible Server

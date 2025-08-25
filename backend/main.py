@@ -1,8 +1,9 @@
+import logging
 import os
 import warnings
-import logging
-from app.core.logging import setup_logging
+
 from app.core.config import settings
+from app.core.logging import setup_logging
 
 # Fix tokenizers parallelism warning
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
@@ -25,7 +26,7 @@ from app.api.v1.endpoints import chat, health, documents
 
 app = FastAPI(
     title="Narada Chatbot API",
-    description="API for Narada Chatbot - Clean Architecture",
+    description="API for Narada Chatbot ",
     version="1.0.0"
 )
 
@@ -62,7 +63,7 @@ app.include_router(documents.router, prefix=settings.API_PREFIX)
 
 @app.get("/")
 async def root():
-    return {"message": "Welcome to Narada Chatbot API - Clean Architecture"}
+    return {"message": "Welcome to Narada Chatbot API "}
 
 
 @app.get("/health")

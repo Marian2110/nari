@@ -2,14 +2,15 @@
 Azure OpenAI Translation Service - Single Responsibility Principle.
 Handles only the translation logic using Azure OpenAI.
 """
-import logging
 import asyncio
+import logging
 from typing import Optional
+
 from openai import AzureOpenAI
 
-from app.domain.interfaces.translation_interfaces import ITranslator, Language, TranslationResult
-from app.domain.config.cross_lingual_config import TranslationConfiguration, EducationalContext
 from app.core.config import settings
+from app.domain.config.cross_lingual_config import TranslationConfiguration
+from app.domain.interfaces.translation_interfaces import ITranslator, Language, TranslationResult
 
 logger = logging.getLogger(__name__)
 
@@ -35,14 +36,14 @@ class AzureOpenAITranslator(ITranslator):
             azure_endpoint=settings.AZURE_OPENAI_ENDPOINT
         )
         self.model = settings.AZURE_OPENAI_DEPLOYMENT_NAME
-        
-        logger.info("✅ AzureOpenAITranslator initialized")
+
+        logger.info("AzureOpenAITranslator initialized")
 
     async def translate(
-        self, 
-        text: str, 
-        target_language: Language, 
-        context: Optional[str] = None
+            self,
+            text: str,
+            target_language: Language,
+            context: Optional[str] = None
     ) -> TranslationResult:
         """
         Translate text to the target language using Azure OpenAI.
@@ -56,24 +57,24 @@ class AzureOpenAITranslator(ITranslator):
             TranslationResult with translation details
         """
         try:
-            logger.debug(f"🌐 Translating to {target_language.value}: '{text[:50]}...'")
-            
+            logger.debug(f"Translating to {target_language.value}: '{text[:50]}...'")
+
             # Build translation prompt
             system_prompt, user_prompt = self._build_translation_prompts(
                 text, target_language, context
             )
-            
+
             # Perform translation with retry logic
             translated_text = await self._perform_translation_with_retry(
                 system_prompt, user_prompt
             )
-            
+
             # Clean up the translation result
             cleaned_translation = self._clean_translation_result(translated_text)
-            
+
             # Detect source language (simple heuristic)
             source_language = self._detect_source_language(target_language)
-            
+
             result = TranslationResult(
                 original_text=text,
                 translated_text=cleaned_translation,
@@ -82,27 +83,27 @@ class AzureOpenAITranslator(ITranslator):
                 confidence=0.9,  # High confidence for Azure OpenAI
                 source="azure_openai"
             )
-            
-            logger.debug(f"✅ Translation successful: '{text[:30]}...' -> '{cleaned_translation[:30]}...'")
+
+            logger.debug(f"Translation successful: '{text[:30]}...' -> '{cleaned_translation[:30]}...'")
             return result
-            
+
         except Exception as e:
-            logger.error(f"❌ Translation failed for '{text[:30]}...': {e}")
-            
+            logger.error(f"Translation failed for '{text[:30]}...': {e}")
+
             # Return fallback result
             return self._create_fallback_result(text, target_language)
 
     def _build_translation_prompts(
-        self, 
-        text: str, 
-        target_language: Language, 
-        context: Optional[str] = None
+            self,
+            text: str,
+            target_language: Language,
+            context: Optional[str] = None
     ) -> tuple[str, str]:
         """Build system and user prompts for translation."""
-        
+
         # Get educational context for persona
         persona_context = self._get_persona_context(target_language, context)
-        
+
         if target_language == Language.ROMANIAN:
             system_prompt = (
                 "You are a precise translator specializing in educational content. "
@@ -112,7 +113,7 @@ class AzureOpenAITranslator(ITranslator):
                 "Return ONLY the translated text, nothing else."
             )
             user_prompt = f'Translate this English educational query to Romanian: "{text}"'
-            
+
         elif target_language == Language.ENGLISH:
             system_prompt = (
                 "You are a precise translator specializing in educational content. "
@@ -122,17 +123,17 @@ class AzureOpenAITranslator(ITranslator):
                 "Return ONLY the translated text, nothing else."
             )
             user_prompt = f'Translate this Romanian educational query to English: "{text}"'
-            
+
         else:
             raise ValueError(f"Unsupported target language: {target_language}")
-        
+
         return system_prompt, user_prompt
 
     def _get_persona_context(self, target_language: Language, context: Optional[str]) -> str:
         """Get appropriate persona context for the target language."""
         if not context:
             context = "elev"  # default
-        
+
         persona_context = {
             "elev": {
                 Language.ROMANIAN: "context academic de elev",
@@ -147,18 +148,18 @@ class AzureOpenAITranslator(ITranslator):
                 Language.ENGLISH: "parent educational support context"
             }
         }
-        
+
         context_mapping = persona_context.get(context, persona_context["elev"])
         return context_mapping.get(target_language, context_mapping[Language.ENGLISH])
 
     async def _perform_translation_with_retry(
-        self, 
-        system_prompt: str, 
-        user_prompt: str
+            self,
+            system_prompt: str,
+            user_prompt: str
     ) -> str:
         """Perform translation with retry logic."""
         max_retries = self.config.max_retries
-        
+
         for attempt in range(max_retries):
             try:
                 response = self.client.chat.completions.create(
@@ -171,29 +172,29 @@ class AzureOpenAITranslator(ITranslator):
                     max_tokens=self.config.max_tokens,
                     timeout=self.config.timeout
                 )
-                
+
                 return response.choices[0].message.content.strip()
-                
+
             except Exception as e:
                 if attempt == max_retries - 1:  # Last attempt
                     raise e
-                
+
                 logger.warning(f"Translation attempt {attempt + 1} failed: {e}. Retrying...")
                 await asyncio.sleep(1)  # Brief delay before retry
-        
+
         raise Exception("Translation failed after all retries")
 
     def _clean_translation_result(self, translation: str) -> str:
         """Clean up the translation result from the API."""
         if not translation:
             return translation
-        
+
         # Remove surrounding quotes if present
         if translation.startswith('"') and translation.endswith('"'):
             translation = translation[1:-1]
         elif translation.startswith("'") and translation.endswith("'"):
             translation = translation[1:-1]
-        
+
         return translation.strip()
 
     def _detect_source_language(self, target_language: Language) -> Language:

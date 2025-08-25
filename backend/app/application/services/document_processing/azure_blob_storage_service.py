@@ -23,8 +23,8 @@ class AzureBlobStorageService(IBlobStorageService):
     Single Responsibility: Handle Azure Blob Storage operations only.
     No dependencies on document processing or embedding services.
     """
-    
-    def __init__(self, 
+
+    def __init__(self,
                  connection_string: str = None,
                  container_name: str = None):
         """
@@ -36,18 +36,18 @@ class AzureBlobStorageService(IBlobStorageService):
         """
         self.container_name = container_name or settings.AZURE_STORAGE_CONTAINER_NAME
         self.blob_service_client = None
-        
+
         connection_string = connection_string or settings.AZURE_STORAGE_CONNECTION_STRING
-        
+
         if connection_string:
             try:
                 self.blob_service_client = BlobServiceClient.from_connection_string(connection_string)
-                logger.info(f"✅ AzureBlobStorageService initialized (container: {self.container_name})")
+                logger.info(f"AzureBlobStorageService initialized (container: {self.container_name})")
             except Exception as e:
-                logger.error(f"❌ Failed to connect to Azure Blob Storage: {e}")
+                logger.error(f"Failed to connect to Azure Blob Storage: {e}")
         else:
-            logger.warning("⚠️ Azure Blob Storage connection string not provided")
-    
+            logger.warning("Azure Blob Storage connection string not provided")
+
     def is_available(self) -> bool:
         """
         Check if blob storage is available and accessible.
@@ -57,7 +57,7 @@ class AzureBlobStorageService(IBlobStorageService):
         """
         if not self.blob_service_client:
             return False
-        
+
         try:
             # Try to get container properties to test connection
             container_client = self.blob_service_client.get_container_client(self.container_name)
@@ -66,7 +66,7 @@ class AzureBlobStorageService(IBlobStorageService):
         except Exception as e:
             logger.debug(f"Blob storage availability check failed: {e}")
             return False
-    
+
     def list_blobs(self, prefix: str = None) -> List[Dict[str, Any]]:
         """
         List blobs in the container with optional prefix filter.
@@ -78,12 +78,12 @@ class AzureBlobStorageService(IBlobStorageService):
             List of blob information dictionaries
         """
         if not self.is_available():
-            logger.error("❌ Azure Blob Storage client not available")
+            logger.error("Azure Blob Storage client not available")
             return []
-        
+
         try:
             container_client = self.blob_service_client.get_container_client(self.container_name)
-            
+
             blob_list = []
             for blob in container_client.list_blobs(name_starts_with=prefix):
                 blob_info = {
@@ -95,14 +95,14 @@ class AzureBlobStorageService(IBlobStorageService):
                     "etag": blob.etag
                 }
                 blob_list.append(blob_info)
-            
-            logger.info(f"📁 Listed {len(blob_list)} blobs" + (f" with prefix '{prefix}'" if prefix else ""))
+
+            logger.info(f"Listed {len(blob_list)} blobs" + (f" with prefix '{prefix}'" if prefix else ""))
             return blob_list
-        
+
         except Exception as e:
-            logger.error(f"❌ Error listing blobs: {e}")
+            logger.error(f"Error listing blobs: {e}")
             return []
-    
+
     def upload_blob(self, file_path: str, blob_name: str = None) -> bool:
         """
         Upload a file to blob storage.
@@ -115,34 +115,34 @@ class AzureBlobStorageService(IBlobStorageService):
             True if upload successful, False otherwise
         """
         if not self.is_available():
-            logger.error("❌ Azure Blob Storage client not available")
+            logger.error("Azure Blob Storage client not available")
             return False
-        
+
         file_path = Path(file_path)
         if not file_path.exists():
-            logger.error(f"❌ File does not exist: {file_path}")
+            logger.error(f"File does not exist: {file_path}")
             return False
-        
+
         # Use filename as blob name if not provided
         if blob_name is None:
             blob_name = file_path.name
-        
+
         try:
             blob_client = self.blob_service_client.get_blob_client(
                 container=self.container_name,
                 blob=blob_name
             )
-            
+
             with open(file_path, "rb") as data:
                 blob_client.upload_blob(data, overwrite=True)
-            
-            logger.info(f"✅ Successfully uploaded {file_path.name} to blob storage as '{blob_name}'")
+
+            logger.info(f"Successfully uploaded {file_path.name} to blob storage as '{blob_name}'")
             return True
-            
+
         except Exception as e:
-            logger.error(f"❌ Failed to upload {file_path.name} to blob storage: {e}")
+            logger.error(f"Failed to upload {file_path.name} to blob storage: {e}")
             return False
-    
+
     def download_to_temp(self, blob_name: str) -> str:
         """
         Download a blob to a temporary file.
@@ -159,31 +159,31 @@ class AzureBlobStorageService(IBlobStorageService):
         """
         if not self.is_available():
             raise ValueError("Azure Blob Storage client not available")
-        
+
         try:
             blob_client = self.blob_service_client.get_blob_client(
                 container=self.container_name,
                 blob=blob_name
             )
-            
+
             # Create temporary file path
             tmp_dir = tempfile.gettempdir()
             tmp_path = os.path.join(tmp_dir, blob_name)
-            
+
             # Ensure directory exists
             Path(tmp_path).parent.mkdir(parents=True, exist_ok=True)
-            
+
             with open(tmp_path, "wb") as file:
                 download_stream = blob_client.download_blob()
                 file.write(download_stream.readall())
-            
+
             logger.info(f"📥 Downloaded blob '{blob_name}' to {tmp_path}")
             return tmp_path
-        
+
         except Exception as e:
-            logger.error(f"❌ Error downloading blob '{blob_name}': {e}")
+            logger.error(f"Error downloading blob '{blob_name}': {e}")
             raise
-    
+
     def delete_blob(self, blob_name: str) -> bool:
         """
         Delete a blob from storage.
@@ -195,23 +195,23 @@ class AzureBlobStorageService(IBlobStorageService):
             True if deletion successful, False otherwise
         """
         if not self.is_available():
-            logger.error("❌ Azure Blob Storage client not available")
+            logger.error("Azure Blob Storage client not available")
             return False
-        
+
         try:
             blob_client = self.blob_service_client.get_blob_client(
                 container=self.container_name,
                 blob=blob_name
             )
-            
+
             blob_client.delete_blob()
-            logger.info(f"🗑️ Successfully deleted blob '{blob_name}'")
+            logger.info(f"Successfully deleted blob '{blob_name}'")
             return True
-            
+
         except Exception as e:
-            logger.error(f"❌ Failed to delete blob '{blob_name}': {e}")
+            logger.error(f"Failed to delete blob '{blob_name}': {e}")
             return False
-    
+
     def blob_exists(self, blob_name: str) -> bool:
         """
         Check if a blob exists in storage.
@@ -224,19 +224,19 @@ class AzureBlobStorageService(IBlobStorageService):
         """
         if not self.is_available():
             return False
-        
+
         try:
             blob_client = self.blob_service_client.get_blob_client(
                 container=self.container_name,
                 blob=blob_name
             )
-            
+
             return blob_client.exists()
-            
+
         except Exception as e:
             logger.debug(f"Error checking blob existence '{blob_name}': {e}")
             return False
-    
+
     def get_blob_info(self, blob_name: str) -> Optional[Dict[str, Any]]:
         """
         Get information about a specific blob.
@@ -249,15 +249,15 @@ class AzureBlobStorageService(IBlobStorageService):
         """
         if not self.is_available():
             return None
-        
+
         try:
             blob_client = self.blob_service_client.get_blob_client(
                 container=self.container_name,
                 blob=blob_name
             )
-            
+
             properties = blob_client.get_blob_properties()
-            
+
             return {
                 "name": blob_name,
                 "size": properties.size,
@@ -266,11 +266,11 @@ class AzureBlobStorageService(IBlobStorageService):
                 "created_on": properties.creation_time,
                 "etag": properties.etag
             }
-            
+
         except Exception as e:
             logger.debug(f"Error getting blob info '{blob_name}': {e}")
             return None
-    
+
     def get_container_info(self) -> Dict[str, Any]:
         """
         Get information about the container.

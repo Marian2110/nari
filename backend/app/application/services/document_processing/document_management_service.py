@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import List, Dict, Any
 
 from app.application.interfaces.document_processing import (
-    IDocumentProcessor, IEmbeddingService, IBlobStorageService, 
+    IDocumentProcessor, IEmbeddingService, IBlobStorageService,
     IDocumentSearchService, IVectorStoreService, IDocumentManagementService,
     IDocumentStatisticsService
 )
@@ -21,12 +21,9 @@ class DocumentManagementService(IDocumentManagementService, IDocumentStatisticsS
     """
     Orchestrates document processing
     """
-    
-    def __init__(self,
-                 document_processor: IDocumentProcessor,
-                 embedding_service: IEmbeddingService,
-                 vector_store: IVectorStoreService,
-                 search_service: IDocumentSearchService = None,
+
+    def __init__(self, document_processor: IDocumentProcessor, embedding_service: IEmbeddingService,
+                 vector_store: IVectorStoreService, search_service: IDocumentSearchService = None,
                  blob_storage: IBlobStorageService = None):
         """
         Initialize with injected dependencies.
@@ -38,14 +35,15 @@ class DocumentManagementService(IDocumentManagementService, IDocumentStatisticsS
             search_service: Optional search service (will use basic search if not provided)
             blob_storage: Optional blob storage service
         """
+        super().__init__()
         self.document_processor = document_processor
         self.embedding_service = embedding_service
         self.vector_store = vector_store
         self.search_service = search_service
         self.blob_storage = blob_storage
-        
-        logger.info("✅ DocumentManagementService initialized with dependency injection")
-    
+
+        logger.info("DocumentManagementService initialized with dependency injection")
+
     def process_and_store_document(self, file_path: str) -> Dict[str, Any]:
         """
         Process document and store in vector store.
@@ -58,36 +56,37 @@ class DocumentManagementService(IDocumentManagementService, IDocumentStatisticsS
         """
         start_time = time.time()
         file_name = Path(file_path).name
-        
-        logger.info(f"📄 Processing and storing document: {file_name}")
-        
+
+        logger.info(f"Processing and storing document: {file_name}")
+
         try:
             # Check if document already exists in vector store
             existing_docs = self.vector_store.get_all_documents()
             existing_sources = {doc.get('source', 'unknown') for doc in existing_docs}
-            
+
             if file_name in existing_sources:
                 # Document already exists, raise exception to prevent duplicate
-                logger.warning(f"⚠️ Document '{file_name}' already exists in the system")
-                raise ValueError(f"Document '{file_name}' already exists in the system. Please use a different filename or delete the existing document first.")
-            
+                logger.warning(f"Document '{file_name}' already exists in the system")
+                raise ValueError(
+                    f"Document '{file_name}' already exists in the system. Please use a different filename or delete the existing document first.")
+
             # Step 1: Process document into chunks
             chunks = self.document_processor.process_document(file_path)
-            
+
             if not chunks:
                 raise ValueError("No chunks generated from document")
-            
+
             # Step 2: Generate embeddings
             texts = [chunk['page_content'] for chunk in chunks]
-            logger.info(f"🔄 Generating embeddings for {len(texts)} chunks")
+            logger.info(f"Generating embeddings for {len(texts)} chunks")
             embeddings = self.embedding_service.embed_documents(texts)
-            
+
             # Step 3: Add to vector store
             self.vector_store.add_documents(chunks, embeddings)
-            
+
             # Calculate statistics
             processing_time = time.time() - start_time
-            
+
             stats = {
                 "file_name": file_name,
                 "chunks_created": len(chunks),
@@ -98,14 +97,15 @@ class DocumentManagementService(IDocumentManagementService, IDocumentStatisticsS
                 "has_tables": any(c["metadata"].get("has_tables", False) for c in chunks),
                 "has_formulas": any(c["metadata"].get("has_formulas", False) for c in chunks)
             }
-            
-            logger.info(f"✅ Successfully processed {file_name}: {stats['chunks_created']} chunks in {stats['processing_time_seconds']}s")
+
+            logger.info(
+                f"Successfully processed {file_name}: {stats['chunks_created']} chunks in {stats['processing_time_seconds']}s")
             return stats
-            
+
         except Exception as e:
-            logger.error(f"❌ Failed to process document {file_name}: {e}")
+            logger.error(f"Failed to process document {file_name}: {e}")
             raise
-    
+
     def process_blob_document(self, blob_name: str) -> Dict[str, Any]:
         """
         Process document from blob storage.
@@ -118,30 +118,30 @@ class DocumentManagementService(IDocumentManagementService, IDocumentStatisticsS
         """
         if not self.blob_storage:
             raise ValueError("Blob storage service not configured")
-        
+
         logger.info(f"📥 Processing blob document: {blob_name}")
-        
+
         try:
             # Download blob to temporary file
             temp_path = self.blob_storage.download_to_temp(blob_name)
-            
+
             try:
                 # Process with standard document processing
                 stats = self.process_and_store_document(temp_path)
                 stats['blob_name'] = blob_name
                 stats['source_type'] = 'blob_storage'
                 return stats
-                
+
             finally:
                 # Cleanup temporary file
                 if os.path.exists(temp_path):
                     os.unlink(temp_path)
-                    logger.debug(f"🧹 Cleaned up temporary file: {temp_path}")
-                    
+                    logger.debug(f"Cleaned up temporary file: {temp_path}")
+
         except Exception as e:
-            logger.error(f"❌ Failed to process blob {blob_name}: {e}")
+            logger.error(f"Failed to process blob {blob_name}: {e}")
             raise
-    
+
     def delete_document(self, source_name: str) -> int:
         """
         Delete a document and return number of chunks deleted.
@@ -154,13 +154,13 @@ class DocumentManagementService(IDocumentManagementService, IDocumentStatisticsS
         """
         try:
             deleted_count = self.vector_store.delete_documents_by_source([source_name])
-            logger.info(f"🗑️ Deleted {deleted_count} chunks from {source_name}")
+            logger.info(f"Deleted {deleted_count} chunks from {source_name}")
             return deleted_count
-            
+
         except Exception as e:
-            logger.error(f"❌ Failed to delete document {source_name}: {e}")
+            logger.error(f"Failed to delete document {source_name}: {e}")
             raise
-    
+
     def get_statistics(self) -> Dict[str, Any]:
         """
         Get comprehensive document processing statistics.
@@ -170,7 +170,7 @@ class DocumentManagementService(IDocumentManagementService, IDocumentStatisticsS
         """
         try:
             all_docs = self.vector_store.get_all_documents()
-            
+
             stats = {
                 "total_documents": len(set(d.get('source', 'unknown') for d in all_docs)),
                 "total_chunks": len(all_docs),
@@ -187,44 +187,44 @@ class DocumentManagementService(IDocumentManagementService, IDocumentStatisticsS
                     "blob_storage": self.blob_storage.__class__.__name__ if self.blob_storage else None
                 }
             }
-            
+
             # Analyze content and file types
             sources_with_tables = set()
             sources_with_formulas = set()
-            
+
             for doc in all_docs:
                 # Content types
                 content_type = doc.get('content_type', 'unknown')
                 stats['content_type_distribution'][content_type] = \
                     stats['content_type_distribution'].get(content_type, 0) + 1
-                
+
                 # File types
                 file_type = doc.get('file_type', 'unknown')
                 stats['file_type_distribution'][file_type] = \
                     stats['file_type_distribution'].get(file_type, 0) + 1
-                
+
                 # Special content tracking
                 source = doc.get('source', 'unknown')
                 if doc.get('has_tables'):
                     sources_with_tables.add(source)
                 if doc.get('has_formulas'):
                     sources_with_formulas.add(source)
-            
+
             stats['documents_with_tables'] = len(sources_with_tables)
             stats['documents_with_formulas'] = len(sources_with_formulas)
-            
+
             if stats['total_documents'] > 0:
                 stats['average_chunks_per_document'] = round(
                     stats['total_chunks'] / stats['total_documents'], 1
                 )
-            
-            logger.info(f"📊 Generated statistics for {stats['total_documents']} documents")
+
+            logger.info(f"Generated statistics for {stats['total_documents']} documents")
             return stats
-            
+
         except Exception as e:
-            logger.error(f"❌ Failed to generate statistics: {e}")
+            logger.error(f"Failed to generate statistics: {e}")
             raise
-    
+
     def list_documents(self) -> List[Dict[str, Any]]:
         """
         List all processed documents with metadata.
@@ -234,7 +234,7 @@ class DocumentManagementService(IDocumentManagementService, IDocumentStatisticsS
         """
         try:
             all_docs = self.vector_store.get_all_documents()
-            
+
             # Group by source file
             doc_stats = {}
             for doc in all_docs:
@@ -249,19 +249,19 @@ class DocumentManagementService(IDocumentManagementService, IDocumentStatisticsS
                         'has_tables': False,
                         'has_formulas': False
                     }
-                
+
                 stats = doc_stats[source]
                 stats['chunk_count'] += 1
                 stats['content_types'].add(doc.get('content_type', 'text'))
-                
+
                 # Handle pages safely
                 pages = doc.get('pages', [])
                 if isinstance(pages, list):
                     stats['pages'].update(pages)
-                
+
                 stats['has_tables'] = stats['has_tables'] or doc.get('has_tables', False)
                 stats['has_formulas'] = stats['has_formulas'] or doc.get('has_formulas', False)
-            
+
             # Convert sets to lists and add summary stats
             result = []
             for stats in doc_stats.values():
@@ -269,18 +269,18 @@ class DocumentManagementService(IDocumentManagementService, IDocumentStatisticsS
                 stats['pages'] = sorted(list(stats['pages']))
                 stats['total_pages'] = len(stats['pages'])
                 result.append(stats)
-            
-            logger.info(f"📁 Listed {len(result)} processed documents")
+
+            logger.info(f"Listed {len(result)} processed documents")
             return result
-            
+
         except Exception as e:
-            logger.error(f"❌ Failed to list documents: {e}")
+            logger.error(f"Failed to list documents: {e}")
             raise
-    
-    def search_documents(self, 
-                        query: str, 
-                        k: int = 5, 
-                        filter_content_type: str = None) -> List[Dict[str, Any]]:
+
+    def search_documents(self,
+                         query: str,
+                         k: int = 5,
+                         filter_content_type: str = None) -> List[Dict[str, Any]]:
         """
         Search documents if search service is available.
         
@@ -294,13 +294,13 @@ class DocumentManagementService(IDocumentManagementService, IDocumentStatisticsS
         """
         if not self.search_service:
             raise ValueError("Search service not configured")
-        
+
         return self.search_service.search_documents(query, k, filter_content_type)
-    
+
     def get_supported_formats(self) -> List[str]:
         """Get supported document formats from the document processor"""
         return self.document_processor.get_supported_formats()
-    
+
     def get_service_info(self) -> Dict[str, Any]:
         """
         Get information about configured services.

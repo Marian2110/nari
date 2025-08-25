@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
-import { 
-  ChartBarIcon, 
-  CpuChipIcon, 
-  QueueListIcon, 
-  CircleStackIcon,
-  ExclamationTriangleIcon,
-  CheckCircleIcon,
-  XCircleIcon,
+// Cleanup interval on unmount
+import {computed, onMounted, onUnmounted, ref} from 'vue'
+import {
   ArrowPathIcon,
-  TrashIcon
+  ChartBarIcon,
+  CheckCircleIcon,
+  CircleStackIcon,
+  CpuChipIcon,
+  ExclamationTriangleIcon,
+  QueueListIcon,
+  TrashIcon,
+  XCircleIcon
 } from '@heroicons/vue/24/outline'
-import { adminAPI, type AdminDashboardResponse } from '@/services/admin'
+import {adminAPI, type AdminDashboardResponse} from '@/services/admin'
 import JobMonitor from './JobMonitor.vue'
 import DocumentManager from './DocumentManager.vue'
 
@@ -30,33 +31,41 @@ const cleanupDays = ref(7)
 // Tabs state
 const activeTab = ref('overview')
 const tabs = [
-  { id: 'overview', name: 'System Overview', icon: CpuChipIcon },
-  { id: 'documents', name: 'Documents Management', icon: ChartBarIcon },
-  { id: 'jobs', name: 'Job Monitoring', icon: QueueListIcon }
+  {id: 'overview', name: 'System Overview', icon: CpuChipIcon},
+  {id: 'documents', name: 'Documents Management', icon: ChartBarIcon},
+  {id: 'jobs', name: 'Job Monitoring', icon: QueueListIcon}
 ]
 
 // Computed properties
 const healthStatusIcon = computed(() => {
   if (!dashboardData.value) return CheckCircleIcon
-  
+
   const status = dashboardData.value.dashboard.system_health.status
   switch (status) {
-    case 'healthy': return CheckCircleIcon
-    case 'warning': return ExclamationTriangleIcon
-    case 'critical': return XCircleIcon
-    default: return CheckCircleIcon
+    case 'healthy':
+      return CheckCircleIcon
+    case 'warning':
+      return ExclamationTriangleIcon
+    case 'critical':
+      return XCircleIcon
+    default:
+      return CheckCircleIcon
   }
 })
 
 const healthStatusClass = computed(() => {
   if (!dashboardData.value) return 'text-green-500'
-  
+
   const status = dashboardData.value.dashboard.system_health.status
   switch (status) {
-    case 'healthy': return 'text-green-500'
-    case 'warning': return 'text-yellow-500'
-    case 'critical': return 'text-red-500'
-    default: return 'text-gray-500'
+    case 'healthy':
+      return 'text-green-500'
+    case 'warning':
+      return 'text-yellow-500'
+    case 'critical':
+      return 'text-red-500'
+    default:
+      return 'text-gray-500'
   }
 })
 
@@ -64,7 +73,7 @@ const healthStatusClass = computed(() => {
 const loadDashboard = async () => {
   loading.value = true
   error.value = null
-  
+
   try {
     dashboardData.value = await adminAPI.getDashboard()
     lastUpdated.value = new Date()
@@ -78,19 +87,18 @@ const loadDashboard = async () => {
 
 const processRetryQueue = async () => {
   retryQueueLoading.value = true
-  
+
   try {
     const result = await adminAPI.processRetryQueue()
-    console.log('Retry queue processed:', result)
-    
+
     // Reload dashboard to get updated stats
     await loadDashboard()
-    
+
     // Show success notification
-    alert(`✅ ${result.message}\nJobs retried: ${result.processing_stats.jobs_retried}`)
+    alert(`${result.message}\nJobs retried: ${result.processing_stats.jobs_retried}`)
   } catch (err: any) {
     console.error('Retry queue processing failed:', err)
-    alert(`❌ Failed to process retry queue: ${err.message}`)
+    alert(`Failed to process retry queue: ${err.message}`)
   } finally {
     retryQueueLoading.value = false
   }
@@ -99,19 +107,18 @@ const processRetryQueue = async () => {
 const cleanupCache = async () => {
   cleanupCacheLoading.value = true
   showCleanupConfirm.value = false
-  
+
   try {
     const result = await adminAPI.cleanupCache(cleanupDays.value)
-    console.log('Cache cleaned:', result)
-    
+
     // Reload dashboard to get updated stats
     await loadDashboard()
-    
+
     // Show success notification
-    alert(`✅ ${result.message}\nFiles removed: ${result.cleanup_stats.files_removed}`)
+    alert(`${result.message}\nFiles removed: ${result.cleanup_stats.files_removed}`)
   } catch (err: any) {
     console.error('Cache cleanup failed:', err)
-    alert(`❌ Failed to cleanup cache: ${err.message}`)
+    alert(`Failed to cleanup cache: ${err.message}`)
   } finally {
     cleanupCacheLoading.value = false
   }
@@ -137,8 +144,6 @@ onMounted(() => {
   refreshInterval = setInterval(loadDashboard, 60000) // 60 seconds
 })
 
-// Cleanup interval on unmount
-import { onUnmounted } from 'vue'
 onUnmounted(() => {
   if (refreshInterval) {
     clearInterval(refreshInterval)
@@ -160,9 +165,9 @@ onUnmounted(() => {
         </div>
         <div class="flex items-center space-x-4">
           <button
-            @click="loadDashboard"
-            :disabled="loading"
-            class="flex items-center space-x-2 bg-primary-600 text-white px-4 py-2 rounded-lg hover:bg-primary-700 disabled:opacity-50"
+              @click="loadDashboard"
+              :disabled="loading"
+              class="flex items-center space-x-2 bg-primary-600 text-white px-4 py-2 rounded-lg hover:bg-primary-700 disabled:opacity-50"
           >
             <ArrowPathIcon class="w-4 h-4" :class="{ 'animate-spin': loading }"/>
             <span>Refresh</span>
@@ -185,8 +190,8 @@ onUnmounted(() => {
       </div>
       <p class="text-red-700 mt-2">{{ error }}</p>
       <button
-        @click="loadDashboard"
-        class="mt-4 bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700"
+          @click="loadDashboard"
+          class="mt-4 bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700"
       >
         Try Again
       </button>
@@ -195,7 +200,7 @@ onUnmounted(() => {
     <!-- Dashboard Content -->
     <div v-else-if="dashboardData" class="space-y-6">
       <!-- System Health Banner -->
-      <div class="bg-white shadow rounded-lg p-4 border-l-4" 
+      <div class="bg-white shadow rounded-lg p-4 border-l-4"
            :class="dashboardData.dashboard.system_health.status === 'healthy' ? 'border-green-500 bg-green-50' : 
                    dashboardData.dashboard.system_health.status === 'warning' ? 'border-yellow-500 bg-yellow-50' : 'border-red-500 bg-red-50'">
         <div class="flex items-center justify-between">
@@ -218,7 +223,7 @@ onUnmounted(() => {
             </div>
           </div>
         </div>
-        
+
         <!-- Health Issues (only if any) -->
         <div v-if="dashboardData.dashboard.system_health.issues.length > 0" class="mt-3 pt-3 border-t border-gray-200">
           <div class="flex flex-wrap gap-2">
@@ -235,17 +240,17 @@ onUnmounted(() => {
         <div class="border-b border-gray-200">
           <nav class="-mb-px flex space-x-8 px-6" aria-label="Tabs">
             <button
-              v-for="tab in tabs"
-              :key="tab.id"
-              @click="activeTab = tab.id"
-              :class="[
+                v-for="tab in tabs"
+                :key="tab.id"
+                @click="activeTab = tab.id"
+                :class="[
                 activeTab === tab.id
                   ? 'border-primary-500 text-primary-600'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300',
                 'whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center space-x-2 transition-colors'
               ]"
             >
-              <component :is="tab.icon" class="w-4 h-4" />
+              <component :is="tab.icon" class="w-4 h-4"/>
               <span>{{ tab.name }}</span>
             </button>
           </nav>
@@ -261,21 +266,21 @@ onUnmounted(() => {
                   <QueueListIcon class="w-6 h-6 text-orange-600"/>
                   <h3 class="text-lg font-semibold text-gray-900">Queue Management</h3>
                 </div>
-                
+
                 <button
-                  @click="processRetryQueue"
-                  :disabled="retryQueueLoading || dashboardData.dashboard.queue_status.retry_queue_count === 0"
-                  class="w-full flex items-center justify-center space-x-2 bg-orange-600 text-white px-3 py-2 rounded-lg hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors mb-4"
+                    @click="processRetryQueue"
+                    :disabled="retryQueueLoading || dashboardData.dashboard.queue_status.retry_queue_count === 0"
+                    class="w-full flex items-center justify-center space-x-2 bg-orange-600 text-white px-3 py-2 rounded-lg hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors mb-4"
                 >
                   <ArrowPathIcon class="w-4 h-4" :class="{ 'animate-spin': retryQueueLoading }"/>
                   <span v-if="retryQueueLoading">Processing...</span>
                   <span v-else>Process Queue ({{ dashboardData.dashboard.queue_status.retry_queue_count }})</span>
                 </button>
-                
+
                 <div class="space-y-3">
                   <div>
                     <div class="text-sm text-gray-600">Retry Queue</div>
-                    <div class="text-lg font-semibold" 
+                    <div class="text-lg font-semibold"
                          :class="dashboardData.dashboard.queue_status.retry_queue_count > 0 ? 'text-yellow-600' : 'text-green-600'">
                       {{ dashboardData.dashboard.queue_status.retry_queue_count }}
                     </div>
@@ -296,22 +301,22 @@ onUnmounted(() => {
                   <CircleStackIcon class="w-6 h-6 text-purple-600"/>
                   <h3 class="text-lg font-semibold text-gray-900">Cache Management</h3>
                 </div>
-                
+
                 <button
-                  @click="showCleanupConfirm = true"
-                  :disabled="cleanupCacheLoading"
-                  class="w-full flex items-center justify-center space-x-2 bg-red-600 text-white px-3 py-2 rounded-lg hover:bg-red-700 disabled:opacity-50 transition-colors mb-4"
+                    @click="showCleanupConfirm = true"
+                    :disabled="cleanupCacheLoading"
+                    class="w-full flex items-center justify-center space-x-2 bg-red-600 text-white px-3 py-2 rounded-lg hover:bg-red-700 disabled:opacity-50 transition-colors mb-4"
                 >
                   <TrashIcon class="w-4 h-4"/>
                   <span v-if="cleanupCacheLoading">Cleaning...</span>
                   <span v-else>Cleanup Cache</span>
                 </button>
-                
+
                 <div class="space-y-3">
                   <div>
                     <div class="text-sm text-gray-600">Redis Status</div>
                     <div class="flex items-center space-x-2">
-                      <div class="w-3 h-3 rounded-full" 
+                      <div class="w-3 h-3 rounded-full"
                            :class="dashboardData.dashboard.cache_overview.connected ? 'bg-green-500' : 'bg-red-500'">
                       </div>
                       <span class="text-sm font-medium">
@@ -360,12 +365,12 @@ onUnmounted(() => {
 
           <!-- Documents Management Tab -->
           <div v-else-if="activeTab === 'documents'">
-            <DocumentManager />
+            <DocumentManager/>
           </div>
 
           <!-- Job Monitoring Tab -->
           <div v-else-if="activeTab === 'jobs'">
-            <JobMonitor />
+            <JobMonitor/>
           </div>
         </div>
       </div>
@@ -378,35 +383,35 @@ onUnmounted(() => {
         <p class="text-gray-600 mb-4">
           This will remove cache files older than the specified number of days. This action cannot be undone.
         </p>
-        
+
         <div class="mb-4">
           <label for="cleanup-days" class="block text-sm font-medium text-gray-700 mb-2">
             Remove files older than:
           </label>
           <input
-            id="cleanup-days"
-            v-model.number="cleanupDays"
-            type="number"
-            min="1"
-            max="365"
-            class="w-24 border border-gray-300 rounded-md px-3 py-2 text-sm"
+              id="cleanup-days"
+              v-model.number="cleanupDays"
+              type="number"
+              min="1"
+              max="365"
+              class="w-24 border border-gray-300 rounded-md px-3 py-2 text-sm"
           >
           <span class="ml-2 text-sm text-gray-600">days</span>
         </div>
-        
+
         <div class="flex space-x-4">
           <button
-            @click="cleanupCache"
-            :disabled="cleanupCacheLoading"
-            class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700 disabled:opacity-50"
+              @click="cleanupCache"
+              :disabled="cleanupCacheLoading"
+              class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700 disabled:opacity-50"
           >
             <span v-if="cleanupCacheLoading">Cleaning...</span>
             <span v-else>Confirm Cleanup</span>
           </button>
           <button
-            @click="showCleanupConfirm = false"
-            :disabled="cleanupCacheLoading"
-            class="bg-gray-300 text-gray-700 px-4 py-2 rounded hover:bg-gray-400 disabled:opacity-50"
+              @click="showCleanupConfirm = false"
+              :disabled="cleanupCacheLoading"
+              class="bg-gray-300 text-gray-700 px-4 py-2 rounded hover:bg-gray-400 disabled:opacity-50"
           >
             Cancel
           </button>

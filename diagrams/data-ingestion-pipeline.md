@@ -94,7 +94,7 @@ flowchart TD
 
 # 📥 Document Ingestion & Processing Pipeline
 
-## 📝 General Overview
+## General Overview
 
 This diagram illustrates the complete flow of uploading, processing, and indexing documents in the Narada system, updated to reflect the current implementation. The process transforms educational documents into searchable vector representations to enable RAG (Retrieval-Augmented Generation) functionality.
 
@@ -132,7 +132,7 @@ This pipeline runs for each file:
 - The **API** reads the current job status from the internal queue and returns the progress (number of files processed, errors, final status).
 - When all files are processed, the job status is updated to "completed" or "failed".
 
-## 🔍 Key Decision Points
+## Key Decision Points
 
 1. **File Type Validation**: Synchronous decision at the beginning of the process. A single invalid file cancels the entire batch.
 2. **Processing Error Handling**: Asynchronous decisions made by the `ResilientDocumentService`. An error can lead to an automatic retry or movement to the DLQ.

@@ -42,7 +42,7 @@ class DocumentQueryService:
         if hasattr(self.base_service, 'set_vector_store'):
             self.base_service.set_vector_store(self.vector_store)
 
-        logger.info("✅ DocumentQueryService initialized for read operations")
+        logger.info("DocumentQueryService initialized for read operations")
 
     def search_documents(self,
                          query: str,
@@ -59,17 +59,17 @@ class DocumentQueryService:
         Returns:
             List of search results with metadata
         """
-        logger.debug(f"🔍 Searching documents: '{query}' (limit: {k}, filter: {filter_content_type})")
+        logger.debug(f"Searching documents: '{query}' (limit: {k}, filter: {filter_content_type})")
 
         try:
             # Delegate to base service which handles vector operations
             results = self.base_service.search_documents(query, k=k, filter_content_type=filter_content_type)
 
-            logger.debug(f"🔍 Found {len(results)} search results")
+            logger.debug(f"Found {len(results)} search results")
             return results
 
         except Exception as e:
-            logger.error(f"❌ Error in document search: {str(e)}")
+            logger.error(f"Error in document search: {str(e)}")
             raise
 
     def list_documents(self) -> List[Dict[str, Any]]:
@@ -79,17 +79,17 @@ class DocumentQueryService:
         Returns:
             List of documents with metadata
         """
-        logger.debug("📁 Listing all documents")
+        logger.debug("Listing all documents")
 
         try:
             # Delegate to base service
             documents = self.base_service.list_documents()
 
-            logger.debug(f"📁 Found {len(documents)} documents")
+            logger.debug(f"Found {len(documents)} documents")
             return documents
 
         except Exception as e:
-            logger.error(f"❌ Error listing documents: {str(e)}")
+            logger.error(f"Error listing documents: {str(e)}")
             raise
 
     def get_statistics(self) -> Dict[str, Any]:
@@ -99,17 +99,17 @@ class DocumentQueryService:
         Returns:
             Dictionary with statistics about the document collection
         """
-        logger.debug("📊 Generating document statistics")
+        logger.debug("Generating document statistics")
 
         try:
             # Delegate to base service
             stats = self.base_service.get_statistics()
 
-            logger.debug(f"📊 Generated stats for {stats.get('total_documents', 0)} documents")
+            logger.debug(f"Generated stats for {stats.get('total_documents', 0)} documents")
             return stats
 
         except Exception as e:
-            logger.error(f"❌ Error generating statistics: {str(e)}")
+            logger.error(f"Error generating statistics: {str(e)}")
             raise
 
     def delete_document(self, document_name: str) -> int:
@@ -122,21 +122,21 @@ class DocumentQueryService:
         Returns:
             Number of chunks deleted
         """
-        logger.info(f"🗑️ Deleting document: '{document_name}'")
+        logger.info(f"Deleting document: '{document_name}'")
 
         try:
             # Delegate to base service
             deleted_count = self.base_service.delete_document(document_name)
 
             if deleted_count > 0:
-                logger.info(f"✅ Deleted '{document_name}': {deleted_count} chunks removed")
+                logger.info(f"Deleted '{document_name}': {deleted_count} chunks removed")
             else:
-                logger.warning(f"⚠️ Document '{document_name}' not found")
+                logger.warning(f"Document '{document_name}' not found")
 
             return deleted_count
 
         except Exception as e:
-            logger.error(f"❌ Error deleting document '{document_name}': {str(e)}")
+            logger.error(f"Error deleting document '{document_name}': {str(e)}")
             raise
 
     def download_blob_to_temp(self, blob_name: str) -> str:
@@ -149,17 +149,17 @@ class DocumentQueryService:
         Returns:
             Path to the temporary file
         """
-        logger.debug(f"⬇️ Downloading blob: '{blob_name}'")
+        logger.debug(f"Downloading blob: '{blob_name}'")
 
         try:
             # Delegate to base service
             temp_path = self.base_service.download_blob_to_temp(blob_name)
 
-            logger.debug(f"✅ Downloaded blob to: {temp_path}")
+            logger.debug(f"Downloaded blob to: {temp_path}")
             return temp_path
 
         except Exception as e:
-            logger.error(f"❌ Error downloading blob '{blob_name}': {str(e)}")
+            logger.error(f"Error downloading blob '{blob_name}': {str(e)}")
             raise
 
     def get_supported_formats(self) -> List[str]:

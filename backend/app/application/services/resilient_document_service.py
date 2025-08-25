@@ -25,27 +25,24 @@ class ResilientDocumentService:
 
     def __init__(self, base_service: DocumentProcessingService = None, factory: JobProcessingFactory = None):
         """
-        Initialize the resilient service with SOLID architecture.
+        Initialize the resilient service.
         
         Args:
-            base_service: Base document processing service (injected)
-            factory: JobProcessingFactory instance (injected from dependencies)
+            base_service: Base document processing service
+            factory: JobProcessingFactory instance
         """
         # Base service for actual processing
         self.base_service = base_service or DocumentProcessingService()
 
-        # Factory is required for SOLID architecture
         if not factory:
             raise ValueError("JobProcessingFactory is required - use dependency injection")
 
         self.factory = factory
-        logger.info("✅ Using injected singleton JobProcessingFactory")
+        logger.info("Using injected singleton JobProcessingFactory")
 
         # Create processor from singleton factory
         self._create_processor_from_factory()
 
-        logger.info("✅ ResilientDocumentService initialized with SOLID architecture")
-        
         # Initialize cache directory properties from factory configuration
         self._initialize_cache_properties()
 
@@ -57,7 +54,7 @@ class ResilientDocumentService:
         try:
             # Get cache directory from factory configuration
             base_cache_dir = Path("./cache")
-            
+
             # Set up cache directory structure (compatible with admin endpoints)
             self.cache_dir = base_cache_dir
             self.chunks_cache_dir = base_cache_dir / "chunks"
@@ -65,16 +62,16 @@ class ResilientDocumentService:
             self.jobs_cache_dir = base_cache_dir / "jobs"
             self.queue_dir = base_cache_dir / "queue"
             self.dlq_dir = base_cache_dir / "dlq"
-            
+
             # Ensure directories exist
-            for dir_path in [self.cache_dir, self.chunks_cache_dir, self.embeddings_cache_dir, 
-                           self.jobs_cache_dir, self.queue_dir, self.dlq_dir]:
+            for dir_path in [self.cache_dir, self.chunks_cache_dir, self.embeddings_cache_dir,
+                             self.jobs_cache_dir, self.queue_dir, self.dlq_dir]:
                 dir_path.mkdir(parents=True, exist_ok=True)
-            
-            logger.info(f"✅ Cache directories initialized: {self.cache_dir}")
-            
+
+            logger.info(f"Cache directories initialized: {self.cache_dir}")
+
         except Exception as e:
-            logger.warning(f"⚠️ Failed to initialize cache properties: {e}")
+            logger.warning(f"Failed to initialize cache properties: {e}")
             # Set fallback values
             self.cache_dir = Path("./cache")
             self.chunks_cache_dir = self.cache_dir / "chunks"
@@ -92,10 +89,10 @@ class ResilientDocumentService:
             # Create resilient processor with all dependencies
             self.processor = self.factory.create_resilient_processor(document_service_adapter)
 
-            logger.info("✅ Resilient document processor created successfully from factory")
+            logger.info("Resilient document processor created successfully from factory")
 
         except Exception as e:
-            logger.error(f"❌ Failed to create processor from factory: {e}")
+            logger.error(f"Failed to create processor from factory: {e}")
             raise
 
     def _create_document_service_adapter(self) -> IDocumentManagementService:
@@ -108,6 +105,7 @@ class ResilientDocumentService:
         # Create adapter class dynamically
         class DocumentServiceAdapter(IDocumentManagementService):
             def __init__(self, service):
+                super().__init__()
                 self.service = service
                 self.vector_store = service.vector_store
 
@@ -115,15 +113,16 @@ class ResilientDocumentService:
                 """Process document and return processing statistics"""
                 try:
                     file_name = Path(file_path).name
-                    
+
                     # Check if document already exists in vector store
                     existing_docs = self.vector_store.get_all_documents()
                     existing_sources = {doc.get('source', 'unknown') for doc in existing_docs}
-                    
+
                     if file_name in existing_sources:
                         # Document already exists, raise exception to prevent duplicate
-                        raise ValueError(f"Document '{file_name}' already exists in the system. Please use a different filename or delete the existing document first.")
-                    
+                        raise ValueError(
+                            f"Document '{file_name}' already exists in the system. Please use a different filename or delete the existing document first.")
+
                     # Process document chunks
                     chunks = self.service.process_document(file_path)
 
@@ -152,7 +151,7 @@ class ResilientDocumentService:
                     return stats
 
                 except Exception as e:
-                    logger.error(f"❌ Document processing failed: {e}")
+                    logger.error(f"Document processing failed: {e}")
                     raise
 
             def delete_document(self, source_name: str) -> int:
@@ -161,7 +160,7 @@ class ResilientDocumentService:
                     # Delegate to base service
                     return self.service.delete_document(source_name)
                 except Exception as e:
-                    logger.error(f"❌ Document deletion failed: {e}")
+                    logger.error(f"Document deletion failed: {e}")
                     raise
 
             def process_blob_document(self, blob_name: str) -> Dict[str, Any]:
@@ -174,7 +173,7 @@ class ResilientDocumentService:
                     return self.process_and_store_document(temp_file_path)
 
                 except Exception as e:
-                    logger.error(f"❌ Blob document processing failed: {e}")
+                    logger.error(f"Blob document processing failed: {e}")
                     raise
 
         # Return instance of adapter
@@ -182,7 +181,7 @@ class ResilientDocumentService:
 
     def process_document_resilient(self, file_path: str) -> Dict[str, Any]:
         """
-        Process document with full resilience features using SOLID architecture.
+        Process document with full resilience features.
         
         Args:
             file_path: Path to the document file
@@ -191,30 +190,26 @@ class ResilientDocumentService:
             Processing statistics
         """
         try:
-            # Delegate to SOLID processor
             return self.processor.process_document_resilient(file_path)
 
         except Exception as e:
-            logger.error(f"❌ Resilient processing failed: {e}")
+            logger.error(f"Resilient processing failed: {e}")
             raise
 
     def process_retry_queue(self) -> Dict[str, Any]:
-        """Process jobs from the retry queue using SOLID architecture"""
+        """Process jobs from the retry queue"""
         try:
-            # Delegate to SOLID processor
             return self.processor.retry_failed_jobs()
 
         except Exception as e:
-            logger.error(f"❌ Failed to process retry queue: {e}")
+            logger.error(f"Failed to process retry queue: {e}")
             return {"error": str(e), "processed": 0, "failed": 1, "queued": 0}
 
     def get_processing_stats(self) -> Dict[str, Any]:
-        """Get comprehensive processing statistics using SOLID architecture"""
+        """Get comprehensive processing statistics"""
         try:
-            # Delegate to SOLID processor
             stats = self.processor.get_processing_statistics()
 
-            # Return clean stats from SOLID architecture
             return {
                 "cache_type": "redis",
                 "cache_connected": stats.get("service_health", {}).get("cache_available", False),
@@ -222,11 +217,10 @@ class ResilientDocumentService:
                 "memory_usage": stats.get("cache_management", {}).get("memory_usage", "N/A"),
                 "queued_jobs": stats.get("queue_management", {}).get("queue_length", 0),
                 "dlq_jobs": stats.get("queue_management", {}).get("dlq_length", 0),
-                "architecture": "SOLID",
             }
 
         except Exception as e:
-            logger.error(f"❌ Failed to get stats: {e}")
+            logger.error(f"Failed to get stats: {e}")
             return {"error": str(e)}
 
     def cleanup_old_cache(self, days: int = 7):
@@ -244,7 +238,7 @@ class ResilientDocumentService:
             return True
 
         except Exception as e:
-            logger.error(f"❌ Failed to clean cache: {e}")
+            logger.error(f"Failed to clean cache: {e}")
             return False
 
     # Delegate other methods to base service

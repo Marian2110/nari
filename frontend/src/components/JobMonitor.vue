@@ -2,24 +2,24 @@
   <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
     <div class="flex justify-between items-center mb-6">
       <h3 class="text-lg font-semibold text-gray-900">
-        📄 Job Monitoring
+        Job Monitoring
       </h3>
       <div class="flex gap-2">
-        <button 
-          @click="refreshJobs" 
-          :disabled="isRefreshing"
-          class="px-3 py-2 bg-blue-500 text-white rounded-md text-sm hover:bg-blue-600 disabled:opacity-50 transition-colors"
+        <button
+            @click="refreshJobs"
+            :disabled="isRefreshing"
+            class="px-3 py-2 bg-blue-500 text-white rounded-md text-sm hover:bg-blue-600 disabled:opacity-50 transition-colors"
         >
           <span v-if="isRefreshing">🔄</span>
-          <span v-else>🔄 Refresh</span>
+          <span v-else>Refresh</span>
         </button>
-        <button 
-          @click="cleanupCompletedJobs" 
-          :disabled="isCleaningUp || completedJobs.length === 0"
-          class="px-3 py-2 bg-red-500 text-white rounded-md text-sm hover:bg-red-600 disabled:opacity-50 transition-colors"
-          title="Clean up all completed/failed jobs"
+        <button
+            @click="cleanupCompletedJobs"
+            :disabled="isCleaningUp || completedJobs.length === 0"
+            class="px-3 py-2 bg-red-500 text-white rounded-md text-sm hover:bg-red-600 disabled:opacity-50 transition-colors"
+            title="Clean up all completed/failed jobs"
         >
-          🧹 Cleanup ({{ completedJobs.length }})
+          Cleanup ({{ completedJobs.length }})
         </button>
       </div>
     </div>
@@ -51,7 +51,7 @@
     </div>
 
     <div v-else-if="error" class="text-center py-8">
-      <p class="text-red-600">❌ {{ error }}</p>
+      <p class="text-red-600">{{ error }}</p>
       <button @click="refreshJobs" class="mt-2 px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600">
         Retry
       </button>
@@ -62,11 +62,11 @@
     </div>
 
     <div v-else class="space-y-4">
-      <div 
-        v-for="job in jobsData.jobs" 
-        :key="job.job_id" 
-        class="border border-gray-200 rounded-lg p-4 hover:shadow-sm transition-shadow"
-        :class="getJobStatusColor(job.status)"
+      <div
+          v-for="job in jobsData.jobs"
+          :key="job.job_id"
+          class="border border-gray-200 rounded-lg p-4 hover:shadow-sm transition-shadow"
+          :class="getJobStatusColor(job.status)"
       >
         <div class="flex justify-between items-start mb-3">
           <div class="flex-1">
@@ -75,9 +75,9 @@
               <span class="text-sm font-medium text-gray-900">
                 {{ job.status === 'processing' ? (job.current_file || 'Processing...') : job.job_id }}
               </span>
-              <span 
-                class="px-2 py-1 rounded-full text-xs font-medium"
-                :class="getStatusBadgeColor(job.status)"
+              <span
+                  class="px-2 py-1 rounded-full text-xs font-medium"
+                  :class="getStatusBadgeColor(job.status)"
               >
                 {{ getStatusIcon(job.status) }} {{ job.status.toUpperCase() }}
               </span>
@@ -88,18 +88,18 @@
             </div>
           </div>
           <div class="flex gap-2">
-            <button 
-              @click="showJobDetails(job.job_id)" 
-              class="px-3 py-1 bg-gray-100 text-gray-700 rounded text-sm hover:bg-gray-200"
+            <button
+                @click="showJobDetails(job.job_id)"
+                class="px-3 py-1 bg-gray-100 text-gray-700 rounded text-sm hover:bg-gray-200"
             >
-              📊 Details
+              Details
             </button>
-            <button 
-              v-if="job.status !== 'processing'" 
-              @click="cleanupJob(job.job_id)" 
-              class="px-3 py-1 bg-red-100 text-red-700 rounded text-sm hover:bg-red-200"
+            <button
+                v-if="job.status !== 'processing'"
+                @click="cleanupJob(job.job_id)"
+                class="px-3 py-1 bg-red-100 text-red-700 rounded text-sm hover:bg-red-200"
             >
-              🗑️ Clean
+              Clean
             </button>
           </div>
         </div>
@@ -107,10 +107,10 @@
         <!-- Progress Bar (only for processing jobs) -->
         <div v-if="job.status === 'processing'" class="mb-3">
           <div class="w-full bg-gray-200 rounded-full h-2">
-            <div 
-              class="h-2 rounded-full transition-all duration-300"
-              :class="getProgressBarColor(job.status)"
-              :style="{ width: job.progress_percentage + '%' }"
+            <div
+                class="h-2 rounded-full transition-all duration-300"
+                :class="getProgressBarColor(job.status)"
+                :style="{ width: job.progress_percentage + '%' }"
             ></div>
           </div>
         </div>
@@ -118,17 +118,17 @@
     </div>
 
     <!-- Job Details Modal -->
-    <div 
-      v-if="selectedJobDetails" 
-      class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
-      @click.self="closeJobDetails"
+    <div
+        v-if="selectedJobDetails"
+        class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+        @click.self="closeJobDetails"
     >
       <div class="bg-white rounded-lg p-6 w-full max-w-4xl max-h-[90vh] overflow-y-auto">
         <div class="flex justify-between items-center mb-4">
-          <h4 class="text-lg font-semibold">📊 Job Details: {{ selectedJobDetails.job_id }}</h4>
-          <button 
-            @click="closeJobDetails"
-            class="text-gray-500 hover:text-gray-700 text-xl"
+          <h4 class="text-lg font-semibold">Job Details: {{ selectedJobDetails.job_id }}</h4>
+          <button
+              @click="closeJobDetails"
+              class="text-gray-500 hover:text-gray-700 text-xl"
           >
             ✕
           </button>
@@ -136,16 +136,19 @@
 
         <div class="grid grid-cols-2 gap-6 mb-6">
           <div class="space-y-2">
-            <div><strong>Status:</strong> 
-              <span 
-                class="px-2 py-1 rounded-full text-xs font-medium ml-2"
-                :class="getStatusBadgeColor(selectedJobDetails.status)"
+            <div><strong>Status:</strong>
+              <span
+                  class="px-2 py-1 rounded-full text-xs font-medium ml-2"
+                  :class="getStatusBadgeColor(selectedJobDetails.status)"
               >
                 {{ getStatusIcon(selectedJobDetails.status) }} {{ selectedJobDetails.status.toUpperCase() }}
               </span>
             </div>
             <div><strong>Progress:</strong> {{ selectedJobDetails.progress.percentage }}%</div>
-            <div><strong>Files:</strong> {{ selectedJobDetails.progress.processed_files }}/{{ selectedJobDetails.progress.total_files }}</div>
+            <div><strong>Files:</strong> {{
+                selectedJobDetails.progress.processed_files
+              }}/{{ selectedJobDetails.progress.total_files }}
+            </div>
             <div><strong>Started:</strong> {{ formatDate(selectedJobDetails.started_at) }}</div>
             <div v-if="selectedJobDetails.completed_at">
               <strong>Completed:</strong> {{ formatDate(selectedJobDetails.completed_at) }}
@@ -168,23 +171,31 @@
           <div v-if="selectedJobDetails.completed_results.summary" class="bg-gray-50 p-4 rounded-lg">
             <h5 class="font-semibold mb-2">📈 Summary</h5>
             <div class="grid grid-cols-4 gap-4 text-sm">
-              <div><strong>Total Successful:</strong> {{ selectedJobDetails.completed_results.summary.total_successful }}</div>
+              <div><strong>Total Successful:</strong> {{
+                  selectedJobDetails.completed_results.summary.total_successful
+                }}
+              </div>
               <div><strong>Total Failed:</strong> {{ selectedJobDetails.completed_results.summary.total_failed }}</div>
-              <div><strong>Total Chunks:</strong> {{ selectedJobDetails.completed_results.summary.total_chunks_created }}</div>
-              <div><strong>Total Time:</strong> {{ calculateJobDuration(selectedJobDetails.started_at, selectedJobDetails.completed_at) }}</div>
+              <div><strong>Total Chunks:</strong> {{
+                  selectedJobDetails.completed_results.summary.total_chunks_created
+                }}
+              </div>
+              <div><strong>Total Time:</strong>
+                {{ calculateJobDuration(selectedJobDetails.started_at, selectedJobDetails.completed_at) }}
+              </div>
             </div>
           </div>
 
           <!-- Processed Files -->
           <div v-if="selectedJobDetails.completed_results.processed_files?.length > 0">
-            <h5 class="font-semibold mb-2">✅ Processed Files</h5>
+            <h5 class="font-semibold mb-2">Processed Files</h5>
             <div class="space-y-2 max-h-60 overflow-y-auto">
-              <div 
-                v-for="file in selectedJobDetails.completed_results.processed_files" 
-                :key="file.filename"
-                class="bg-green-50 border border-green-200 rounded p-3 text-sm"
+              <div
+                  v-for="file in selectedJobDetails.completed_results.processed_files"
+                  :key="file.filename"
+                  class="bg-green-50 border border-green-200 rounded p-3 text-sm"
               >
-                <div class="font-medium text-green-800">📄 {{ file.filename }}</div>
+                <div class="font-medium text-green-800">{{ file.filename }}</div>
                 <div class="grid grid-cols-3 gap-4 mt-2 text-green-700">
                   <div><strong>Chunks:</strong> {{ file.chunks_created }}</div>
                   <div><strong>Pages:</strong> {{ file.total_pages }}</div>
@@ -201,14 +212,14 @@
 
           <!-- Failed Files -->
           <div v-if="selectedJobDetails.completed_results.failed_files?.length > 0">
-            <h5 class="font-semibold mb-2 text-red-600">❌ Failed Files</h5>
+            <h5 class="font-semibold mb-2 text-red-600">Failed Files</h5>
             <div class="space-y-2 max-h-40 overflow-y-auto">
-              <div 
-                v-for="file in selectedJobDetails.completed_results.failed_files" 
-                :key="file.filename"
-                class="bg-red-50 border border-red-200 rounded p-3 text-sm"
+              <div
+                  v-for="file in selectedJobDetails.completed_results.failed_files"
+                  :key="file.filename"
+                  class="bg-red-50 border border-red-200 rounded p-3 text-sm"
               >
-                <div class="font-medium text-red-800">📄 {{ file.filename }}</div>
+                <div class="font-medium text-red-800">{{ file.filename }}</div>
                 <div class="mt-1 text-red-700"><strong>Error:</strong> {{ file.error }}</div>
               </div>
             </div>
@@ -220,8 +231,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
-import { documentsAPI, type JobsListResponse, type JobStatus, type JobSummary } from '../services/api'
+// Import computed from Vue
+import {computed, onMounted, onUnmounted, ref} from 'vue'
+import {documentsAPI, type JobsListResponse, type JobStatus} from '../services/api'
 
 // State
 const jobsData = ref<JobsListResponse | null>(null)
@@ -243,10 +255,10 @@ const completedJobs = computed(() => {
 // Methods
 const refreshJobs = async () => {
   if (isRefreshing.value) return
-  
+
   isRefreshing.value = true
   error.value = ''
-  
+
   try {
     jobsData.value = await documentsAPI.getUploadJobs()
   } catch (err: any) {
@@ -259,10 +271,10 @@ const refreshJobs = async () => {
 
 const loadJobs = async () => {
   if (isLoading.value || isRefreshing.value) return
-  
+
   isLoading.value = true
   error.value = ''
-  
+
   try {
     jobsData.value = await documentsAPI.getUploadJobs()
   } catch (err: any) {
@@ -298,14 +310,14 @@ const cleanupJob = async (jobId: string) => {
 
 const cleanupCompletedJobs = async () => {
   if (isCleaningUp.value || completedJobs.value.length === 0) return
-  
+
   isCleaningUp.value = true
-  
+
   try {
     // Clean up all completed/failed jobs
     const cleanupPromises = completedJobs.value.map(job => documentsAPI.cleanupJob(job.job_id))
     await Promise.all(cleanupPromises)
-    
+
     await refreshJobs() // Refresh the list
   } catch (err: any) {
     console.error('Failed to cleanup jobs:', err)
@@ -317,37 +329,53 @@ const cleanupCompletedJobs = async () => {
 // Helper functions
 const getJobStatusColor = (status: string) => {
   switch (status) {
-    case 'processing': return 'border-l-4 border-l-yellow-500'
-    case 'completed': return 'border-l-4 border-l-green-500'
-    case 'failed': return 'border-l-4 border-l-red-500'
-    default: return 'border-l-4 border-l-gray-500'
+    case 'processing':
+      return 'border-l-4 border-l-yellow-500'
+    case 'completed':
+      return 'border-l-4 border-l-green-500'
+    case 'failed':
+      return 'border-l-4 border-l-red-500'
+    default:
+      return 'border-l-4 border-l-gray-500'
   }
 }
 
 const getStatusBadgeColor = (status: string) => {
   switch (status) {
-    case 'processing': return 'bg-yellow-100 text-yellow-800'
-    case 'completed': return 'bg-green-100 text-green-800'
-    case 'failed': return 'bg-red-100 text-red-800'
-    default: return 'bg-gray-100 text-gray-800'
+    case 'processing':
+      return 'bg-yellow-100 text-yellow-800'
+    case 'completed':
+      return 'bg-green-100 text-green-800'
+    case 'failed':
+      return 'bg-red-100 text-red-800'
+    default:
+      return 'bg-gray-100 text-gray-800'
   }
 }
 
 const getStatusIcon = (status: string) => {
   switch (status) {
-    case 'processing': return '⏳'
-    case 'completed': return '✅'
-    case 'failed': return '❌'
-    default: return '❓'
+    case 'processing':
+      return '⏳'
+    case 'completed':
+      return '✅'
+    case 'failed':
+      return '❌'
+    default:
+      return '❓'
   }
 }
 
 const getProgressBarColor = (status: string) => {
   switch (status) {
-    case 'processing': return 'bg-yellow-500'
-    case 'completed': return 'bg-green-500'
-    case 'failed': return 'bg-red-500'
-    default: return 'bg-gray-500'
+    case 'processing':
+      return 'bg-yellow-500'
+    case 'completed':
+      return 'bg-green-500'
+    case 'failed':
+      return 'bg-red-500'
+    default:
+      return 'bg-gray-500'
   }
 }
 
@@ -357,12 +385,12 @@ const formatDate = (dateString: string) => {
 
 const calculateJobDuration = (startTime: string, endTime?: string) => {
   if (!endTime) return '0s'
-  
+
   const start = new Date(startTime)
   const end = new Date(endTime)
   const durationMs = end.getTime() - start.getTime()
   const durationSeconds = Math.round(durationMs / 1000)
-  
+
   if (durationSeconds < 60) {
     return `${durationSeconds}s`
   } else if (durationSeconds < 3600) {
@@ -383,7 +411,7 @@ const calculateJobDuration = (startTime: string, endTime?: string) => {
 // Lifecycle
 onMounted(async () => {
   await loadJobs()
-  
+
   // Set up auto-refresh every 12 seconds for active jobs (optimized to reduce server load)
   refreshInterval = window.setInterval(async () => {
     if (jobsData.value?.jobs.some(job => job.status === 'processing')) {
@@ -397,9 +425,6 @@ onUnmounted(() => {
     clearInterval(refreshInterval)
   }
 })
-
-// Import computed from Vue
-import { computed } from 'vue'
 </script>
 
 <style scoped>

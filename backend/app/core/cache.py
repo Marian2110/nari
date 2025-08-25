@@ -36,14 +36,14 @@ def redis_cache(
             # Get Redis connection from app state
             redis: Redis = kwargs.get('redis_client', None)
             if not redis:
-                logger.warning(f"🔄 Cache: No Redis client available for {func.__name__}, skipping cache")
+                logger.warning(f"Cache: No Redis client available for {func.__name__}, skipping cache")
                 return await func(*args, **kwargs)
 
             try:
                 # Try to get from cache first
                 cached_value = redis.get(cache_key)
                 if cached_value:
-                    logger.debug(f"🎯 Cache hit for {func.__name__}")
+                    logger.debug(f"Cache hit for {func.__name__}")
                     return deserializer(cached_value)
 
                 # If not in cache, compute value
@@ -59,7 +59,7 @@ def redis_cache(
                 return value
 
             except Exception as e:
-                logger.error(f"❌ Cache error for {func.__name__}: {str(e)}")
+                logger.error(f"Cache error for {func.__name__}: {str(e)}")
                 # On any cache error, compute value directly
                 return await func(*args, **kwargs)
 
