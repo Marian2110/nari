@@ -46,7 +46,7 @@ class FileProcessingQueue(IProcessingQueue):
         for directory in [self.queue_dir, self.dlq_dir, self.processing_dir]:
             directory.mkdir(parents=True, exist_ok=True)
 
-        logger.info(f"FileProcessingQueue initialized (base_dir: {self.base_dir})")
+        logger.debug(f"FileProcessingQueue initialized (base_dir: {self.base_dir})")
 
     def enqueue(self, job: ProcessingJob) -> None:
         """

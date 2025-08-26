@@ -440,7 +440,7 @@ async def get_chat_sessions(
         limit: int = Query(50, description="Maximum number of sessions to return")
 ):
     """Get all chat sessions for the user."""
-    logging.info(f"Getting chat sessions with limit: {limit}")
+    logging.debug(f"Getting chat sessions with limit: {limit}")
     try:
         chat_history = ChatHistoryService(db)
         sessions = chat_history.get_user_sessions(limit)

@@ -49,7 +49,7 @@ class JobProcessingFactory:
         # Default configuration
         self._set_default_config()
 
-        logger.info("JobProcessingFactory initialized with component caching")
+        logger.debug("JobProcessingFactory initialized with component caching")
 
     def _set_default_config(self):
         """Set default configuration values."""
@@ -155,7 +155,7 @@ class JobProcessingFactory:
                 redis_cache=redis_cache
             )
 
-            logger.info("Job manager created and cached successfully")
+            logger.debug("Job manager created and cached successfully")
             return self._job_manager_cache
 
         except Exception as e:
@@ -188,7 +188,7 @@ class JobProcessingFactory:
                 default_ttl=cache_config['ttl_seconds']
             )
 
-            logger.info("Processing cache created and cached successfully")
+            logger.debug("Processing cache created and cached successfully")
             return self._processing_cache_cache
 
         except Exception as e:
@@ -217,7 +217,7 @@ class JobProcessingFactory:
                 base_dir=str(data_dir)
             )
 
-            logger.info("Processing queue created and cached successfully")
+            logger.debug("Processing queue created and cached successfully")
             return self._processing_queue_cache
 
         except Exception as e:
@@ -245,7 +245,7 @@ class JobProcessingFactory:
                 jitter=True
             )
 
-            logger.info("Retry strategy created and cached successfully")
+            logger.debug("Retry strategy created and cached successfully")
             return self._retry_strategy_cache
 
         except Exception as e:
@@ -268,7 +268,7 @@ class JobProcessingFactory:
             return self._resilient_processor_cache
 
         try:
-            logger.info("Creating resilient document processor with all dependencies...")
+            logger.debug("Creating resilient document processor with all dependencies...")
 
             # Create all dependencies using the factory methods (now all cached)
             job_manager = self.create_job_manager()
@@ -285,7 +285,7 @@ class JobProcessingFactory:
                 document_service=document_service
             )
 
-            logger.info("Resilient document processor created")
+            logger.debug("Resilient document processor created")
             return self._resilient_processor_cache
 
         except Exception as e:

@@ -42,7 +42,7 @@ class ResilientDocumentProcessor(IResilientDocumentProcessor):
         self.retry_strategy = retry_strategy
         self.document_service = document_service
 
-        logger.info("ResilientDocumentProcessor initialized with dependency injection")
+        logger.debug("ResilientDocumentProcessor initialized with dependency injection")
 
     def process_document_resilient(self, file_path: str) -> Dict[str, Any]:
         """

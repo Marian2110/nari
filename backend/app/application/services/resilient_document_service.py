@@ -38,7 +38,7 @@ class ResilientDocumentService:
             raise ValueError("JobProcessingFactory is required - use dependency injection")
 
         self.factory = factory
-        logger.info("Using injected singleton JobProcessingFactory")
+        logger.debug("Using injected singleton JobProcessingFactory")
 
         # Create processor from singleton factory
         self._create_processor_from_factory()
@@ -68,7 +68,7 @@ class ResilientDocumentService:
                              self.jobs_cache_dir, self.queue_dir, self.dlq_dir]:
                 dir_path.mkdir(parents=True, exist_ok=True)
 
-            logger.info(f"Cache directories initialized: {self.cache_dir}")
+            logger.debug(f"Cache directories initialized: {self.cache_dir}")
 
         except Exception as e:
             logger.warning(f"Failed to initialize cache properties: {e}")
@@ -89,7 +89,7 @@ class ResilientDocumentService:
             # Create resilient processor with all dependencies
             self.processor = self.factory.create_resilient_processor(document_service_adapter)
 
-            logger.info("Resilient document processor created successfully from factory")
+            logger.debug("Resilient document processor created successfully from factory")
 
         except Exception as e:
             logger.error(f"Failed to create processor from factory: {e}")

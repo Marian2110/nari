@@ -61,7 +61,7 @@ class RedisCache:
                 )
             else:
                 # Azure Cache for Redis production
-                logger.info(f"Connecting to Azure Redis: {settings.REDIS_HOST}")
+                logger.debug(f"Connecting to Azure Redis: {settings.REDIS_HOST}")
                 ssl_params = {}
                 if settings.REDIS_SSL:
                     ssl_params = {
@@ -69,7 +69,7 @@ class RedisCache:
                         'ssl_cert_reqs': ssl.CERT_NONE,  # Azure handles certificates
                         'ssl_check_hostname': False
                     }
-                    logger.info("Using SSL connection")
+                    logger.debug("Using SSL connection")
                 else:
                     logger.info("🔓 Using plain connection (no SSL)")
 

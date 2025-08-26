@@ -33,7 +33,7 @@ class RedisProcessingCache(IProcessingCache):
         self.embeddings_prefix = "cache:embeddings:"
         self.metadata_prefix = "cache:metadata:"
 
-        logger.info(f"RedisProcessingCache initialized (TTL: {default_ttl}s)")
+        logger.debug(f"RedisProcessingCache initialized (TTL: {default_ttl}s)")
 
     def cache_chunks(self, file_hash: str, chunks: List[Dict[str, Any]]) -> None:
         """
@@ -228,7 +228,7 @@ class RedisProcessingCache(IProcessingCache):
             }
 
             logger.debug(
-                f"Cache statistics (optimized): memory={stats['redis_memory_used']}, clients={stats['redis_connected_clients']}")
+                f"Cache statistics: memory={stats['redis_memory_used']}, clients={stats['redis_connected_clients']}")
             return stats
 
         except Exception as e:

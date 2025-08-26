@@ -37,7 +37,7 @@ class AzureOpenAITranslator(ITranslator):
         )
         self.model = settings.AZURE_OPENAI_DEPLOYMENT_NAME
 
-        logger.info("AzureOpenAITranslator initialized")
+        logger.debug("AzureOpenAITranslator initialized")
 
     async def translate(
             self,

@@ -55,7 +55,7 @@ class ExponentialBackoffRetryStrategy(IRetryStrategy):
             Exception: True,  # Generic catch-all - retryable
         }
 
-        logger.info(f"ExponentialBackoffRetryStrategy initialized "
+        logger.debug(f"ExponentialBackoffRetryStrategy initialized "
                     f"(base_delay: {base_delay}s, max_delay: {max_delay}s, exponential_base: {exponential_base})")
 
     def should_retry(self, job: ProcessingJob, error: Exception) -> bool:

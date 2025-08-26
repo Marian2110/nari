@@ -23,7 +23,7 @@ class RuleBasedLanguageDetector(ILanguageDetector):
         self.english_indicators = LanguageIndicators.ENGLISH_INDICATORS
         self.thresholds = LanguageIndicators.DETECTION_THRESHOLDS
 
-        logger.info("RuleBasedLanguageDetector initialized")
+        logger.debug("RuleBasedLanguageDetector initialized")
 
     def detect_language(self, text: str) -> Language:
         """

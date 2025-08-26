@@ -36,7 +36,7 @@ class RedisJobManager(IJobManager):
         self.job_prefix = "job:metadata:"
         self.status_prefix = "job:status:"
 
-        logger.info("RedisJobManager initialized")
+        logger.debug("RedisJobManager initialized")
 
     def create_job(self, file_path: str) -> ProcessingJob:
         """

@@ -79,7 +79,7 @@ class UnifiedServiceFactory:
         # Cache created services for singleton behavior
         self._service_cache = {}
 
-        logger.info("UnifiedServiceFactory initialized")
+        logger.debug("UnifiedServiceFactory initialized")
 
     def create_cross_lingual_service(self) -> ICrossLingualSearchEngine:
         """Create cross-lingual search service with all dependencies."""
@@ -360,7 +360,7 @@ def get_global_service_factory() -> UnifiedServiceFactory:
 
     if _global_factory is None:
         _global_factory = UnifiedServiceFactory()
-        logger.info("Created global service factory")
+        logger.debug("Created global service factory")
 
     return _global_factory
 

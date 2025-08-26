@@ -414,7 +414,7 @@ async def get_upload_job_status(job_id: str):
     """
     import logging
 
-    logging.info(f"Checking status for job {job_id}")
+    logging.debug(f"Checking status for job {job_id}")
 
     if job_id not in processing_jobs:
         logging.warning(f"Job {job_id} not found")
@@ -659,7 +659,7 @@ async def list_documents(
         List of all documents with enhanced metadata
     """
     import logging
-    logging.info("Listing all documents with Docling enhancements")
+    logging.debug("Listing all documents with Docling enhancements")
 
     try:
         documents = document_service.list_documents()
@@ -930,13 +930,13 @@ async def get_admin_dashboard(
         Comprehensive admin dashboard data
     """
     import logging
-    logging.info("Loading admin dashboard data")
+    logging.debug("Loading admin dashboard data")
 
     # Check cache first
     cache_key = "admin_dashboard_stats"
     cached_result = await get_cached_dashboard_stats(cache_key)
     if cached_result:
-        logging.info("Returning cached admin dashboard data")
+        logging.debug("Returning cached admin dashboard data")
         return JSONResponse(content=cached_result, status_code=200)
 
     logging.info("No cache found, generating fresh admin dashboard data")

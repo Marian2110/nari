@@ -31,7 +31,7 @@ class InMemoryTranslationCache(ICacheManager):
         self._max_size = config.max_size
         self._default_ttl = config.default_ttl
 
-        logger.info(f"InMemoryTranslationCache initialized (max_size: {self._max_size}, ttl: {self._default_ttl}s)")
+        logger.debug(f"InMemoryTranslationCache initialized (max_size: {self._max_size}, ttl: {self._default_ttl}s)")
 
     def get(self, key: str) -> Optional[str]:
         """

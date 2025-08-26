@@ -41,7 +41,7 @@ class CrossLingualService(ICrossLingualSearchEngine):
         self.cache_manager = cache_manager
         self.config = config
 
-        logger.info("CrossLingualService initialized with dependency injection")
+        logger.debug("CrossLingualService initialized with dependency injection")
 
     @classmethod
     def create_default(cls, config: CrossLingualSystemConfig = CrossLingualSystemConfig()) -> 'CrossLingualService':

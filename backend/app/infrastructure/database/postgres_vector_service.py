@@ -55,11 +55,11 @@ class PostgresVectorStore:
                 conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
                 conn.commit()
 
-                logger.info("pgvector extension enabled successfully")
+                logger.debug("pgvector extension enabled successfully")
 
             # Create tables
             Base.metadata.create_all(self.engine)
-            logger.info("Vector store tables created successfully")
+            logger.debug("Vector store tables created successfully")
 
             # Create HNSW index on embedding column for fast vector similarity search
             self._create_vector_index()
@@ -92,7 +92,7 @@ class PostgresVectorStore:
 
                     logger.info("HNSW index created successfully - vector searches should be much faster now!")
                 else:
-                    logger.info("HNSW index already exists")
+                    logger.debug("HNSW index already exists")
 
         except Exception as e:
             logger.warning(f"Could not create HNSW index (this is optional but improves performance): {e}")
@@ -282,7 +282,7 @@ class PostgresVectorStore:
             raise
 
     def get_statistics_aggregated(self) -> Dict[str, Any]:
-        """Get document statistics using SQL aggregations (optimized)
+        """Get document statistics using SQL aggregations
         
         This method uses SQL aggregations instead of loading all documents
         into memory, making it much faster for large datasets.
@@ -363,7 +363,7 @@ class PostgresVectorStore:
             raise
 
     def get_documents_summary_aggregated(self) -> List[Dict[str, Any]]:
-        """Get document list using SQL aggregations (optimized)
+        """Get document list using SQL aggregations
         
         This method uses SQL aggregations to get document summaries without
         loading all chunks into memory, making it much faster for large datasets.

@@ -45,7 +45,7 @@ class DefaultTranslationServiceFactory:
             config: System configuration
         """
         self.config = config
-        logger.info("DefaultTranslationServiceFactory initialized")
+        logger.debug("DefaultTranslationServiceFactory initialized")
 
     def create_language_detector(self) -> ILanguageDetector:
         """Create a rule-based language detector."""

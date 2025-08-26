@@ -72,7 +72,7 @@ class DocumentProcessingService:
         # Lazy-loaded vector store
         self._vector_store = None
 
-        logger.info("DocumentProcessingService initialized with Docling engine")
+        logger.debug("DocumentProcessingService initialized with Docling engine")
 
     def _setup_docling_converter(self) -> DocumentConverter:
         """Setup Docling converter with optimal configuration"""
@@ -105,7 +105,7 @@ class DocumentProcessingService:
             }
         )
 
-        logger.info("Docling converter configured for educational content")
+        logger.debug("Docling converter configured for educational content")
         return converter
 
     def _setup_chunker(self) -> HybridChunker:
@@ -113,7 +113,7 @@ class DocumentProcessingService:
             # Use default HybridChunker configuration
             # The chunker will use its built-in optimized settings
             chunker = HybridChunker()
-            logger.info("HybridChunker initialized with default settings")
+            logger.debug("HybridChunker initialized with default settings")
         except Exception as e:
             logger.warning(f"HybridChunker initialization failed: {e}, falling back to basic chunker")
             chunker = HybridChunker()
@@ -123,7 +123,7 @@ class DocumentProcessingService:
     def set_vector_store(self, vector_store: PostgresVectorStore):
         """Set the vector store instance (for dependency injection)"""
         self._vector_store = vector_store
-        logger.info("Vector store injected into DocumentProcessingService")
+        logger.debug("Vector store injected into DocumentProcessingService")
 
     @property
     def vector_store(self) -> PostgresVectorStore:
@@ -504,13 +504,13 @@ class DocumentProcessingService:
         return ['.pdf', '.docx', '.doc', '.xlsx', '.xls', '.pptx', '.ppt', '.html', '.md']
 
     def list_documents(self) -> List[Dict[str, Any]]:
-        """List all processed documents with statistics (optimized)"""
+        """List all processed documents with statistics"""
         try:
             # Try optimized aggregated approach first
             if hasattr(self.vector_store, 'get_documents_summary_aggregated'):
                 try:
                     result = self.vector_store.get_documents_summary_aggregated()
-                    logger.info(f"Listed {len(result)} processed documents (optimized)")
+                    logger.info(f"Listed {len(result)} processed documents")
                     return result
                 except Exception as e:
                     logger.warning(f"Optimized document listing failed, falling back to old method: {e}")

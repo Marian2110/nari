@@ -42,7 +42,7 @@ class DocumentQueryService:
         if hasattr(self.base_service, 'set_vector_store'):
             self.base_service.set_vector_store(self.vector_store)
 
-        logger.info("DocumentQueryService initialized for read operations")
+        logger.debug("DocumentQueryService initialized for read operations")
 
     def search_documents(self,
                          query: str,
