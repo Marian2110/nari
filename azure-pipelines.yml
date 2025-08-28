@@ -1,6 +1,9 @@
 # Azure DevOps Pipeline pentru Narada Monorepo
 # Deploy complet cu Docker containers în Azure Container Apps
 
+# CUSTOMIZATION REQUIRED: This pipeline has environment-specific hardcoded values.
+# Look for comments with "CUSTOMIZE:" to find values you need to change.
+
 trigger:
   branches:
     include:
@@ -13,23 +16,34 @@ trigger:
 
 variables:
   # Azure Configuration
-  azureSubscription: 'CEERDCACAZURE' # Numele service connection-ului
+  # CUSTOMIZE: Replace with your own service connection name
+  azureSubscription: 'CEERDCACAZURE' # Name of your Azure DevOps service connection
+
+  # CUSTOMIZE: Replace with your own resource group name
   resourceGroupName: 'RG_ERDC_Gen_AI_Hackaton_Team2'
+
+  # CUSTOMIZE: Replace with your preferred Azure region
   location: 'germanywestcentral'  # Main region - GPU support available via migration to westus3 if needed
-  
-  # Container Apps Configuration (USES ACTIVE RESOURCES)
+
+  # Container Apps Configuration
+  # CUSTOMIZE: Replace with your own container registry name
   containerRegistryName: 'naradaregistry4'  # Active registry with images
+
+  # CUSTOMIZE: Replace with your own container app environment name
   containerAppEnvironment: 'narada-env-2'   # Active environment with running apps
+
+  # CUSTOMIZE: Replace with your own key vault name
   keyVaultName: 'narada-kv-5'              # Active Key Vault with populated secrets
-  
-  # Docker Images
+
+  # Docker Images - These can remain as-is unless you want to change image names
   backendImageName: 'narada-backend'
   frontendImageName: 'narada-frontend'
   imageTag: '$(Build.BuildId)'
 
-# Variable Groups (configurate în Azure DevOps UI)
-# - narada-secrets: conține override-uri pentru development/testing
-# - azure-ai-config: configurații pentru AI services
+# CUSTOMIZE: These variable groups must exist in your Azure DevOps project with the same names
+# Variable Groups (configured in Azure DevOps UI)
+# - narada-secrets: contains secrets from Key Vault
+# - azure-ai-config: configurations for AI services
 
 stages:
 - stage: Build
@@ -39,17 +53,17 @@ stages:
     displayName: 'Build Docker Images'
     pool:
       vmImage: 'ubuntu-latest'
-    
+
     steps:
     # Checkout code
     - checkout: self
       fetchDepth: 1
-    
+
     # Azure CLI Login
     - task: AzureCLI@2
       displayName: 'Azure CLI Login'
       inputs:
-        azureSubscription: $(azureSubscription)
+        azureSubscription: $(azureSubscription)  # CUSTOMIZE: Make sure this matches your service connection name
         scriptType: 'bash'
         scriptLocation: 'inlineScript'
         inlineScript: |
@@ -60,7 +74,7 @@ stages:
     - task: AzureCLI@2
       displayName: 'Setup Container Registry'
       inputs:
-        azureSubscription: $(azureSubscription)
+        azureSubscription: $(azureSubscription)  # CUSTOMIZE: Make sure this matches your service connection name
         scriptType: 'bash'
         scriptLocation: 'inlineScript'
         inlineScript: |
@@ -89,7 +103,7 @@ stages:
           echo "##vso[task.setvariable variable=acrPassword;isSecret=true]$ACR_PASSWORD"
           
           echo "Container Registry ready: $ACR_LOGIN_SERVER"
-    
+
     # Build and Push Backend Image using Azure CLI
     - task: AzureCLI@2
       displayName: 'Build and Push Backend Image'
@@ -108,7 +122,7 @@ stages:
           docker build -t $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) -t $ACR_LOGIN_SERVER/$(backendImageName):latest ./backend
           docker push $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag)
           docker push $ACR_LOGIN_SERVER/$(backendImageName):latest
-    
+
     # Build and Push Frontend Image using Azure CLI
     - task: AzureCLI@2
       displayName: 'Build and Push Frontend Image'
@@ -124,7 +138,7 @@ stages:
           docker build -t $ACR_LOGIN_SERVER/$(frontendImageName):$(imageTag) -t $ACR_LOGIN_SERVER/$(frontendImageName):latest ./frontend
           docker push $ACR_LOGIN_SERVER/$(frontendImageName):$(imageTag)
           docker push $ACR_LOGIN_SERVER/$(frontendImageName):latest
-    
+
     # Save build artifacts for deployment stage
     - task: PublishBuildArtifacts@1
       displayName: 'Publish Pipeline Artifacts'
@@ -142,11 +156,11 @@ stages:
     environment: 'narada-production' # Create this environment in Azure DevOps
     pool:
       vmImage: 'ubuntu-latest'
-    
+
     variables:
     - group: narada-secrets # Variable group cu secrets
     - group: azure-ai-config # Variable group cu AI configuration
-    
+
     strategy:
       runOnce:
         deploy:
@@ -154,7 +168,7 @@ stages:
           # Download artifacts
           - download: current
             artifact: source-code
-          
+
           # Get AI Services Configuration (AUTOMAT din Azure)
           - task: AzureCLI@2
             displayName: 'Get AI Services Configuration'
@@ -198,7 +212,7 @@ stages:
                 fi
                 
                 echo "AI Services configuration loaded"
-          
+
           # Create Key Vault and store secrets
           - task: AzureCLI@2
             displayName: 'Setup Key Vault with Secrets'
@@ -285,7 +299,7 @@ stages:
                 fi
                 
                 echo "Key Vault setup and access verification completed"
-          
+
           # Create Container Apps Environment
           # Create Container Apps Environment
           - task: AzureCLI@2
@@ -307,7 +321,7 @@ stages:
                     --resource-group $(resourceGroupName) \
                     --location $(location)
                 fi
-          
+
           # Ensure PostgreSQL Flexible Server is running
           - task: AzureCLI@2
             displayName: 'Setup PostgreSQL Flexible Server'
@@ -339,7 +353,7 @@ stages:
                 else
                   echo "pgvector extension not found, please enable it manually"
                 fi
-          
+
           # Verify Azure Cache for Redis availability
           - task: AzureCLI@2
             displayName: 'Verify Azure Cache for Redis'
@@ -351,7 +365,7 @@ stages:
                 echo "Cache Strategy: Using Azure Cache for Redis"
                 echo " Verifying Redis cache availability: narada-redis-cache.redis.cache.windows.net"
                 echo "Backend will use external Azure Cache for Redis with fallback to in-memory if unavailable"
-          
+
           # Deploy Backend Container App
           - task: AzureCLI@2
             displayName: 'Deploy Backend API'
@@ -438,7 +452,7 @@ stages:
                 # Get backend URL
                 BACKEND_FQDN=$(az containerapp show --name narada-backend --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn --output tsv)
                 echo "##vso[task.setvariable variable=backendUrl;]https://$BACKEND_FQDN"
-          
+
           # Deploy Frontend Container App
           - task: AzureCLI@2
             displayName: 'Deploy Frontend'
@@ -485,7 +499,7 @@ stages:
                 # Get frontend URL
                 FRONTEND_FQDN=$(az containerapp show --name narada-frontend --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn --output tsv)
                 echo "##vso[task.setvariable variable=frontendUrl;]https://$FRONTEND_FQDN"
-          
+
           # Display deployment results
           - task: AzureCLI@2
             displayName: 'Deployment Summary'

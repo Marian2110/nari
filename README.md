@@ -49,6 +49,15 @@ cp backend/.env.template backend/.env
 # Edit backend/.env with your vars values
 ```
 
+## 🚀 Deployment
+
+Narada can be deployed in multiple ways:
+
+1. **Local Development** using Docker Compose
+2. **Production** using Azure DevOps Pipeline
+
+For detailed deployment instructions, please refer to the [Deployment Guide](DEPLOYMENT.md).
+
 ### 3. Complete Setup
 
 ```bash
