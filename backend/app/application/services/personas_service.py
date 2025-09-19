@@ -108,17 +108,17 @@ class PersonasService:
         normalized_persona = persona_map.get(persona, "elev")
         
         parameters = {
-            "elev": {
+            "elev": { # Stale persona, frontend won't call "elev" anymore
                 "temperature": 0.7,  # More creative for students
                 "max_tokens": 800
             },
             "profesor": {
-                "temperature": 0.4,  # More precise and factual for teachers
-                "max_tokens": 1200
+                "temperature": 0.3,  # Precise and close to factual
+                "max_tokens": 270
             },
             "parinte": {
-                "temperature": 0.6,  # Balance between creativity and precision
-                "max_tokens": 1000
+                "temperature": 0.3,  # Precise and close to factual
+                "max_tokens": 270
             }
         }
         return parameters.get(normalized_persona, parameters["elev"])
