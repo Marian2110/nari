@@ -17,25 +17,32 @@ trigger:
 variables:
   # Azure Configuration
   # CUSTOMIZE: Replace with your own service connection name
-  azureSubscription: 'CEERDCACAZURE' # Name of your Azure DevOps service connection
+  azureSubscription: 'narada-prod-gwc-connection' # Name of your Azure DevOps service connection
 
   # CUSTOMIZE: Replace with your own resource group name
-  resourceGroupName: 'RG_ERDC_Gen_AI_Hackaton_Team2'
+  resourceGroupName: 'rg-narada-prod-gwc'
 
   # CUSTOMIZE: Replace with your preferred Azure region
   location: 'germanywestcentral'  # Main region - GPU support available via migration to westus3 if needed
 
   # Container Apps Configuration
   # CUSTOMIZE: Replace with your own container registry name
-  containerRegistryName: 'naradaregistry4'  # Active registry with images
+  containerRegistryName: 'acr-narada-prod-gwc'  # Active registry with images
 
   # CUSTOMIZE: Replace with your own container app environment name
-  containerAppEnvironment: 'narada-env-2'   # Active environment with running apps
+  containerAppEnvironment: 'cae-narada-prod-gwc'   # Active environment with running apps
 
   # CUSTOMIZE: Replace with your own key vault name
-  keyVaultName: 'narada-kv-5'              # Active Key Vault with populated secrets
+  keyVaultName: 'kv-narada-prod-gwc'              # Active Key Vault with populated secrets
 
-  # Docker Images - These can remain as-is unless you want to change image names
+  # Application logical resource names (Container Apps / DB / Cache)
+  backendAppName: 'ca-narada-backend-prod-gwc'
+  frontendAppName: 'ca-narada-frontend-prod-gwc'
+  postgresServerName: 'pg-narada-prod-gwc'
+  redisCacheName: 'redis-narada-prod-gwc'
+  openAIDeploymentName: 'gpt-4.1-mini'
+
+  # Docker Images (repository names inside ACR). Kept simpler than app names.
   backendImageName: 'narada-backend'
   frontendImageName: 'narada-frontend'
   imageTag: '$(Build.BuildId)'
@@ -333,21 +340,21 @@ stages:
                 echo "Checking PostgreSQL Flexible Server..."
                 
                 # Check if PostgreSQL Flexible Server exists and start it
-                POSTGRES_STATE=$(az postgres flexible-server show --name narada-postgres-db --resource-group $(resourceGroupName) --query "state" --output tsv 2>/dev/null || echo "NotFound")
+                POSTGRES_STATE=$(az postgres flexible-server show --name $(postgresServerName) --resource-group $(resourceGroupName) --query "state" --output tsv 2>/dev/null || echo "NotFound")
                 
                 if [ "$POSTGRES_STATE" = "NotFound" ]; then
-                  echo "PostgreSQL Flexible Server not found. Please create it manually first."
+                  echo "PostgreSQL Flexible Server $(postgresServerName) not found. Please create it manually first."
                   exit 1
                 elif [ "$POSTGRES_STATE" = "Stopped" ]; then
                   echo "Starting PostgreSQL Flexible Server..."
-                  az postgres flexible-server start --name narada-postgres-db --resource-group $(resourceGroupName)
+                  az postgres flexible-server start --name $(postgresServerName) --resource-group $(resourceGroupName)
                   echo "PostgreSQL Flexible Server started"
                 else
                   echo "PostgreSQL Flexible Server is already running"
                 fi
                 
                 # Verify pgvector extension is available
-                PGVECTOR_AVAILABLE=$(az postgres flexible-server parameter show --server-name narada-postgres-db --resource-group $(resourceGroupName) --name azure.extensions --query "value" --output tsv | grep -o "vector" || echo "")
+                PGVECTOR_AVAILABLE=$(az postgres flexible-server parameter show --server-name $(postgresServerName) --resource-group $(resourceGroupName) --name azure.extensions --query "value" --output tsv | grep -o "vector" || echo "")
                 if [ "$PGVECTOR_AVAILABLE" = "vector" ]; then
                   echo "pgvector extension is available"
                 else
@@ -363,7 +370,7 @@ stages:
               scriptLocation: 'inlineScript'
               inlineScript: |
                 echo "Cache Strategy: Using Azure Cache for Redis"
-                echo " Verifying Redis cache availability: narada-redis-cache.redis.cache.windows.net"
+                echo " Verifying Redis cache availability: $(redisCacheName).redis.cache.windows.net"
                 echo "Backend will use external Azure Cache for Redis with fallback to in-memory if unavailable"
 
           # Deploy Backend Container App
@@ -388,15 +395,15 @@ stages:
                 DATABASE_URL=$(az keyvault secret show --vault-name $(keyVaultName) --name database-url --query value --output tsv 2>/dev/null || echo "")
                 
                 # Configure Redis settings for Azure Cache for Redis
-                REDIS_HOST="narada-redis-cache.redis.cache.windows.net"
+                REDIS_HOST="$(redisCacheName).redis.cache.windows.net"
                 REDIS_PORT="6380"
                 REDIS_SSL="true"
                 REDIS_DB="0"
                 # Check if backend already exists (update vs create)
-                if az containerapp show --name narada-backend --resource-group $(resourceGroupName) > /dev/null 2>&1; then
+                if az containerapp show --name $(backendAppName) --resource-group $(resourceGroupName) > /dev/null 2>&1; then
                   echo "Updating existing backend container app with production resources..."
                   az containerapp update \
-                    --name narada-backend \
+                    --name $(backendAppName) \
                     --resource-group $(resourceGroupName) \
                     --image $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) \
                     --cpu 2.0 \
@@ -417,7 +424,7 @@ stages:
                 else
                   echo "Creating new backend container app with production resources..."
                   az containerapp create \
-                    --name narada-backend \
+                    --name $(backendAppName) \
                     --resource-group $(resourceGroupName) \
                     --environment $(containerAppEnvironment) \
                     --image $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) \
@@ -450,7 +457,7 @@ stages:
                 fi
                 
                 # Get backend URL
-                BACKEND_FQDN=$(az containerapp show --name narada-backend --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn --output tsv)
+                BACKEND_FQDN=$(az containerapp show --name $(backendAppName) --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn --output tsv)
                 echo "##vso[task.setvariable variable=backendUrl;]https://$BACKEND_FQDN"
 
           # Deploy Frontend Container App
@@ -468,10 +475,10 @@ stages:
                 ACR_LOGIN_SERVER=$(az acr show --name $(containerRegistryName) --query loginServer --output tsv)
                 
                 # Check if frontend already exists (update vs create)
-                if az containerapp show --name narada-frontend --resource-group $(resourceGroupName) >/dev/null 2>&1; then
+                if az containerapp show --name $(frontendAppName) --resource-group $(resourceGroupName) >/dev/null 2>&1; then
                   echo "Updating existing frontend container app..."
                   az containerapp update \
-                    --name narada-frontend \
+                    --name $(frontendAppName) \
                     --resource-group $(resourceGroupName) \
                     --image $ACR_LOGIN_SERVER/$(frontendImageName):$(imageTag) \
                     --set-env-vars \
@@ -479,7 +486,7 @@ stages:
                 else
                   echo "Creating new frontend container app..."
                   az containerapp create \
-                    --name narada-frontend \
+                    --name $(frontendAppName) \
                     --resource-group $(resourceGroupName) \
                     --environment $(containerAppEnvironment) \
                     --image $ACR_LOGIN_SERVER/$(frontendImageName):$(imageTag) \
@@ -497,7 +504,7 @@ stages:
                 fi
                 
                 # Get frontend URL
-                FRONTEND_FQDN=$(az containerapp show --name narada-frontend --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn --output tsv)
+                FRONTEND_FQDN=$(az containerapp show --name $(frontendAppName) --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn --output tsv)
                 echo "##vso[task.setvariable variable=frontendUrl;]https://$FRONTEND_FQDN"
 
           # Display deployment results
@@ -509,7 +516,10 @@ stages:
               scriptLocation: 'inlineScript'
               inlineScript: |
                 echo "Deployment completed successfully!"
-                echo "Frontend URL: $(frontendUrl)"
-                echo "Backend API: $(backendUrl)"
+                echo "Frontend URL: $(frontendUrl) (app: $(frontendAppName))"
+                echo "Backend API: $(backendUrl) (app: $(backendAppName))"
                 echo "Key Vault: $(keyVaultName)"
                 echo "Container Registry: $(containerRegistryName)"
+                echo "PostgreSQL Server: $(postgresServerName)"
+                echo "Redis Cache: $(redisCacheName)"
+                echo "OpenAI Deployment: $(openAIDeploymentName)"

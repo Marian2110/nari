@@ -117,12 +117,6 @@ Edit the `.env` file with appropriate values for your environment.
 uvicorn main:app --reload --host 0.0.0.0 --port 8080
 ```
 
-### Running Tests
-
-```bash
-pytest
-```
-
 ### API Documentation
 
 Once the server is running, access the API documentation at:
