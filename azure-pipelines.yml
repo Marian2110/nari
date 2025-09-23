@@ -81,7 +81,6 @@ stages:
         scriptType: 'bash'
         scriptLocation: 'inlineScript'
         inlineScript: |
-          set -e
           echo "Registering required resource providers (idempotent)..."
           PROVIDERS=( \
             Microsoft.ContainerRegistry \
@@ -92,16 +91,61 @@ stages:
             Microsoft.CognitiveServices \
             Microsoft.OperationalInsights \
           )
+
+          MISSING=()
+          AUTHZ_FAILURES=()
+
           for p in "${PROVIDERS[@]}"; do
-            state=$(az provider show --namespace $p --query "registrationState" -o tsv || echo "Unknown")
+            state=$(az provider show --namespace $p --query "registrationState" -o tsv 2>/dev/null || echo "Unknown")
             if [ "$state" != "Registered" ]; then
-              echo " -> $p: state=$state. Registering..."
-              az provider register --namespace $p --wait || { echo "ERROR: Failed to register provider $p" >&2; exit 1; }
+              echo " -> $p: state=$state. Attempting registration..."
+              set +e
+              reg_output=$(az provider register --namespace $p --wait 2>&1)
+              rc=$?
+              set -e
+              if [ $rc -ne 0 ]; then
+                if echo "$reg_output" | grep -q "AuthorizationFailed"; then
+                  echo "WARN: AuthorizationFailed registering $p. Subscription-level permission (e.g. Contributor) required to register providers." >&2
+                  AUTHZ_FAILURES+=("$p")
+                else
+                  echo "ERROR: Unexpected failure registering $p" >&2
+                  echo "$reg_output" >&2
+                  exit 1
+                fi
+              fi
             else
               echo " -> $p already Registered"
             fi
           done
-          echo "All required providers registered."
+
+          # Re-evaluate states
+            echo "\nVerifying provider registration states..."
+          for p in "${PROVIDERS[@]}"; do
+            state=$(az provider show --namespace $p --query "registrationState" -o tsv 2>/dev/null || echo "Unknown")
+            echo "    $p => $state"
+            if [ "$state" != "Registered" ]; then
+              MISSING+=("$p")
+            fi
+          done
+
+          if [ ${#MISSING[@]} -gt 0 ]; then
+            echo "\nERROR: The following resource providers are still NOT registered: ${MISSING[*]}" >&2
+            if [ ${#AUTHZ_FAILURES[@]} -gt 0 ]; then
+              echo "Cause: The service principal used in this pipeline lacks subscription-scope permission to register providers." >&2
+              echo "Required action (one-time):" >&2
+              echo "  1. A subscription Owner / Contributor must run the following manually (CLI or Portal):" >&2
+              echo "     az account set --subscription $(subscriptionId)" >&2
+              for p in "${AUTHZ_FAILURES[@]}"; do
+                echo "     az provider register --namespace $p --wait" >&2
+              done
+              echo "  2. Re-run this pipeline." >&2
+              echo "Portal path: Subscription -> Resource providers -> search name -> Register" >&2
+              echo "Minimal required RBAC to self-register: a role including 'Microsoft.Resources/subscriptions/providers/write' (e.g. Contributor)." >&2
+            fi
+            exit 1
+          fi
+
+          echo "All required providers are registered."
 
     # Create or reuse Azure Container Registry
     - task: AzureCLI@2
