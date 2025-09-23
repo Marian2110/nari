@@ -326,20 +326,20 @@ stages:
               scriptType: 'bash'
               scriptLocation: 'inlineScript'
               inlineScript: |
+                set -e
                 echo "Setting up Key Vault..."
-                
+
                 # Resolve current service principal IDs (appId and objectId)
-                SP_APP_ID=$(az account show --query user.name --output tsv)
-                # Try to resolve objectId for the service principal
-                SP_OBJECT_ID=$(az ad sp show --id "$SP_APP_ID" --query id --output tsv 2>/dev/null || az ad sp list --filter "appId eq '$SP_APP_ID'" --query "[0].id" --output tsv 2>/dev/null)
-                echo "Current SP appId: $SP_APP_ID"
-                echo "Current SP objectId: ${SP_OBJECT_ID:-unknown}"
-                
-                # Check if Key Vault already exists
-                if az keyvault show --name $(keyVaultName) --resource-group $(resourceGroupName) > /dev/null 2>&1; then
-                  echo "Key Vault $(keyVaultName) already exists"
+                SP_APP_ID=$(az account show --query user.name -o tsv)
+                SP_OBJECT_ID=$(az ad sp show --id "$SP_APP_ID" --query id -o tsv 2>/dev/null || az ad sp list --filter "appId eq '$SP_APP_ID'" --query "[0].id" -o tsv 2>/dev/null || true)
+                echo "SP appId: $SP_APP_ID"
+                echo "SP objectId: ${SP_OBJECT_ID:-unresolved}"
+
+                # Create Key Vault if needed
+                if az keyvault show --name $(keyVaultName) --resource-group $(resourceGroupName) >/dev/null 2>&1; then
+                  echo "Key Vault $(keyVaultName) exists"
                 else
-                  echo "Creating new Key Vault (RBAC enabled)..."
+                  echo "Creating Key Vault (RBAC authorization enabled)..."
                   az keyvault create \
                     --name $(keyVaultName) \
                     --resource-group $(resourceGroupName) \
@@ -347,64 +347,63 @@ stages:
                     --sku standard \
                     --enable-rbac-authorization true
                 fi
-                
-                # Determine authorization model (RBAC vs Access Policy)
-                VAULT_JSON=$(az keyvault show --name $(keyVaultName) --resource-group $(resourceGroupName) --output json)
-                RBAC_ENABLED=$(echo "$VAULT_JSON" | jq -r '.properties.enableRbacAuthorization // false')
-                echo "Key Vault RBAC enabled: $RBAC_ENABLED"
-                
-                echo "Ensuring current service principal has Key Vault read permissions..."
+
                 SUBSCRIPTION_ID=$(az account show --query id -o tsv)
                 VAULT_SCOPE="/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/$(resourceGroupName)/providers/Microsoft.KeyVault/vaults/$(keyVaultName)"
-                if [ "$RBAC_ENABLED" = "true" ]; then
-                  # Prefer least-privileged role for reading secrets
+
+                echo "Ensuring data-plane RBAC role (Key Vault Secrets Officer)..."
+                # Choose a role that includes list + get. Secrets User sometimes causes list failures in automation.
+                ROLE_NAME="Key Vault Secrets Officer"
+                HAVE_ROLE=$(az role assignment list --assignee "${SP_OBJECT_ID:-$SP_APP_ID}" --scope "$VAULT_SCOPE" --query "[?roleDefinitionName=='$ROLE_NAME'] | length(@)" -o tsv 2>/dev/null || echo 0)
+                if [ "$HAVE_ROLE" != "1" ]; then
+                  echo "Assigning role $ROLE_NAME at scope $VAULT_SCOPE"
                   if [ -n "$SP_OBJECT_ID" ]; then
-                    az role assignment create \
-                      --assignee-object-id "$SP_OBJECT_ID" \
-                      --role "Key Vault Secrets User" \
-                      --scope "$VAULT_SCOPE" >/dev/null 2>&1 || true
+                    az role assignment create --assignee-object-id "$SP_OBJECT_ID" --role "$ROLE_NAME" --scope "$VAULT_SCOPE"
                   else
-                    # Fallback to assignee by appId if objectId couldn't be resolved
-                    az role assignment create \
-                      --assignee "$SP_APP_ID" \
-                      --role "Key Vault Secrets User" \
-                      --scope "$VAULT_SCOPE" >/dev/null 2>&1 || true
+                    az role assignment create --assignee "$SP_APP_ID" --role "$ROLE_NAME" --scope "$VAULT_SCOPE"
                   fi
                 else
-                  # Access policy mode: grant get,list on secrets
-                  az keyvault set-policy \
-                    --name $(keyVaultName) \
-                    --spn "$SP_APP_ID" \
-                    --secret-permissions get list >/dev/null 2>&1 || true
+                  echo "Role $ROLE_NAME already assigned."
                 fi
-                
-                echo "Permissions ensured, waiting briefly for propagation..."
-                sleep 15
-                
-                # Verify Key Vault accessibility and required secrets
-                echo "Verifying Key Vault access and required secrets..."
-                CAN_READ=$(az keyvault secret list --vault-name $(keyVaultName) --maxresults 1 --query "length(@)" --output tsv 2>/dev/null || echo "0")
-                if [ "$CAN_READ" = "0" ]; then
-                  echo "Unable to read secrets from Key Vault $(keyVaultName)."
-                  echo "   Diagnostics: RBAC_ENABLED=$RBAC_ENABLED, SP_APP_ID=$SP_APP_ID, SP_OBJECT_ID=${SP_OBJECT_ID:-unknown}"
-                  echo "   Please ensure the service connection has Azure AD Graph/Microsoft Graph permissions to read the SP and that role assignment/policy is allowed."
+
+                echo "Waiting for RBAC propagation (up to 2 minutes)..."
+                ATTEMPTS=12
+                SLEEP_SECONDS=10
+                ACCESS_OK=false
+                for i in $(seq 1 $ATTEMPTS); do
+                  if az keyvault secret list --vault-name $(keyVaultName) --maxresults 1 >/dev/null 2>&1; then
+                    echo "Key Vault data-plane access verified on attempt $i"
+                    ACCESS_OK=true
+                    break
+                  fi
+                  echo "  Attempt $i/$ATTEMPTS: access not ready yet, retrying in ${SLEEP_SECONDS}s..."
+                  sleep $SLEEP_SECONDS
+                done
+
+                if [ "$ACCESS_OK" != "true" ]; then
+                  echo "ERROR: Key Vault data-plane access failed after retries." >&2
+                  echo "Diagnostics (role assignments at scope):" >&2
+                  az role assignment list --assignee "${SP_OBJECT_ID:-$SP_APP_ID}" --scope "$VAULT_SCOPE" -o table || true
                   exit 1
                 fi
-                
-                # Check if important secrets exist (optional informational)
-                if az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-api-key > /dev/null 2>&1; then
-                  echo "Azure OpenAI API key exists in Key Vault"
-                else
-                  echo "Azure OpenAI API key not found in Key Vault"
+
+                # Create a sentinel secret if vault currently empty (helps future 'list' succeed deterministically)
+                EXISTING=$(az keyvault secret list --vault-name $(keyVaultName) --maxresults 1 --query "length(@)" -o tsv || echo 0)
+                if [ "$EXISTING" = "0" ]; then
+                  echo "Vault empty, creating sentinel secret 'kv-healthcheck'"
+                  az keyvault secret set --vault-name $(keyVaultName) --name kv-healthcheck --value "ok" >/dev/null
                 fi
-                
-                if az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-endpoint > /dev/null 2>&1; then
-                  echo "Azure OpenAI endpoint exists in Key Vault"
-                else
-                  echo "Azure OpenAI endpoint not found in Key Vault"
-                fi
-                
-                echo "Key Vault setup and access verification completed"
+
+                # Informational checks (do not fail pipeline)
+                for secret in azure-openai-api-key azure-openai-endpoint; do
+                  if az keyvault secret show --vault-name $(keyVaultName) --name $secret >/dev/null 2>&1; then
+                    echo "Secret '$secret' present"
+                  else
+                    echo "Secret '$secret' NOT found (will be synced earlier or during other steps if needed)"
+                  fi
+                done
+
+                echo "Key Vault setup & access verification completed"
 
           # Create Container Apps Environment
           # Create Container Apps Environment
