@@ -73,6 +73,36 @@ stages:
           echo "Logged in to Azure"
           az account show
 
+    # Ensure required resource providers are registered (idempotent)
+    - task: AzureCLI@2
+      displayName: 'Register Azure Resource Providers'
+      inputs:
+        azureSubscription: $(azureSubscription)
+        scriptType: 'bash'
+        scriptLocation: 'inlineScript'
+        inlineScript: |
+          set -e
+          echo "Registering required resource providers (idempotent)..."
+          PROVIDERS=( \
+            Microsoft.ContainerRegistry \
+            Microsoft.App \
+            Microsoft.KeyVault \
+            Microsoft.DBforPostgreSQL \
+            Microsoft.Cache \
+            Microsoft.CognitiveServices \
+            Microsoft.OperationalInsights \
+          )
+          for p in "${PROVIDERS[@]}"; do
+            state=$(az provider show --namespace $p --query "registrationState" -o tsv || echo "Unknown")
+            if [ "$state" != "Registered" ]; then
+              echo " -> $p: state=$state. Registering..."
+              az provider register --namespace $p --wait || { echo "ERROR: Failed to register provider $p" >&2; exit 1; }
+            else
+              echo " -> $p already Registered"
+            fi
+          done
+          echo "All required providers registered."
+
     # Create or reuse Azure Container Registry
     - task: AzureCLI@2
       displayName: 'Setup Container Registry'
