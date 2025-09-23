@@ -47,6 +47,8 @@ variables:
   backendImageName: 'narada-backend'
   frontendImageName: 'narada-frontend'
   imageTag: '$(Build.BuildId)'
+  # If true, pipeline will NOT attempt to create Key Vault role assignment (assume pre-provisioned)
+  skipKeyVaultRoleAssignment: 'true'
 
 stages:
 - stage: Build
@@ -352,18 +354,43 @@ stages:
                 VAULT_SCOPE="/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/$(resourceGroupName)/providers/Microsoft.KeyVault/vaults/$(keyVaultName)"
 
                 echo "Ensuring data-plane RBAC role (Key Vault Secrets Officer)..."
-                # Choose a role that includes list + get. Secrets User sometimes causes list failures in automation.
                 ROLE_NAME="Key Vault Secrets Officer"
                 HAVE_ROLE=$(az role assignment list --assignee "${SP_OBJECT_ID:-$SP_APP_ID}" --scope "$VAULT_SCOPE" --query "[?roleDefinitionName=='$ROLE_NAME'] | length(@)" -o tsv 2>/dev/null || echo 0)
-                if [ "$HAVE_ROLE" != "1" ]; then
-                  echo "Assigning role $ROLE_NAME at scope $VAULT_SCOPE"
-                  if [ -n "$SP_OBJECT_ID" ]; then
-                    az role assignment create --assignee-object-id "$SP_OBJECT_ID" --role "$ROLE_NAME" --scope "$VAULT_SCOPE"
-                  else
-                    az role assignment create --assignee "$SP_APP_ID" --role "$ROLE_NAME" --scope "$VAULT_SCOPE"
-                  fi
+
+                if [ "$(skipKeyVaultRoleAssignment)" = "true" ]; then
+                  echo "skipKeyVaultRoleAssignment=true -> sar peste crearea role assignment. (Presupun că rolul este deja acordat)"
                 else
-                  echo "Role $ROLE_NAME already assigned."
+                  if [ "$HAVE_ROLE" = "1" ]; then
+                    echo "Role $ROLE_NAME already assigned."
+                  else
+                    echo "Role $ROLE_NAME absent, attempting assignment..."
+                    set +e
+                    ASSIGN_OUT=$(az role assignment create \
+                      --assignee-object-id "${SP_OBJECT_ID:-$SP_APP_ID}" \
+                      --assignee-principal-type ServicePrincipal \
+                      --role "$ROLE_NAME" \
+                      --scope "$VAULT_SCOPE" 2>&1)
+                    RC=$?
+                    set -e
+                    if [ $RC -ne 0 ]; then
+                      if echo "$ASSIGN_OUT" | grep -q "AuthorizationFailed"; then
+                        echo "ERROR: Service principal nu are permisiunea 'Microsoft.Authorization/roleAssignments/write' la scope-ul Key Vault." >&2
+                        echo "Actiune (o singura data, facuta de Owner/User Access Administrator):" >&2
+                        echo "  az role assignment create \
+  --assignee-object-id ${SP_OBJECT_ID:-<SP_OBJECT_ID>} \
+  --role '$ROLE_NAME' \
+  --scope $VAULT_SCOPE" >&2
+                        echo "Dupa ce acordi rolul, poti seta variabila skipKeyVaultRoleAssignment=true ca sa eviti incercari ulterioare." >&2
+                        exit 1
+                      else
+                        echo "Role assignment failed with unexpected error:" >&2
+                        echo "$ASSIGN_OUT" >&2
+                        exit 1
+                      fi
+                    else
+                      echo "Role assignment created."
+                    fi
+                  fi
                 fi
 
                 echo "Waiting for RBAC propagation (up to 2 minutes)..."
