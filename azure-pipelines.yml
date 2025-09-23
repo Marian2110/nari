@@ -310,7 +310,8 @@ stages:
                 echo "Key Vault RBAC enabled: $RBAC_ENABLED"
                 
                 echo "Ensuring current service principal has Key Vault read permissions..."
-                VAULT_SCOPE="/subscriptions/2d09387a-a754-4ceb-b018-f32815d117cc/resourceGroups/$(resourceGroupName)/providers/Microsoft.KeyVault/vaults/$(keyVaultName)"
+                SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+                VAULT_SCOPE="/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/$(resourceGroupName)/providers/Microsoft.KeyVault/vaults/$(keyVaultName)"
                 if [ "$RBAC_ENABLED" = "true" ]; then
                   # Prefer least-privileged role for reading secrets
                   if [ -n "$SP_OBJECT_ID" ]; then
