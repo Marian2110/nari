@@ -27,7 +27,8 @@ variables:
 
   # Container Apps Configuration
   # CUSTOMIZE: Replace with your own container registry name
-  containerRegistryName: 'acr-narada-prod-gwc'  # Active registry with images
+  # ACR naming: 5-50 lowercase alphanumeric, no dashes. Adjusted from 'acr-narada-prod-gwc'
+  containerRegistryName: 'naradaprodgwcacr'
 
   # CUSTOMIZE: Replace with your own container app environment name
   containerAppEnvironment: 'cae-narada-prod-gwc'   # Active environment with running apps
@@ -80,23 +81,35 @@ stages:
         scriptType: 'bash'
         scriptLocation: 'inlineScript'
         inlineScript: |
-          echo "Setting up Container Registry..."
+          echo "Setting up Container Registry (name: $(containerRegistryName))..."
+          # Validate ACR name early
+          if ! [[ "$(containerRegistryName)" =~ ^[a-z0-9]{5,50}$ ]]; then
+            echo "ERROR: containerRegistryName '$(containerRegistryName)' is invalid. Must be 5-50 chars, lowercase alphanumeric, no dashes." >&2
+            exit 1
+          fi
           
           # Check if registry already exists
           if az acr show --name $(containerRegistryName) --resource-group $(resourceGroupName) > /dev/null 2>&1; then
             echo "Container Registry $(containerRegistryName) already exists"
           else
-            echo "Creating new Container Registry..."
-            az acr create \
-              --resource-group $(resourceGroupName) \
-              --name $(containerRegistryName) \
-              --sku Basic \
-              --admin-enabled true \
-              --location $(location)
+            echo "Creating new Container Registry $(containerRegistryName)..."
+            if ! az acr create \
+                --resource-group $(resourceGroupName) \
+                --name $(containerRegistryName) \
+                --sku Basic \
+                --admin-enabled true \
+                --location $(location); then
+              echo "ERROR: Failed to create ACR $(containerRegistryName)." >&2
+              exit 1
+            fi
           fi
           
           # Get registry credentials
-          ACR_LOGIN_SERVER=$(az acr show --name $(containerRegistryName) --resource-group $(resourceGroupName) --query loginServer --output tsv)
+          ACR_LOGIN_SERVER=$(az acr show --name $(containerRegistryName) --resource-group $(resourceGroupName) --query loginServer --output tsv 2>/dev/null || true)
+          if [ -z "$ACR_LOGIN_SERVER" ]; then
+            echo "ERROR: Unable to resolve login server for $(containerRegistryName). Aborting." >&2
+            exit 1
+          fi
           ACR_USERNAME=$(az acr credential show --name $(containerRegistryName) --query username --output tsv)
           ACR_PASSWORD=$(az acr credential show --name $(containerRegistryName) --query passwords[0].value --output tsv)
           
