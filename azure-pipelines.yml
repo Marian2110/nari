@@ -84,6 +84,7 @@ stages:
         scriptLocation: 'inlineScript'
         inlineScript: |
           echo "Registering required resource providers (idempotent)..."
+          SUBSCRIPTION_ID=$(az account show --query id -o tsv 2>/dev/null || echo "<SUBSCRIPTION_ID>")
           PROVIDERS=( \
             Microsoft.ContainerRegistry \
             Microsoft.App \
@@ -136,7 +137,7 @@ stages:
               echo "Cause: The service principal used in this pipeline lacks subscription-scope permission to register providers." >&2
               echo "Required action (one-time):" >&2
               echo "  1. A subscription Owner / Contributor must run the following manually (CLI or Portal):" >&2
-              echo "     az account set --subscription $(subscriptionId)" >&2
+              echo "     az account set --subscription $SUBSCRIPTION_ID" >&2
               for p in "${AUTHZ_FAILURES[@]}"; do
                 echo "     az provider register --namespace $p --wait" >&2
               done
