@@ -159,8 +159,6 @@ stages:
     pool:
       vmImage: 'ubuntu-latest'
 
-  variables: {}
-
     strategy:
       runOnce:
         deploy:
