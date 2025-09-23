@@ -54,7 +54,7 @@ stages:
   - job: BuildImages
     displayName: 'Build Docker Images'
     pool:
-      vmImage: 'ubuntu-latest'
+      name: 'Default'
 
     steps:
     # Checkout code
@@ -157,7 +157,7 @@ stages:
     displayName: 'Deploy Container Apps'
     environment: 'narada-production' # Create this environment in Azure DevOps
     pool:
-      vmImage: 'ubuntu-latest'
+      name: 'Default'
 
     strategy:
       runOnce:
