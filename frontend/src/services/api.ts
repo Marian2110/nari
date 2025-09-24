@@ -2,18 +2,11 @@ import axios from 'axios'
 
 // Determine base URL based on environment
 const getBaseURL = () => {
-  // Check if we have a custom backend URL (for Docker local development)
-  const customBackendUrl = import.meta.env.VITE_BACKEND_URL
-  if (customBackendUrl) {
-    return customBackendUrl
+  const envBackendUrl = import.meta.env.VITE_API_BASE_URL
+  if (envBackendUrl) {
+    return envBackendUrl
   }
   
-  // In production (deployed to Azure), use Azure backend URL
-  if (import.meta.env.PROD && window.location.hostname !== 'localhost') {
-    return 'https://narada-backend.mangograss-4ae75c78.germanywestcentral.azurecontainerapps.io/api/v1'
-  }
-  
-  // In development or local Docker, use local backend URL
   return 'http://localhost:8080/api/v1'
 }
 
