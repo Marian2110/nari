@@ -228,17 +228,19 @@ stages:
               inlineScript: |
                 echo "Testing frontend-backend integration..."
                 
-                # Test if frontend can reach backend
-                echo "Testing if backend is accessible from frontend's expected URL..."
-                EXPECTED_BACKEND_URL="$(backendUrl)/api/v1"
+                # Test if frontend can proxy API calls to backend
+                echo "Testing if frontend nginx proxy can reach backend..."
                 
-                if curl -f -s "$EXPECTED_BACKEND_URL/health" > /dev/null; then
+                if curl -f -s "$(frontendUrl)/api/v1/health" > /dev/null; then
                   echo "✅ Frontend-Backend integration test passed"
                   echo "Frontend at: $(frontendUrl)"
                   echo "Backend at: $(backendUrl)"
+                  echo "API accessible via: $(frontendUrl)/api/v1/"
                 else
                   echo "❌ Frontend-Backend integration test failed"
-                  echo "Expected backend URL: $EXPECTED_BACKEND_URL/health"
+                  echo "Frontend nginx proxy could not reach backend"
+                  echo "Testing frontend URL: $(frontendUrl)/api/v1/health"
+                  echo "Backend URL configured: $(backendUrl)"
                   exit 1
                 fi
 
