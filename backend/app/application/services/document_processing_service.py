@@ -64,9 +64,9 @@ class DocumentProcessingService:
         # Use existing Azure OpenAI embeddings
         self._embeddings = AzureOpenAIEmbeddingsCustom(
             deployment=settings.AZURE_OPENAI_EMBEDDINGS_DEPLOYMENT_NAME,
-            endpoint=settings.AZURE_OPENAI_EMBEDDINGS_ENDPOINT,
-            api_key=settings.AZURE_OPENAI_EMBEDDINGS_API_KEY,
-            api_version=settings.AZURE_OPENAI_EMBEDDINGS_API_VERSION
+            endpoint=settings.AZURE_OPENAI_ENDPOINT,
+            api_key=settings.AZURE_OPENAI_API_KEY,
+            api_version=settings.AZURE_OPENAI_API_VERSION
         )
 
         # Lazy-loaded vector store

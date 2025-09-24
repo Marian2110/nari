@@ -45,9 +45,11 @@ class AzureOpenAIEmbeddingService(IEmbeddingService):
         self.batch_delay = batch_delay
 
         self.client = AzureOpenAI(
-            api_version=api_version or settings.AZURE_OPENAI_EMBEDDINGS_API_VERSION,
-            azure_endpoint=endpoint or settings.AZURE_OPENAI_EMBEDDINGS_ENDPOINT,
-            api_key=api_key or settings.AZURE_OPENAI_EMBEDDINGS_API_KEY
+            api_version=api_version or settings.AZURE_OPENAI_API_VERSION,
+            azure_endpoint=endpoint or settings.AZURE_OPENAI_ENDPOINT,
+            api_key=api_key or settings.AZURE_OPENAI_API_KEY,
+            timeout=120.0,  # 2 minutes timeout for cloud connectivity
+            max_retries=5   # More retries for connection issues
         )
 
         logger.info(f"AzureOpenAIEmbeddingService initialized (deployment: {self.deployment})")

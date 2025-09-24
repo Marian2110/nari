@@ -37,11 +37,7 @@ class Settings(BaseModel):
     AZURE_OPENAI_API_VERSION: str = os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-15-preview")
     AZURE_OPENAI_DEPLOYMENT_NAME: str = os.getenv("AZURE_OPENAI_DEPLOYMENT_NAME", "")
 
-    # Azure OpenAI Embeddings specific settings
-    AZURE_OPENAI_EMBEDDINGS_API_KEY: str = os.getenv("AZURE_OPENAI_EMBEDDINGS_API_KEY", "")
-    AZURE_OPENAI_EMBEDDINGS_ENDPOINT: str = os.getenv("AZURE_OPENAI_EMBEDDINGS_ENDPOINT", "")
-    AZURE_OPENAI_EMBEDDINGS_API_VERSION: str = "2023-05-15"
-    AZURE_OPENAI_EMBEDDINGS_MODEL_NAME: str = os.getenv("AZURE_OPENAI_EMBEDDINGS_MODEL_NAME", "text-embedding-ada-002")
+    # Azure OpenAI Embeddings - uses same endpoint/key as main OpenAI
     AZURE_OPENAI_EMBEDDINGS_DEPLOYMENT_NAME: str = os.getenv("AZURE_OPENAI_EMBEDDINGS_DEPLOYMENT_NAME", "")
 
     # Azure Blob Storage settings
