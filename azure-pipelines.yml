@@ -80,8 +80,8 @@ stages:
         scriptType: 'bash'
         scriptLocation: 'inlineScript'
         inlineScript: |
-          echo "Building backend image..."
-          docker build -t $(acrLoginServer)/$(backendImageName):$(imageTag) -t $(acrLoginServer)/$(backendImageName):latest ./backend
+          echo "Building backend image for linux/amd64..."
+          docker build --platform linux/amd64 -t $(acrLoginServer)/$(backendImageName):$(imageTag) -t $(acrLoginServer)/$(backendImageName):latest ./backend
           docker push $(acrLoginServer)/$(backendImageName):$(imageTag)
           docker push $(acrLoginServer)/$(backendImageName):latest
           echo "Backend image pushed successfully"
@@ -94,8 +94,8 @@ stages:
         scriptType: 'bash'
         scriptLocation: 'inlineScript'
         inlineScript: |
-          echo "Building frontend image..."
-          docker build -t $(acrLoginServer)/$(frontendImageName):$(imageTag) -t $(acrLoginServer)/$(frontendImageName):latest ./frontend
+          echo "Building frontend image for linux/amd64..."
+          docker build --platform linux/amd64 -t $(acrLoginServer)/$(frontendImageName):$(imageTag) -t $(acrLoginServer)/$(frontendImageName):latest ./frontend
           docker push $(acrLoginServer)/$(frontendImageName):$(imageTag)
           docker push $(acrLoginServer)/$(frontendImageName):latest
           echo "Frontend image pushed successfully"
