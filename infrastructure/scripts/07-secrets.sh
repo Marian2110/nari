@@ -71,7 +71,9 @@ STORAGE_CONNECTION=$(az storage account show-connection-string \
     --resource-group "$RESOURCE_GROUP" \
     --query connectionString -o tsv)
 
-set_secret_if_not_exists "storage-connection-string" "$STORAGE_CONNECTION" "Storage account connection string"
+# Always update storage connection string to ensure fresh keys
+log_info "Setting/updating storage connection string..."
+kv_set_with_retry "storage-connection-string" "$STORAGE_CONNECTION" "Storage account connection string"
 
 
 # Application URLs (will be updated after deployment)

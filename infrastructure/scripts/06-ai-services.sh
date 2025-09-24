@@ -55,8 +55,8 @@ else
         --model-name "$OPENAI_MODEL" \
         --model-version "$OPENAI_MODEL_VERSION" \
         --model-format OpenAI \
-        --sku-capacity 10 \
-        --sku-name Standard 2>/dev/null || log_warn "Chat model deployment failed or model not available in region"
+        --sku-capacity 30 \
+        --sku-name GlobalStandard 2>/dev/null || log_warn "Chat model deployment failed or model not available in region"
     
     log_info "✓ Chat model deployment completed"
 fi
@@ -80,7 +80,7 @@ else
         --model-name "$OPENAI_EMBEDDINGS_MODEL" \
         --model-version "$OPENAI_EMBEDDINGS_MODEL_VERSION" \
         --model-format OpenAI \
-        --sku-capacity 10 \
+        --sku-capacity 50 \
         --sku-name Standard 2>/dev/null || log_warn "Embeddings model deployment failed or model not available in region"
     
     log_info "✓ Embeddings model deployment completed"
