@@ -1,6 +1,12 @@
 # Multi-stage build for Vue.js frontend
 FROM node:22-alpine AS build-stage
 
+# Build argument for API base URL
+ARG VITE_API_BASE_URL
+
+# Set environment variable for Vite build
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+
 # Set working directory
 WORKDIR /app
 

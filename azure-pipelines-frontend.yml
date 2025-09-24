@@ -1,0 +1,266 @@
+# Narada Frontend Pipeline
+# Builds and deploys only the frontend when frontend files change
+# Requires backend to be deployed first
+
+trigger:
+  branches:
+    include:
+    - master
+    - main
+    - develop
+  paths:
+    include:
+    - frontend/*
+    - azure-pipelines-frontend.yml
+    exclude:
+    - README.md
+    - docs/*
+    - backend/*
+    - infrastructure/*
+
+variables:
+  # Azure Configuration
+  azureSubscription: 'narada-connection'
+  resourceGroupName: 'rg-narada-prod-weu'
+  location: 'westeurope'
+  
+  # Resource Names
+  containerRegistryName: 'acrnaradaprodweu'
+  keyVaultName: 'kv-narada-prod-weu'
+  backendAppName: 'ca-narada-backend-prod-weu'
+  frontendAppName: 'ca-narada-frontend-prod-weu'
+  
+  # Docker Images
+  frontendImageName: 'narada-frontend'
+  imageTag: '$(Build.BuildId)'
+
+stages:
+- stage: CheckBackend
+  displayName: 'Verify Backend is Available'
+  jobs:
+  - job: CheckBackendHealth
+    displayName: 'Check Backend Health'
+    pool:
+      name: 'Default'
+
+    steps:
+    - task: AzureCLI@2
+      displayName: 'Verify Backend is Deployed and Healthy'
+      inputs:
+        azureSubscription: $(azureSubscription)
+        scriptType: 'bash'
+        scriptLocation: 'inlineScript'
+        inlineScript: |
+          echo "Checking if backend is deployed and healthy..."
+          
+          # Get backend URL
+          BACKEND_FQDN=$(az containerapp show --name $(backendAppName) --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn -o tsv 2>/dev/null || echo "")
+          
+          if [ -z "$BACKEND_FQDN" ]; then
+            echo "❌ Backend Container App '$(backendAppName)' not found!"
+            echo "Please deploy the backend first using azure-pipelines-backend.yml"
+            exit 1
+          fi
+          
+          BACKEND_URL="https://$BACKEND_FQDN"
+          echo "Found backend at: $BACKEND_URL"
+          
+          # Test backend health
+          echo "Testing backend health..."
+          if curl -f -s "$BACKEND_URL/api/v1/health" > /dev/null; then
+            echo "✅ Backend is healthy and ready"
+            echo "##vso[task.setvariable variable=backendUrl;isOutput=true]$BACKEND_URL"
+          else
+            echo "❌ Backend is not responding to health checks"
+            echo "Backend URL: $BACKEND_URL/api/v1/health"
+            echo "Please ensure backend is deployed and healthy before deploying frontend"
+            exit 1
+          fi
+
+- stage: BuildFrontend
+  displayName: 'Build and Push Frontend Image'
+  dependsOn: CheckBackend
+  condition: succeeded()
+  jobs:
+  - job: BuildFrontendImage
+    displayName: 'Build Frontend Docker Image'
+    pool:
+      name: 'Default'
+    variables:
+      backendUrl: $[ stageDependencies.CheckBackend.CheckBackendHealth.outputs['CheckBackendHealth.backendUrl'] ]
+
+    steps:
+    - checkout: self
+      fetchDepth: 1
+
+    # Get ACR credentials
+    - task: AzureCLI@2
+      displayName: 'Get Container Registry Info'
+      inputs:
+        azureSubscription: $(azureSubscription)
+        scriptType: 'bash'
+        scriptLocation: 'inlineScript'
+        inlineScript: |
+          echo "Getting ACR credentials..."
+          ACR_LOGIN_SERVER=$(az acr show --name $(containerRegistryName) --resource-group $(resourceGroupName) --query loginServer -o tsv)
+          echo "##vso[task.setvariable variable=acrLoginServer]$ACR_LOGIN_SERVER"
+          echo "Container Registry: $ACR_LOGIN_SERVER"
+
+    # Login to ACR
+    - task: AzureCLI@2
+      displayName: 'ACR Login'
+      inputs:
+        azureSubscription: $(azureSubscription)
+        scriptType: 'bash'
+        scriptLocation: 'inlineScript'
+        inlineScript: |
+          az acr login --name $(containerRegistryName)
+
+    # Build and Push Frontend
+    - task: AzureCLI@2
+      displayName: 'Build and Push Frontend Image'
+      inputs:
+        azureSubscription: $(azureSubscription)
+        scriptType: 'bash'
+        scriptLocation: 'inlineScript'
+        inlineScript: |
+          echo "Building frontend image for linux/amd64..."
+          
+          # Use backend URL from previous stage
+          VITE_API_URL="$(backendUrl)/api/v1"
+          echo "Building frontend with VITE_API_BASE_URL=$VITE_API_URL"
+          
+          docker build --platform linux/amd64 \
+            --build-arg VITE_API_BASE_URL="$VITE_API_URL" \
+            -t $(acrLoginServer)/$(frontendImageName):$(imageTag) \
+            -t $(acrLoginServer)/$(frontendImageName):latest \
+            ./frontend
+          
+          docker push $(acrLoginServer)/$(frontendImageName):$(imageTag)
+          docker push $(acrLoginServer)/$(frontendImageName):latest
+          echo "Frontend image pushed successfully"
+
+- stage: DeployFrontend
+  displayName: 'Deploy Frontend to Azure Container Apps'
+  dependsOn: 
+    - CheckBackend
+    - BuildFrontend
+  condition: succeeded()
+  jobs:
+  - deployment: DeployFrontendApp
+    displayName: 'Deploy Frontend Container App'
+    environment: 'narada-production'
+    pool:
+      name: 'Default'
+    variables:
+      backendUrl: $[ stageDependencies.CheckBackend.CheckBackendHealth.outputs['CheckBackendHealth.backendUrl'] ]
+    
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          # Get ACR info
+          - task: AzureCLI@2
+            displayName: 'Get Container Registry Info'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                ACR_LOGIN_SERVER=$(az acr show --name $(containerRegistryName) --resource-group $(resourceGroupName) --query loginServer -o tsv)
+                echo "##vso[task.setvariable variable=acrLoginServer]$ACR_LOGIN_SERVER"
+
+          # Deploy Frontend App
+          - task: AzureCLI@2
+            displayName: 'Deploy Frontend Container App'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "Deploying frontend container app..."
+                
+                # Update frontend container app (no runtime env vars needed for Vite)
+                az containerapp update \
+                  --name $(frontendAppName) \
+                  --resource-group $(resourceGroupName) \
+                  --image $(acrLoginServer)/$(frontendImageName):$(imageTag) \
+                  --set-env-vars \
+                    NODE_ENV=production
+                
+                # Get frontend URL
+                FRONTEND_URL=$(az containerapp show --name $(frontendAppName) --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn -o tsv)
+                echo "##vso[task.setvariable variable=frontendUrl]https://$FRONTEND_URL"
+                echo "Frontend deployed: https://$FRONTEND_URL"
+
+          # Health Check
+          - task: AzureCLI@2
+            displayName: 'Frontend Health Check'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "Performing frontend health check..."
+                
+                # Wait for frontend to be ready
+                echo "Checking frontend availability..."
+                for i in {1..30}; do
+                  if curl -f -s "$(frontendUrl)" > /dev/null; then
+                    echo "✅ Frontend is accessible"
+                    break
+                  fi
+                  echo "Waiting for frontend... ($i/30)"
+                  sleep 10
+                done
+                
+                # Final verification
+                if curl -f -s "$(frontendUrl)" > /dev/null; then
+                  echo "✅ Frontend is ready"
+                else
+                  echo "❌ Frontend is not responding"
+                  exit 1
+                fi
+
+          # Integration Test
+          - task: AzureCLI@2
+            displayName: 'Test Frontend-Backend Integration'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "Testing frontend-backend integration..."
+                
+                # Test if frontend can reach backend
+                echo "Testing if backend is accessible from frontend's expected URL..."
+                EXPECTED_BACKEND_URL="$(backendUrl)/api/v1"
+                
+                if curl -f -s "$EXPECTED_BACKEND_URL/health" > /dev/null; then
+                  echo "✅ Frontend-Backend integration test passed"
+                  echo "Frontend at: $(frontendUrl)"
+                  echo "Backend at: $(backendUrl)"
+                else
+                  echo "❌ Frontend-Backend integration test failed"
+                  echo "Expected backend URL: $EXPECTED_BACKEND_URL/health"
+                  exit 1
+                fi
+
+          # Deployment Summary
+          - task: AzureCLI@2
+            displayName: 'Frontend Deployment Summary'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "🎉 Frontend deployment completed successfully!"
+                echo ""
+                echo "📱 Application URLs:"
+                echo "   Frontend: $(frontendUrl)"
+                echo "   Backend:  $(backendUrl)"
+                echo ""
+                echo "🏗️ Images deployed:"
+                echo "   Frontend: $(acrLoginServer)/$(frontendImageName):$(imageTag)"
+                echo ""
+                echo "✅ Full stack application is ready!"

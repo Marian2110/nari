@@ -202,7 +202,7 @@ stages:
                   --image $(acrLoginServer)/$(frontendImageName):$(imageTag) \
                   --set-env-vars \
                     NODE_ENV=production \
-                    VITE_API_BASE_URL="$(backendUrl)"
+                    VITE_API_BASE_URL="$(backendUrl)/api/v1"
                 
                 # Get frontend URL
                 FRONTEND_URL=$(az containerapp show --name $(frontendAppName) --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn -o tsv)
