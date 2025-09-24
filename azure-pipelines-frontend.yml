@@ -126,12 +126,7 @@ stages:
         inlineScript: |
           echo "Building frontend image for linux/amd64..."
           
-          # Use backend URL from previous stage
-          VITE_API_URL="$(backendUrl)/api/v1"
-          echo "Building frontend with VITE_API_BASE_URL=$VITE_API_URL"
-          
           docker build --platform linux/amd64 \
-            --build-arg VITE_API_BASE_URL="$VITE_API_URL" \
             -t $(acrLoginServer)/$(frontendImageName):$(imageTag) \
             -t $(acrLoginServer)/$(frontendImageName):latest \
             ./frontend
@@ -180,13 +175,14 @@ stages:
               inlineScript: |
                 echo "Deploying frontend container app..."
                 
-                # Update frontend container app (no runtime env vars needed for Vite)
+                # Update frontend container app
                 az containerapp update \
                   --name $(frontendAppName) \
                   --resource-group $(resourceGroupName) \
                   --image $(acrLoginServer)/$(frontendImageName):$(imageTag) \
                   --set-env-vars \
-                    NODE_ENV=production
+                    NODE_ENV=production \
+                    BACKEND_URL="$(backendUrl)"
                 
                 # Get frontend URL
                 FRONTEND_URL=$(az containerapp show --name $(frontendAppName) --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn -o tsv)

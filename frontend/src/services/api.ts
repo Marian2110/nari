@@ -1,14 +1,8 @@
 import axios from 'axios'
 
-// Determine base URL based on environment
+// Use relative URL - nginx will proxy to backend
 const getBaseURL = () => {
-  const envBackendUrl = import.meta.env.VITE_API_BASE_URL
-  if (envBackendUrl) {
-    return envBackendUrl
-  }
-  
-  // Default fallback for local development
-  return 'http://localhost:8080/api/v1'
+  return '/api/v1'
 }
 
 // Create axios instance with base configuration
