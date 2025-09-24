@@ -46,5 +46,9 @@ export STORAGE_ACCOUNT_NAME="st${PROJECT}${ENVIRONMENT}${LOCATION_SHORT}"
 # Tags for all resources
 export COMMON_TAGS="project=${PROJECT} environment=${ENVIRONMENT} managed-by=scripts"
 
-# Service Principal (for Azure DevOps pipeline)
-export SERVICE_PRINCIPAL_NAME="sp-${PROJECT}-${ENVIRONMENT}"
+# User-assigned Managed Identity (for Azure DevOps pipeline)
+export MANAGED_IDENTITY_NAME="mi-${PROJECT}-${ENVIRONMENT}-${LOCATION_SHORT}"
+
+# Azure DevOps Configuration
+export AZURE_DEVOPS_ORG="org-narada"
+export AZURE_DEVOPS_PROJECT="nari"

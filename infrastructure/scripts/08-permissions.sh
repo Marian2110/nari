@@ -5,6 +5,47 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../config/env.sh"
 source "$SCRIPT_DIR/../utils/common.sh"
 
+# Function to display Service Connection setup instructions
+display_service_connection_instructions() {
+    local mi_client_id=$1
+    local subscription_id=$(az account show --query id -o tsv)
+    local tenant_id=$(az account show --query tenantId -o tsv)
+    local subscription_name=$(az account show --query name -o tsv)
+    
+    echo ""
+    log_info "🔧 MANUAL SETUP REQUIRED: Azure DevOps Service Connection"
+    log_info "============================================================"
+    log_info "To enable Azure DevOps pipeline deployment, create a Service Connection manually:"
+    echo ""
+    log_info "1. Open Azure DevOps: https://dev.azure.com/$AZURE_DEVOPS_ORG/$AZURE_DEVOPS_PROJECT/_settings/adminservices"
+    log_info "2. Click 'New service connection' → 'Azure Resource Manager'"
+    log_info "3. Select 'Managed identity' from Identity type dropdown"
+    echo ""
+    log_info "4. STEP 1 - Managed Identity details:"
+    log_info "   - Subscription: $subscription_name ($subscription_id)"
+    log_info "   - Resource group: $RESOURCE_GROUP"
+    log_info "   - Managed Identity: $MANAGED_IDENTITY_NAME"
+    echo ""
+    log_info "5. STEP 2 - Azure scope:"
+    log_info "   - Scope level: Subscription (keep default selected)"
+    log_info "   - Subscription: $subscription_name ($subscription_id)"
+    log_info "   - Resource group: $RESOURCE_GROUP (optional but recommended)"
+    echo ""
+    log_info "6. STEP 3 - Service connection details:"
+    log_info "   - Service Connection Name: narada-connection"
+    log_info "   - Description: Managed Identity for Narada infrastructure deployment"
+    log_info "   - ✅ IMPORTANT: Check 'Grant access permission to all pipelines'"
+    log_info "     (Requires Project Administrator role - you have this!)"
+    echo ""
+    log_info "7. Click 'Save' to create the Service Connection"
+    echo ""
+    log_info "💡 All values are automatically configured by this script!"
+    echo ""
+    log_info "⚠️  Without this Service Connection, Azure DevOps pipelines will fail!"
+    log_info "============================================================"
+    echo ""
+}
+
 log_info "Setting up permissions and role assignments..."
 
 # Get current user/service principal ID
@@ -80,64 +121,54 @@ else
     log_warn "Backend Container App identity not found (app may not exist yet or has no managed identity). Skipping AcrPull assignment."
 fi
 
-# Create Service Principal for Azure DevOps pipeline
-log_info "Checking Service Principal for Azure DevOps pipeline..."
-SP_EXISTS=$(az ad sp list --display-name "$SERVICE_PRINCIPAL_NAME" --query "length(@)" -o tsv)
-if [ "$SP_EXISTS" == "0" ]; then
-    log_info "Creating Service Principal '$SERVICE_PRINCIPAL_NAME' for Azure DevOps pipeline..."
-    if ! SP_CREDENTIALS=$(az ad sp create-for-rbac \
-        --name "$SERVICE_PRINCIPAL_NAME" \
-        --role Contributor \
-        --scopes "/subscriptions/$(az account show --query id -o tsv)/resourceGroups/$RESOURCE_GROUP" \
-        --years 2 2>&1); then
-        log_warn "Failed to create Service Principal. You likely lack tenant-wide permissions to create service principals."
-        log_warn "To create manually: az ad sp create-for-rbac --name '$SERVICE_PRINCIPAL_NAME' --role Contributor --scopes '/subscriptions/$(az account show --query id -o tsv)/resourceGroups/$RESOURCE_GROUP'"
-    else
-        # Extract JSON from output (last lines that form valid JSON)
-        SP_JSON=$(echo "$SP_CREDENTIALS" | grep -A 20 '{' | tail -n +1)
-        
-        # Save SP credentials to KeyVault
-        SP_APP_ID=$(echo "$SP_JSON" | jq -r '.appId // empty')
-        SP_PASSWORD=$(echo "$SP_JSON" | jq -r '.password // empty')
-        SP_TENANT=$(echo "$SP_JSON" | jq -r '.tenant // empty')
-        
-        # Get Object ID for role assignment (App ID ≠ Object ID)
-        SP_OBJECT_ID=$(az ad sp show --id "$SP_APP_ID" --query "id" -o tsv)
-        
-        # Grant Service Principal access to Key Vault
-        log_info "Granting Service Principal access to Key Vault..."
-        safe_role_assign "$SP_OBJECT_ID" "Key Vault Secrets User" "$KEYVAULT_SCOPE" "ServicePrincipal" || true
-        
-        log_info "Saving Service Principal credentials to Key Vault..."
-        az keyvault secret set --vault-name "$KEYVAULT_NAME" --name "sp-app-id" --value "$SP_APP_ID" >/dev/null
-        az keyvault secret set --vault-name "$KEYVAULT_NAME" --name "sp-password" --value "$SP_PASSWORD" >/dev/null
-        az keyvault secret set --vault-name "$KEYVAULT_NAME" --name "sp-tenant" --value "$SP_TENANT" >/dev/null
-        
-        log_info "✓ Service Principal created and configured!"
-        log_info "  App ID: $SP_APP_ID"
-        log_info "  Credentials saved to Key Vault for pipeline access"
-    fi
+# Create User-assigned Managed Identity for Azure DevOps pipeline
+log_info "Setting up User-assigned Managed Identity for Azure DevOps pipeline..."
+if az identity show --name "$MANAGED_IDENTITY_NAME" --resource-group "$RESOURCE_GROUP" >/dev/null 2>&1; then
+    log_info "✓ Managed Identity '$MANAGED_IDENTITY_NAME' already exists"
 else
-    log_info "✓ Service Principal '$SERVICE_PRINCIPAL_NAME' already exists"
-    # Get existing SP details and ensure it has proper access
-    EXISTING_SP=$(az ad sp list --display-name "$SERVICE_PRINCIPAL_NAME" --query "[0]" -o json 2>/dev/null)
-    if [ "$EXISTING_SP" != "null" ] && [ "$EXISTING_SP" != "" ]; then
-        EXISTING_APP_ID=$(echo "$EXISTING_SP" | jq -r '.appId // empty')
-        if [ -n "$EXISTING_APP_ID" ]; then
-            log_info "  Existing App ID: $EXISTING_APP_ID"
-            
-            # Get Object ID for role assignment (App ID ≠ Object ID)
-            EXISTING_OBJECT_ID=$(echo "$EXISTING_SP" | jq -r '.id // empty')
-            
-            # Ensure existing SP has Key Vault access
-            log_info "Ensuring Service Principal has Key Vault access..."
-            safe_role_assign "$EXISTING_OBJECT_ID" "Key Vault Secrets User" "$KEYVAULT_SCOPE" "ServicePrincipal" || true
-            
-            # Save App ID to Key Vault for reference
-            az keyvault secret set --vault-name "$KEYVAULT_NAME" --name "sp-app-id" --value "$EXISTING_APP_ID" >/dev/null
-            log_info "  App ID saved to Key Vault for pipeline reference"
-        fi
-    fi
+    log_info "Creating User-assigned Managed Identity '$MANAGED_IDENTITY_NAME'..."
+    az identity create \
+        --name "$MANAGED_IDENTITY_NAME" \
+        --resource-group "$RESOURCE_GROUP" \
+        --location "$LOCATION" \
+        --tags $COMMON_TAGS
+    log_info "✓ Managed Identity created successfully"
 fi
+
+# Get Managed Identity details
+MI_DETAILS=$(az identity show --name "$MANAGED_IDENTITY_NAME" --resource-group "$RESOURCE_GROUP" -o json)
+MI_PRINCIPAL_ID=$(echo "$MI_DETAILS" | jq -r '.principalId')
+MI_CLIENT_ID=$(echo "$MI_DETAILS" | jq -r '.clientId')
+
+log_info "Managed Identity details:"
+log_info "  Principal ID: $MI_PRINCIPAL_ID"
+log_info "  Client ID: $MI_CLIENT_ID"
+
+# Wait for Managed Identity propagation
+log_info "Waiting for Managed Identity propagation..."
+sleep 10
+
+# Assign Contributor role on Resource Group
+log_info "Assigning Contributor role on Resource Group..."
+RG_SCOPE="/subscriptions/$(az account show --query id -o tsv)/resourceGroups/$RESOURCE_GROUP"
+safe_role_assign "$MI_PRINCIPAL_ID" "Contributor" "$RG_SCOPE" "ServicePrincipal" || true
+
+# Assign Key Vault permissions
+log_info "Assigning Key Vault permissions..."
+safe_role_assign "$MI_PRINCIPAL_ID" "Key Vault Secrets User" "$KEYVAULT_SCOPE" "ServicePrincipal" || true
+safe_role_assign "$MI_PRINCIPAL_ID" "Key Vault Reader" "$KEYVAULT_SCOPE" "ServicePrincipal" || true
+
+# Save Managed Identity details to Key Vault for reference
+log_info "Saving Managed Identity details to Key Vault..."
+az keyvault secret set --vault-name "$KEYVAULT_NAME" --name "managed-identity-client-id" --value "$MI_CLIENT_ID" --description "Managed Identity Client ID" >/dev/null
+az keyvault secret set --vault-name "$KEYVAULT_NAME" --name "managed-identity-principal-id" --value "$MI_PRINCIPAL_ID" --description "Managed Identity Principal ID" >/dev/null
+
+log_info "✓ Managed Identity configured successfully!"
+log_info "  Name: $MANAGED_IDENTITY_NAME"
+log_info "  Principal ID: $MI_PRINCIPAL_ID"
+log_info "  Client ID: $MI_CLIENT_ID"
+
+# Display Service Connection setup instructions
+display_service_connection_instructions "$MI_CLIENT_ID"
 
 log_info "✓ Permissions setup completed"
