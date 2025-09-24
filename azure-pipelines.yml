@@ -109,7 +109,7 @@ stages:
     displayName: 'Deploy Container Apps'
     environment: 'narada-production'
     pool:
-      vmImage: 'ubuntu-latest'
+      name: 'Default'
     
     strategy:
       runOnce:
