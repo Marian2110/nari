@@ -86,8 +86,6 @@ stages:
     displayName: 'Build Frontend Docker Image'
     pool:
       name: 'Default'
-    variables:
-      backendUrl: $[ stageDependencies.CheckBackend.CheckBackendHealth.outputs['CheckBackendHealth.backendUrl'] ]
 
     steps:
     - checkout: self
@@ -147,8 +145,6 @@ stages:
     environment: 'narada-production'
     pool:
       name: 'Default'
-    variables:
-      backendUrl: $[ stageDependencies.CheckBackend.CheckBackendHealth.outputs['CheckBackendHealth.backendUrl'] ]
     
     strategy:
       runOnce:
@@ -175,19 +171,27 @@ stages:
               inlineScript: |
                 echo "Deploying frontend container app..."
                 
-                # Update frontend container app
+                # Get backend URL directly from backend container app
+                BACKEND_FQDN=$(az containerapp show --name ca-narada-backend-prod-weu --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn -o tsv)
+                BACKEND_URL="https://$BACKEND_FQDN"
+                echo "Backend URL: $BACKEND_URL"
+                
+                # Update frontend container app with backend URL
                 az containerapp update \
                   --name $(frontendAppName) \
                   --resource-group $(resourceGroupName) \
                   --image $(acrLoginServer)/$(frontendImageName):$(imageTag) \
+                  --remove-env-vars VITE_API_BASE_URL \
                   --set-env-vars \
                     NODE_ENV=production \
-                    BACKEND_URL="$(backendUrl)"
+                    BACKEND_URL="$BACKEND_URL"
                 
-                # Get frontend URL
+                # Get frontend URL and set variables
                 FRONTEND_URL=$(az containerapp show --name $(frontendAppName) --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn -o tsv)
                 echo "##vso[task.setvariable variable=frontendUrl]https://$FRONTEND_URL"
+                echo "##vso[task.setvariable variable=backendUrl]$BACKEND_URL"
                 echo "Frontend deployed: https://$FRONTEND_URL"
+                echo "Backend configured: $BACKEND_URL"
 
           # Health Check
           - task: AzureCLI@2

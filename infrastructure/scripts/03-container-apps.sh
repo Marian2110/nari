@@ -41,10 +41,10 @@ else
         --image "mcr.microsoft.com/azuredocs/containerapps-helloworld:latest" \
         --target-port 8080 \
         --ingress external \
-        --min-replicas 0 \
-        --max-replicas 3 \
-        --cpu 0.5 \
-        --memory 1.0Gi \
+        --min-replicas 1 \
+        --max-replicas 5 \
+        --cpu 2.0 \
+        --memory 4.0Gi \
         --registry-server "$ACR_LOGIN_SERVER" \
         --registry-username "$ACR_USERNAME" \
         --registry-password "$ACR_PASSWORD" \
