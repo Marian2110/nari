@@ -1,54 +1,40 @@
-# Azure DevOps Pipeline pentru Narada Monorepo
-# Deploy complet cu Docker containers în Azure Container Apps
-
-# CUSTOMIZATION REQUIRED: This pipeline has environment-specific hardcoded values.
-# Look for comments with "CUSTOMIZE:" to find values you need to change.
+# Narada Deployment Pipeline
+# This pipeline focuses on building and deploying applications
+# Infrastructure is managed separately via ./infrastructure/setup.sh
 
 trigger:
   branches:
     include:
     - master
+    - main
     - develop
   paths:
     exclude:
     - README.md
     - docs/*
+    - infrastructure/*
 
 variables:
-  # Azure Configuration
-  # CUSTOMIZE: Replace with your own service connection name
-  azureSubscription: 'narada-prod-gwc-connection' # Name of your Azure DevOps service connection
-
-  # CUSTOMIZE: Replace with your own resource group name
-  resourceGroupName: 'rg-narada-prod-gwc'
-
-  # CUSTOMIZE: Replace with your preferred Azure region
-  location: 'germanywestcentral'  # Main region - GPU support available via migration to westus3 if needed
-
-  # Container Apps Configuration
-  # CUSTOMIZE: Replace with your own container registry name
-  # ACR naming: 5-50 lowercase alphanumeric, no dashes. Adjusted from 'acr-narada-prod-gwc'
-  containerRegistryName: 'naradaprodgwcacr'
-
-  # CUSTOMIZE: Replace with your own container app environment name
-  containerAppEnvironment: 'cae-narada-prod-gwc'   # Active environment with running apps
-
-  # CUSTOMIZE: Replace with your own key vault name
-  keyVaultName: 'kv-narada-prod-gwc'              # Active Key Vault with populated secrets
-
-  # Application logical resource names (Container Apps / DB / Cache)
-  backendAppName: 'ca-narada-backend-prod-gwc'
-  frontendAppName: 'ca-narada-frontend-prod-gwc'
-  postgresServerName: 'pg-narada-prod-gwc'
-  redisCacheName: 'redis-narada-prod-gwc'
+  # Azure Configuration - Update these to match your infrastructure
+  azureSubscription: 'narada-connection' # Your Azure DevOps service connection name
+  resourceGroupName: 'rg-narada-prod-weu'  # From infrastructure/config/env.sh
+  location: 'westeurope'
+  
+  # Resource Names - These should match infrastructure/config/env.sh
+  containerRegistryName: 'acrnaradaprodweu'
+  keyVaultName: 'kv-narada-prod-weu'
+  containerAppEnvironment: 'caenv-narada-prod-weu'
+  backendAppName: 'ca-narada-backend-prod-weu'
+  frontendAppName: 'ca-narada-frontend-prod-weu'
+  
+  # OpenAI Configuration
   openAIDeploymentName: 'gpt-4.1-mini'
-
-  # Docker Images (repository names inside ACR). Kept simpler than app names.
+  embeddingsDeploymentName: 'text-embedding-ada-002'
+  
+  # Docker Images
   backendImageName: 'narada-backend'
   frontendImageName: 'narada-frontend'
   imageTag: '$(Build.BuildId)'
-  # If true, pipeline will NOT attempt to create Key Vault role assignment (assume pre-provisioned)
-  skipKeyVaultRoleAssignment: 'true'
 
 stages:
 - stage: Build
@@ -60,143 +46,33 @@ stages:
       name: 'Default'
 
     steps:
-    # Checkout code
     - checkout: self
       fetchDepth: 1
 
-    # Azure CLI Login
+    # Get ACR credentials
     - task: AzureCLI@2
-      displayName: 'Azure CLI Login'
-      inputs:
-        azureSubscription: $(azureSubscription)  # CUSTOMIZE: Make sure this matches your service connection name
-        scriptType: 'bash'
-        scriptLocation: 'inlineScript'
-        inlineScript: |
-          echo "Logged in to Azure"
-          az account show
-
-    # Ensure required resource providers are registered (idempotent)
-    - task: AzureCLI@2
-      displayName: 'Register Azure Resource Providers'
+      displayName: 'Get Container Registry Info'
       inputs:
         azureSubscription: $(azureSubscription)
         scriptType: 'bash'
         scriptLocation: 'inlineScript'
         inlineScript: |
-          echo "Registering required resource providers (idempotent)..."
-          SUBSCRIPTION_ID=$(az account show --query id -o tsv 2>/dev/null || echo "<SUBSCRIPTION_ID>")
-          PROVIDERS=( \
-            Microsoft.ContainerRegistry \
-            Microsoft.App \
-            Microsoft.KeyVault \
-            Microsoft.DBforPostgreSQL \
-            Microsoft.Cache \
-            Microsoft.CognitiveServices \
-            Microsoft.OperationalInsights \
-          )
+          echo "Getting ACR credentials..."
+          ACR_LOGIN_SERVER=$(az acr show --name $(containerRegistryName) --resource-group $(resourceGroupName) --query loginServer -o tsv)
+          echo "##vso[task.setvariable variable=acrLoginServer]$ACR_LOGIN_SERVER"
+          echo "Container Registry: $ACR_LOGIN_SERVER"
 
-          MISSING=()
-          AUTHZ_FAILURES=()
-
-          for p in "${PROVIDERS[@]}"; do
-            state=$(az provider show --namespace $p --query "registrationState" -o tsv 2>/dev/null || echo "Unknown")
-            if [ "$state" != "Registered" ]; then
-              echo " -> $p: state=$state. Attempting registration..."
-              set +e
-              reg_output=$(az provider register --namespace $p --wait 2>&1)
-              rc=$?
-              set -e
-              if [ $rc -ne 0 ]; then
-                if echo "$reg_output" | grep -q "AuthorizationFailed"; then
-                  echo "WARN: AuthorizationFailed registering $p. Subscription-level permission (e.g. Contributor) required to register providers." >&2
-                  AUTHZ_FAILURES+=("$p")
-                else
-                  echo "ERROR: Unexpected failure registering $p" >&2
-                  echo "$reg_output" >&2
-                  exit 1
-                fi
-              fi
-            else
-              echo " -> $p already Registered"
-            fi
-          done
-
-          # Re-evaluate states
-            echo "\nVerifying provider registration states..."
-          for p in "${PROVIDERS[@]}"; do
-            state=$(az provider show --namespace $p --query "registrationState" -o tsv 2>/dev/null || echo "Unknown")
-            echo "    $p => $state"
-            if [ "$state" != "Registered" ]; then
-              MISSING+=("$p")
-            fi
-          done
-
-          if [ ${#MISSING[@]} -gt 0 ]; then
-            echo "\nERROR: The following resource providers are still NOT registered: ${MISSING[*]}" >&2
-            if [ ${#AUTHZ_FAILURES[@]} -gt 0 ]; then
-              echo "Cause: The service principal used in this pipeline lacks subscription-scope permission to register providers." >&2
-              echo "Required action (one-time):" >&2
-              echo "  1. A subscription Owner / Contributor must run the following manually (CLI or Portal):" >&2
-              echo "     az account set --subscription $SUBSCRIPTION_ID" >&2
-              for p in "${AUTHZ_FAILURES[@]}"; do
-                echo "     az provider register --namespace $p --wait" >&2
-              done
-              echo "  2. Re-run this pipeline." >&2
-              echo "Portal path: Subscription -> Resource providers -> search name -> Register" >&2
-              echo "Minimal required RBAC to self-register: a role including 'Microsoft.Resources/subscriptions/providers/write' (e.g. Contributor)." >&2
-            fi
-            exit 1
-          fi
-
-          echo "All required providers are registered."
-
-    # Create or reuse Azure Container Registry
+    # Login to ACR
     - task: AzureCLI@2
-      displayName: 'Setup Container Registry'
+      displayName: 'ACR Login'
       inputs:
-        azureSubscription: $(azureSubscription)  # CUSTOMIZE: Make sure this matches your service connection name
+        azureSubscription: $(azureSubscription)
         scriptType: 'bash'
         scriptLocation: 'inlineScript'
         inlineScript: |
-          echo "Setting up Container Registry (name: $(containerRegistryName))..."
-          # Validate ACR name early
-          if ! [[ "$(containerRegistryName)" =~ ^[a-z0-9]{5,50}$ ]]; then
-            echo "ERROR: containerRegistryName '$(containerRegistryName)' is invalid. Must be 5-50 chars, lowercase alphanumeric, no dashes." >&2
-            exit 1
-          fi
-          
-          # Check if registry already exists
-          if az acr show --name $(containerRegistryName) --resource-group $(resourceGroupName) > /dev/null 2>&1; then
-            echo "Container Registry $(containerRegistryName) already exists"
-          else
-            echo "Creating new Container Registry $(containerRegistryName)..."
-            if ! az acr create \
-                --resource-group $(resourceGroupName) \
-                --name $(containerRegistryName) \
-                --sku Basic \
-                --admin-enabled true \
-                --location $(location); then
-              echo "ERROR: Failed to create ACR $(containerRegistryName)." >&2
-              exit 1
-            fi
-          fi
-          
-          # Get registry credentials
-          ACR_LOGIN_SERVER=$(az acr show --name $(containerRegistryName) --resource-group $(resourceGroupName) --query loginServer --output tsv 2>/dev/null || true)
-          if [ -z "$ACR_LOGIN_SERVER" ]; then
-            echo "ERROR: Unable to resolve login server for $(containerRegistryName). Aborting." >&2
-            exit 1
-          fi
-          ACR_USERNAME=$(az acr credential show --name $(containerRegistryName) --query username --output tsv)
-          ACR_PASSWORD=$(az acr credential show --name $(containerRegistryName) --query passwords[0].value --output tsv)
-          
-          echo "##vso[task.setvariable variable=acrLoginServer;]$ACR_LOGIN_SERVER"
-          echo "##vso[task.setvariable variable=acrUsername;]$ACR_USERNAME"
-          echo "##vso[task.setvariable variable=acrPassword;isSecret=true]$ACR_PASSWORD"
-          
-          echo "Container Registry ready: $ACR_LOGIN_SERVER"
+          az acr login --name $(containerRegistryName)
 
-    # Build and Push Backend Image using Azure CLI
+    # Build and Push Backend
     - task: AzureCLI@2
       displayName: 'Build and Push Backend Image'
       inputs:
@@ -205,17 +81,12 @@ stages:
         scriptLocation: 'inlineScript'
         inlineScript: |
           echo "Building backend image..."
-          ACR_LOGIN_SERVER="$(acrLoginServer)"
-          
-          # Login to ACR
-          az acr login --name $(containerRegistryName)
-          
-          # Build and push backend
-          docker build -t $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) -t $ACR_LOGIN_SERVER/$(backendImageName):latest ./backend
-          docker push $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag)
-          docker push $ACR_LOGIN_SERVER/$(backendImageName):latest
+          docker build -t $(acrLoginServer)/$(backendImageName):$(imageTag) -t $(acrLoginServer)/$(backendImageName):latest ./backend
+          docker push $(acrLoginServer)/$(backendImageName):$(imageTag)
+          docker push $(acrLoginServer)/$(backendImageName):latest
+          echo "Backend image pushed successfully"
 
-    # Build and Push Frontend Image using Azure CLI
+    # Build and Push Frontend
     - task: AzureCLI@2
       displayName: 'Build and Push Frontend Image'
       inputs:
@@ -224,416 +95,150 @@ stages:
         scriptLocation: 'inlineScript'
         inlineScript: |
           echo "Building frontend image..."
-          ACR_LOGIN_SERVER="$(acrLoginServer)"
-          
-          # Build and push frontend
-          docker build -t $ACR_LOGIN_SERVER/$(frontendImageName):$(imageTag) -t $ACR_LOGIN_SERVER/$(frontendImageName):latest ./frontend
-          docker push $ACR_LOGIN_SERVER/$(frontendImageName):$(imageTag)
-          docker push $ACR_LOGIN_SERVER/$(frontendImageName):latest
-
-    # Save build artifacts for deployment stage
-    - task: PublishBuildArtifacts@1
-      displayName: 'Publish Pipeline Artifacts'
-      inputs:
-        pathToPublish: '.'
-        artifactName: 'source-code'
+          docker build -t $(acrLoginServer)/$(frontendImageName):$(imageTag) -t $(acrLoginServer)/$(frontendImageName):latest ./frontend
+          docker push $(acrLoginServer)/$(frontendImageName):$(imageTag)
+          docker push $(acrLoginServer)/$(frontendImageName):latest
+          echo "Frontend image pushed successfully"
 
 - stage: Deploy
-  displayName: 'Deploy to Azure'
+  displayName: 'Deploy to Azure Container Apps'
   dependsOn: Build
   condition: succeeded()
   jobs:
-  - deployment: DeployContainerApps
+  - deployment: DeployApps
     displayName: 'Deploy Container Apps'
-    environment: 'narada-production' # Create this environment in Azure DevOps
+    environment: 'narada-production'
     pool:
-      name: 'Default'
-
+      vmImage: 'ubuntu-latest'
+    
     strategy:
       runOnce:
         deploy:
           steps:
-          # Download artifacts
-          - download: current
-            artifact: source-code
-
-          # Get AI Services Configuration (AUTOMAT din Azure)
+          # Get configuration from Key Vault and Azure resources
           - task: AzureCLI@2
-            displayName: 'Get AI Services Configuration'
+            displayName: 'Get Configuration'
             inputs:
               azureSubscription: $(azureSubscription)
               scriptType: 'bash'
               scriptLocation: 'inlineScript'
               inlineScript: |
-                echo "Reading AI Services configuration from Azure..."
+                echo "Getting configuration from Azure resources..."
                 
-                # Caută AI services în resource group
-                OPENAI_RESOURCES=$(az cognitiveservices account list --resource-group $(resourceGroupName) --query "[?kind=='OpenAI']" --output json)
-                
-                if [ "$(echo $OPENAI_RESOURCES | jq length)" -gt 0 ]; then
-                  # Primul OpenAI resource pentru chat
-                  CHAT_ENDPOINT=$(echo $OPENAI_RESOURCES | jq -r '.[0].properties.endpoint')
-                  CHAT_RESOURCE_NAME=$(echo $OPENAI_RESOURCES | jq -r '.[0].name')
-                  CHAT_API_KEY=$(az cognitiveservices account keys list --name $CHAT_RESOURCE_NAME --resource-group $(resourceGroupName) --query key1 --output tsv)
-                  
-                  echo "##vso[task.setvariable variable=azureOpenAIEndpoint;]$CHAT_ENDPOINT"
-                  echo "##vso[task.setvariable variable=azureOpenAIApiKey;isSecret=true]$CHAT_API_KEY"
-
-                  # Sync Chat OpenAI API key & endpoint into Key Vault if missing
-                  if ! az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-api-key >/dev/null 2>&1; then
-                    echo "Syncing azure-openai-api-key into Key Vault"
-                    az keyvault secret set --vault-name $(keyVaultName) --name azure-openai-api-key --value "$CHAT_API_KEY" >/dev/null
-                  fi
-                  if ! az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-endpoint >/dev/null 2>&1; then
-                    echo "Syncing azure-openai-endpoint into Key Vault"
-                    az keyvault secret set --vault-name $(keyVaultName) --name azure-openai-endpoint --value "$CHAT_ENDPOINT" >/dev/null
-                  fi
-                  
-                  # Al doilea pentru embeddings (dacă există)
-                  if [ "$(echo $OPENAI_RESOURCES | jq length)" -gt 1 ]; then
-                    EMBEDDING_ENDPOINT=$(echo $OPENAI_RESOURCES | jq -r '.[1].properties.endpoint')
-                    EMBEDDING_RESOURCE_NAME=$(echo $OPENAI_RESOURCES | jq -r '.[1].name')
-                    EMBEDDING_API_KEY=$(az cognitiveservices account keys list --name $EMBEDDING_RESOURCE_NAME --resource-group $(resourceGroupName) --query key1 --output tsv)
-                    
-                    echo "##vso[task.setvariable variable=azureEmbeddingEndpoint;]$EMBEDDING_ENDPOINT"
-                    echo "##vso[task.setvariable variable=azureEmbeddingApiKey;isSecret=true]$EMBEDDING_API_KEY"
-
-                    # Sync Embedding OpenAI API key & endpoint if missing (store separately)
-                    if ! az keyvault secret show --vault-name $(keyVaultName) --name azure-embedding-api-key >/dev/null 2>&1; then
-                      echo "Syncing azure-embedding-api-key into Key Vault"
-                      az keyvault secret set --vault-name $(keyVaultName) --name azure-embedding-api-key --value "$EMBEDDING_API_KEY" >/dev/null
-                    fi
-                    if ! az keyvault secret show --vault-name $(keyVaultName) --name azure-embedding-endpoint >/dev/null 2>&1; then
-                      echo "Syncing azure-embedding-endpoint into Key Vault"
-                      az keyvault secret set --vault-name $(keyVaultName) --name azure-embedding-endpoint --value "$EMBEDDING_ENDPOINT" >/dev/null
-                    fi
-                  fi
-                fi
-                
-                # Caută storage accounts
-                STORAGE_ACCOUNTS=$(az storage account list --resource-group $(resourceGroupName) --query "[?contains(name, 'narada')]" --output json)
-                if [ "$(echo $STORAGE_ACCOUNTS | jq length)" -gt 0 ]; then
-                  STORAGE_NAME=$(echo $STORAGE_ACCOUNTS | jq -r '.[0].name')
-                  STORAGE_CONNECTION=$(az storage account show-connection-string --name $STORAGE_NAME --resource-group $(resourceGroupName) --query connectionString --output tsv)
-                  
-                  echo "##vso[task.setvariable variable=azureStorageConnection;isSecret=true]$STORAGE_CONNECTION"
-                fi
-                
-                echo "AI Services configuration loaded"
-
-          # Create Key Vault and store secrets
-          - task: AzureCLI@2
-            displayName: 'Setup Key Vault with Secrets'
-            inputs:
-              azureSubscription: $(azureSubscription)
-              scriptType: 'bash'
-              scriptLocation: 'inlineScript'
-              inlineScript: |
-                set -e
-                echo "Setting up Key Vault..."
-
-                # Resolve current service principal IDs (appId and objectId)
-                SP_APP_ID=$(az account show --query user.name -o tsv)
-                SP_OBJECT_ID=$(az ad sp show --id "$SP_APP_ID" --query id -o tsv 2>/dev/null || az ad sp list --filter "appId eq '$SP_APP_ID'" --query "[0].id" -o tsv 2>/dev/null || true)
-                echo "SP appId: $SP_APP_ID"
-                echo "SP objectId: ${SP_OBJECT_ID:-unresolved}"
-
-                # Create Key Vault if needed
-                if az keyvault show --name $(keyVaultName) --resource-group $(resourceGroupName) >/dev/null 2>&1; then
-                  echo "Key Vault $(keyVaultName) exists"
-                else
-                  echo "Creating Key Vault (RBAC authorization enabled)..."
-                  az keyvault create \
-                    --name $(keyVaultName) \
-                    --resource-group $(resourceGroupName) \
-                    --location $(location) \
-                    --sku standard \
-                    --enable-rbac-authorization true
-                fi
-
-                SUBSCRIPTION_ID=$(az account show --query id -o tsv)
-                VAULT_SCOPE="/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/$(resourceGroupName)/providers/Microsoft.KeyVault/vaults/$(keyVaultName)"
-
-                echo "Ensuring data-plane RBAC role (Key Vault Secrets Officer)..."
-                ROLE_NAME="Key Vault Secrets Officer"
-                HAVE_ROLE=$(az role assignment list --assignee "${SP_OBJECT_ID:-$SP_APP_ID}" --scope "$VAULT_SCOPE" --query "[?roleDefinitionName=='$ROLE_NAME'] | length(@)" -o tsv 2>/dev/null || echo 0)
-
-                if [ "$(skipKeyVaultRoleAssignment)" = "true" ]; then
-                  echo "skipKeyVaultRoleAssignment=true -> sar peste crearea role assignment. (Presupun că rolul este deja acordat)"
-                else
-                  if [ "$HAVE_ROLE" = "1" ]; then
-                    echo "Role $ROLE_NAME already assigned."
-                  else
-                    echo "Role $ROLE_NAME absent, attempting assignment..."
-                    set +e
-                    ASSIGN_OUT=$(az role assignment create \
-                      --assignee-object-id "${SP_OBJECT_ID:-$SP_APP_ID}" \
-                      --assignee-principal-type ServicePrincipal \
-                      --role "$ROLE_NAME" \
-                      --scope "$VAULT_SCOPE" 2>&1)
-                    RC=$?
-                    set -e
-                    if [ $RC -ne 0 ]; then
-                      if echo "$ASSIGN_OUT" | grep -q "AuthorizationFailed"; then
-                        echo "ERROR: Service principal nu are permisiunea 'Microsoft.Authorization/roleAssignments/write' la scope-ul Key Vault." >&2
-                        echo "Actiune (o singura data, facuta de Owner/User Access Administrator):" >&2
-                        echo "  az role assignment create \
-  --assignee-object-id ${SP_OBJECT_ID:-<SP_OBJECT_ID>} \
-  --role '$ROLE_NAME' \
-  --scope $VAULT_SCOPE" >&2
-                        echo "Dupa ce acordi rolul, poti seta variabila skipKeyVaultRoleAssignment=true ca sa eviti incercari ulterioare." >&2
-                        exit 1
-                      else
-                        echo "Role assignment failed with unexpected error:" >&2
-                        echo "$ASSIGN_OUT" >&2
-                        exit 1
-                      fi
-                    else
-                      echo "Role assignment created."
-                    fi
-                  fi
-                fi
-
-                echo "Waiting for RBAC propagation (up to 2 minutes)..."
-                ATTEMPTS=12
-                SLEEP_SECONDS=10
-                ACCESS_OK=false
-                for i in $(seq 1 $ATTEMPTS); do
-                  if az keyvault secret list --vault-name $(keyVaultName) --maxresults 1 >/dev/null 2>&1; then
-                    echo "Key Vault data-plane access verified on attempt $i"
-                    ACCESS_OK=true
-                    break
-                  fi
-                  echo "  Attempt $i/$ATTEMPTS: access not ready yet, retrying in ${SLEEP_SECONDS}s..."
-                  sleep $SLEEP_SECONDS
-                done
-
-                if [ "$ACCESS_OK" != "true" ]; then
-                  echo "ERROR: Key Vault data-plane access failed after retries." >&2
-                  echo "Diagnostics (role assignments at scope):" >&2
-                  az role assignment list --assignee "${SP_OBJECT_ID:-$SP_APP_ID}" --scope "$VAULT_SCOPE" -o table || true
-                  exit 1
-                fi
-
-                # Create a sentinel secret if vault currently empty (helps future 'list' succeed deterministically)
-                EXISTING=$(az keyvault secret list --vault-name $(keyVaultName) --maxresults 1 --query "length(@)" -o tsv || echo 0)
-                if [ "$EXISTING" = "0" ]; then
-                  echo "Vault empty, creating sentinel secret 'kv-healthcheck'"
-                  az keyvault secret set --vault-name $(keyVaultName) --name kv-healthcheck --value "ok" >/dev/null
-                fi
-
-                # Informational checks (do not fail pipeline)
-                for secret in azure-openai-api-key azure-openai-endpoint; do
-                  if az keyvault secret show --vault-name $(keyVaultName) --name $secret >/dev/null 2>&1; then
-                    echo "Secret '$secret' present"
-                  else
-                    echo "Secret '$secret' NOT found (will be synced earlier or during other steps if needed)"
-                  fi
-                done
-
-                echo "Key Vault setup & access verification completed"
-
-          # Create Container Apps Environment
-          # Create Container Apps Environment
-          - task: AzureCLI@2
-            displayName: 'Setup Container Apps Environment'
-            inputs:
-              azureSubscription: $(azureSubscription)
-              scriptType: 'bash'
-              scriptLocation: 'inlineScript'
-              inlineScript: |
-                echo "Setting up Container Apps environment..."
-                
-                # Check if environment already exists
-                if az containerapp env show --name $(containerAppEnvironment) --resource-group $(resourceGroupName) > /dev/null 2>&1; then
-                  echo "Container Apps Environment $(containerAppEnvironment) already exists"
-                else
-                  echo "Creating new Container Apps Environment..."
-                  az containerapp env create \
-                    --name $(containerAppEnvironment) \
-                    --resource-group $(resourceGroupName) \
-                    --location $(location)
-                fi
-
-          # Ensure PostgreSQL Flexible Server is running
-          - task: AzureCLI@2
-            displayName: 'Setup PostgreSQL Flexible Server'
-            inputs:
-              azureSubscription: $(azureSubscription)
-              scriptType: 'bash'
-              scriptLocation: 'inlineScript'
-              inlineScript: |
-                echo "Checking PostgreSQL Flexible Server..."
-                
-                # Check if PostgreSQL Flexible Server exists and start it
-                POSTGRES_STATE=$(az postgres flexible-server show --name $(postgresServerName) --resource-group $(resourceGroupName) --query "state" --output tsv 2>/dev/null || echo "NotFound")
-                
-                if [ "$POSTGRES_STATE" = "NotFound" ]; then
-                  echo "PostgreSQL Flexible Server $(postgresServerName) not found. Please create it manually first."
-                  exit 1
-                elif [ "$POSTGRES_STATE" = "Stopped" ]; then
-                  echo "Starting PostgreSQL Flexible Server..."
-                  az postgres flexible-server start --name $(postgresServerName) --resource-group $(resourceGroupName)
-                  echo "PostgreSQL Flexible Server started"
-                else
-                  echo "PostgreSQL Flexible Server is already running"
-                fi
-                
-                # Verify pgvector extension is available
-                PGVECTOR_AVAILABLE=$(az postgres flexible-server parameter show --server-name $(postgresServerName) --resource-group $(resourceGroupName) --name azure.extensions --query "value" --output tsv | grep -o "vector" || echo "")
-                if [ "$PGVECTOR_AVAILABLE" = "vector" ]; then
-                  echo "pgvector extension is available"
-                else
-                  echo "pgvector extension not found, please enable it manually"
-                fi
-
-          # Verify Azure Cache for Redis availability
-          - task: AzureCLI@2
-            displayName: 'Verify Azure Cache for Redis'
-            inputs:
-              azureSubscription: $(azureSubscription)
-              scriptType: 'bash'
-              scriptLocation: 'inlineScript'
-              inlineScript: |
-                echo "Cache Strategy: Using Azure Cache for Redis"
-                echo " Verifying Redis cache availability: $(redisCacheName).redis.cache.windows.net"
-                echo "Backend will use external Azure Cache for Redis with fallback to in-memory if unavailable"
-
-          # Deploy Backend Container App
-          - task: AzureCLI@2
-            displayName: 'Deploy Backend API'
-            inputs:
-              azureSubscription: $(azureSubscription)
-              scriptType: 'bash'
-              scriptLocation: 'inlineScript'
-              inlineScript: |
-                echo "⚡ Deploying Backend API..."
-                
-                # Get registry credentials
-                ACR_USERNAME=$(az acr credential show --name $(containerRegistryName) --query username --output tsv)
-                ACR_PASSWORD=$(az acr credential show --name $(containerRegistryName) --query passwords[0].value --output tsv)
-                ACR_LOGIN_SERVER=$(az acr show --name $(containerRegistryName) --query loginServer --output tsv)
+                # Get ACR info
+                ACR_LOGIN_SERVER=$(az acr show --name $(containerRegistryName) --resource-group $(resourceGroupName) --query loginServer -o tsv)
+                echo "##vso[task.setvariable variable=acrLoginServer]$ACR_LOGIN_SERVER"
                 
                 # Get secrets from Key Vault
-                OPENAI_KEY=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-api-key --query value --output tsv)
-                OPENAI_ENDPOINT=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-endpoint --query value --output tsv)
-                REDIS_PASSWORD=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-password --query value --output tsv 2>/dev/null || echo "")
-                DATABASE_URL=$(az keyvault secret show --vault-name $(keyVaultName) --name database-url --query value --output tsv 2>/dev/null || echo "")
+                echo "Reading secrets from Key Vault..."
+                OPENAI_ENDPOINT=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-endpoint --query value -o tsv)
+                OPENAI_KEY=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-api-key --query value -o tsv)
+                DATABASE_URL=$(az keyvault secret show --vault-name $(keyVaultName) --name database-url --query value -o tsv)
+                REDIS_PASSWORD=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-password --query value -o tsv)
+                REDIS_HOST=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-host --query value -o tsv)
+                STORAGE_CONNECTION=$(az keyvault secret show --vault-name $(keyVaultName) --name storage-connection-string --query value -o tsv)
                 
-                # Configure Redis settings for Azure Cache for Redis
-                REDIS_HOST="$(redisCacheName).redis.cache.windows.net"
-                REDIS_PORT="6380"
-                REDIS_SSL="true"
-                REDIS_DB="0"
-                # Check if backend already exists (update vs create)
-                if az containerapp show --name $(backendAppName) --resource-group $(resourceGroupName) > /dev/null 2>&1; then
-                  echo "Updating existing backend container app with production resources..."
-                  az containerapp update \
-                    --name $(backendAppName) \
-                    --resource-group $(resourceGroupName) \
-                    --image $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) \
-                    --cpu 2.0 \
-                    --memory 4Gi \
-                    --set-env-vars \
-                      PYTHONUNBUFFERED=1 \
-                      UVICORN_RELOAD=false \
-                      DATABASE_URL="$DATABASE_URL" \
-                      REDIS_HOST="$REDIS_HOST" \
-                      REDIS_PORT="$REDIS_PORT" \
-                      REDIS_PASSWORD="$REDIS_PASSWORD" \
-                      REDIS_SSL="$REDIS_SSL" \
-                      REDIS_DB="$REDIS_DB" \
-                      AZURE_OPENAI_API_KEY="$OPENAI_KEY" \
-                      AZURE_OPENAI_ENDPOINT="$OPENAI_ENDPOINT" \
-                      AZURE_OPENAI_API_VERSION=2024-02-15-preview \
-                      AZURE_OPENAI_DEPLOYMENT_NAME=gpt-4.1-mini
-                else
-                  echo "Creating new backend container app with production resources..."
-                  az containerapp create \
-                    --name $(backendAppName) \
-                    --resource-group $(resourceGroupName) \
-                    --environment $(containerAppEnvironment) \
-                    --image $ACR_LOGIN_SERVER/$(backendImageName):$(imageTag) \
-                    --target-port 8080 \
-                    --ingress external \
-                    --min-replicas 1 \
-                    --max-replicas 3 \
-                    --cpu 2.0 \
-                    --memory 4Gi \
-                    --registry-server $ACR_LOGIN_SERVER \
-                    --registry-username $ACR_USERNAME \
-                    --registry-password $ACR_PASSWORD \
-                    --secrets \
-                      openai-api-key="$OPENAI_KEY" \
-                      openai-endpoint="$OPENAI_ENDPOINT" \
-                      redis-password="$REDIS_PASSWORD" \
-                    --env-vars \
-                      PYTHONUNBUFFERED=1 \
-                      UVICORN_RELOAD=false \
-                      DATABASE_URL="$DATABASE_URL" \
-                      REDIS_HOST="$REDIS_HOST" \
-                      REDIS_PORT="$REDIS_PORT" \
-                      REDIS_PASSWORD="$REDIS_PASSWORD" \
-                      REDIS_SSL="$REDIS_SSL" \
-                      REDIS_DB="$REDIS_DB" \
-                      AZURE_OPENAI_API_KEY="$OPENAI_KEY" \
-                      AZURE_OPENAI_ENDPOINT="$OPENAI_ENDPOINT" \
-                      AZURE_OPENAI_API_VERSION=2024-02-15-preview \
-                      AZURE_OPENAI_DEPLOYMENT_NAME=gpt-4.1-mini
-                fi
+                # Set variables for deployment
+                echo "##vso[task.setvariable variable=openaiEndpoint;isSecret=true]$OPENAI_ENDPOINT"
+                echo "##vso[task.setvariable variable=openaiKey;isSecret=true]$OPENAI_KEY"
+                echo "##vso[task.setvariable variable=databaseUrl;isSecret=true]$DATABASE_URL"
+                echo "##vso[task.setvariable variable=redisPassword;isSecret=true]$REDIS_PASSWORD"
+                echo "##vso[task.setvariable variable=redisHost]$REDIS_HOST"
+                echo "##vso[task.setvariable variable=storageConnection;isSecret=true]$STORAGE_CONNECTION"
                 
-                # Get backend URL
-                BACKEND_FQDN=$(az containerapp show --name $(backendAppName) --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn --output tsv)
-                echo "##vso[task.setvariable variable=backendUrl;]https://$BACKEND_FQDN"
+                echo "Configuration loaded successfully"
 
-          # Deploy Frontend Container App
+          # Deploy Backend App
           - task: AzureCLI@2
-            displayName: 'Deploy Frontend'
+            displayName: 'Deploy Backend Container App'
             inputs:
               azureSubscription: $(azureSubscription)
               scriptType: 'bash'
               scriptLocation: 'inlineScript'
               inlineScript: |
-                echo "Deploying Frontend..."
+                echo "Deploying backend container app..."
                 
-                ACR_USERNAME=$(az acr credential show --name $(containerRegistryName) --query username --output tsv)
-                ACR_PASSWORD=$(az acr credential show --name $(containerRegistryName) --query passwords[0].value --output tsv)
-                ACR_LOGIN_SERVER=$(az acr show --name $(containerRegistryName) --query loginServer --output tsv)
+                # Update backend container app
+                az containerapp update \
+                  --name $(backendAppName) \
+                  --resource-group $(resourceGroupName) \
+                  --image $(acrLoginServer)/$(backendImageName):$(imageTag) \
+                  --set-env-vars \
+                    PYTHONUNBUFFERED=1 \
+                    UVICORN_RELOAD=false \
+                    DATABASE_URL="$(databaseUrl)" \
+                    REDIS_HOST="$(redisHost)" \
+                    REDIS_PORT="6380" \
+                    REDIS_PASSWORD="$(redisPassword)" \
+                    REDIS_SSL="true" \
+                    REDIS_DB="0" \
+                    AZURE_OPENAI_API_KEY="$(openaiKey)" \
+                    AZURE_OPENAI_ENDPOINT="$(openaiEndpoint)" \
+                    AZURE_OPENAI_API_VERSION="2024-02-15-preview" \
+                    AZURE_OPENAI_DEPLOYMENT_NAME="$(openAIDeploymentName)" \
+                    AZURE_OPENAI_EMBEDDINGS_DEPLOYMENT_NAME="$(embeddingsDeploymentName)" \
+                    AZURE_STORAGE_CONNECTION_STRING="$(storageConnection)" \
+                    AZURE_STORAGE_CONTAINER_NAME="documents"
                 
-                # Check if frontend already exists (update vs create)
-                if az containerapp show --name $(frontendAppName) --resource-group $(resourceGroupName) >/dev/null 2>&1; then
-                  echo "Updating existing frontend container app..."
-                  az containerapp update \
-                    --name $(frontendAppName) \
-                    --resource-group $(resourceGroupName) \
-                    --image $ACR_LOGIN_SERVER/$(frontendImageName):$(imageTag) \
-                    --set-env-vars \
-                      NODE_ENV=production
-                else
-                  echo "Creating new frontend container app..."
-                  az containerapp create \
-                    --name $(frontendAppName) \
-                    --resource-group $(resourceGroupName) \
-                    --environment $(containerAppEnvironment) \
-                    --image $ACR_LOGIN_SERVER/$(frontendImageName):$(imageTag) \
-                    --target-port 80 \
-                    --ingress external \
-                    --min-replicas 1 \
-                    --max-replicas 3 \
-                    --cpu 0.25 \
-                    --memory 0.5Gi \
-                    --registry-server $ACR_LOGIN_SERVER \
-                    --registry-username $ACR_USERNAME \
-                    --registry-password $ACR_PASSWORD \
-                    --env-vars \
-                      NODE_ENV=production
-                fi
+                # Get backend URL
+                BACKEND_URL=$(az containerapp show --name $(backendAppName) --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn -o tsv)
+                echo "##vso[task.setvariable variable=backendUrl]https://$BACKEND_URL"
+                echo "Backend deployed: https://$BACKEND_URL"
+
+          # Deploy Frontend App
+          - task: AzureCLI@2
+            displayName: 'Deploy Frontend Container App'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "Deploying frontend container app..."
+                
+                # Update frontend container app
+                az containerapp update \
+                  --name $(frontendAppName) \
+                  --resource-group $(resourceGroupName) \
+                  --image $(acrLoginServer)/$(frontendImageName):$(imageTag) \
+                  --set-env-vars \
+                    NODE_ENV=production \
+                    VITE_API_BASE_URL="$(backendUrl)"
                 
                 # Get frontend URL
-                FRONTEND_FQDN=$(az containerapp show --name $(frontendAppName) --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn --output tsv)
-                echo "##vso[task.setvariable variable=frontendUrl;]https://$FRONTEND_FQDN"
+                FRONTEND_URL=$(az containerapp show --name $(frontendAppName) --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn -o tsv)
+                echo "##vso[task.setvariable variable=frontendUrl]https://$FRONTEND_URL"
+                echo "Frontend deployed: https://$FRONTEND_URL"
 
-          # Display deployment results
+          # Health Check
+          - task: AzureCLI@2
+            displayName: 'Health Check'
+            inputs:
+              azureSubscription: $(azureSubscription)
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "Performing health checks..."
+                
+                # Wait for backend to be ready
+                echo "Checking backend health..."
+                for i in {1..30}; do
+                  if curl -f -s "$(backendUrl)/health" > /dev/null; then
+                    echo "✅ Backend is healthy"
+                    break
+                  fi
+                  echo "Waiting for backend... ($i/30)"
+                  sleep 10
+                done
+                
+                # Check frontend
+                echo "Checking frontend..."
+                if curl -f -s "$(frontendUrl)" > /dev/null; then
+                  echo "✅ Frontend is accessible"
+                else
+                  echo "⚠️ Frontend might still be starting up"
+                fi
+
+          # Deployment Summary
           - task: AzureCLI@2
             displayName: 'Deployment Summary'
             inputs:
@@ -641,11 +246,17 @@ stages:
               scriptType: 'bash'
               scriptLocation: 'inlineScript'
               inlineScript: |
-                echo "Deployment completed successfully!"
-                echo "Frontend URL: $(frontendUrl) (app: $(frontendAppName))"
-                echo "Backend API: $(backendUrl) (app: $(backendAppName))"
-                echo "Key Vault: $(keyVaultName)"
-                echo "Container Registry: $(containerRegistryName)"
-                echo "PostgreSQL Server: $(postgresServerName)"
-                echo "Redis Cache: $(redisCacheName)"
-                echo "OpenAI Deployment: $(openAIDeploymentName)"
+                echo "🎉 Deployment completed successfully!"
+                echo ""
+                echo "📱 Application URLs:"
+                echo "   Frontend: $(frontendUrl)"
+                echo "   Backend:  $(backendUrl)"
+                echo ""
+                echo "🏗️  Infrastructure:"
+                echo "   Resource Group: $(resourceGroupName)"
+                echo "   Container Registry: $(containerRegistryName)"
+                echo "   Key Vault: $(keyVaultName)"
+                echo ""
+                echo "📋 Images deployed:"
+                echo "   Backend:  $(acrLoginServer)/$(backendImageName):$(imageTag)"
+                echo "   Frontend: $(acrLoginServer)/$(frontendImageName):$(imageTag)"
