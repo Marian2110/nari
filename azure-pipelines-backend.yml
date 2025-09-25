@@ -119,6 +119,8 @@ stages:
                 echo "Reading secrets from Key Vault..."
                 OPENAI_ENDPOINT=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-endpoint --query value -o tsv)
                 OPENAI_KEY=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-openai-api-key --query value -o tsv)
+                CONTENT_SAFETY_ENDPOINT=$(az keyvault secret show --vault-name $(keyVaultName) --name content-safety-endpoint --query value -o tsv)
+                CONTENT_SAFETY_KEY=$(az keyvault secret show --vault-name $(keyVaultName) --name content-safety-api-key --query value -o tsv)
                 DATABASE_URL=$(az keyvault secret show --vault-name $(keyVaultName) --name database-url --query value -o tsv)
                 REDIS_PASSWORD=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-password --query value -o tsv)
                 REDIS_HOST=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-host --query value -o tsv)
@@ -127,6 +129,8 @@ stages:
                 # Set variables for deployment
                 echo "##vso[task.setvariable variable=openaiEndpoint;isSecret=true]$OPENAI_ENDPOINT"
                 echo "##vso[task.setvariable variable=openaiKey;isSecret=true]$OPENAI_KEY"
+                echo "##vso[task.setvariable variable=contentSafetyEndpoint;isSecret=true]$CONTENT_SAFETY_ENDPOINT"
+                echo "##vso[task.setvariable variable=contentSafetyKey;isSecret=true]$CONTENT_SAFETY_KEY"
                 echo "##vso[task.setvariable variable=databaseUrl;isSecret=true]$DATABASE_URL"
                 echo "##vso[task.setvariable variable=redisPassword;isSecret=true]$REDIS_PASSWORD"
                 echo "##vso[task.setvariable variable=redisHost]$REDIS_HOST"
@@ -163,6 +167,8 @@ stages:
                     AZURE_OPENAI_API_VERSION="2024-02-15-preview" \
                     AZURE_OPENAI_DEPLOYMENT_NAME="$(openAIDeploymentName)" \
                     AZURE_OPENAI_EMBEDDINGS_DEPLOYMENT_NAME="$(embeddingsDeploymentName)" \
+                    CONTENT_SAFETY_ENDPOINT="$(contentSafetyEndpoint)" \
+                    CONTENT_SAFETY_KEY="$(contentSafetyKey)" \
                     AZURE_STORAGE_CONNECTION_STRING="$(storageConnection)" \
                     AZURE_STORAGE_CONTAINER_NAME="documents"
                 

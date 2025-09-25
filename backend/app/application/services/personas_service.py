@@ -1,9 +1,8 @@
 """
 Service for handling personas' configuration and behaviour
 """
-import json
 import os
-from typing import List, Dict
+from typing import Dict
 
 
 class PersonasService:
@@ -12,7 +11,6 @@ class PersonasService:
     def __init__(self):
         self.prompts_path = os.path.join(os.path.dirname(__file__), '..', 'data')
         self.prompts = self._load_prompts()
-        self.examples = self._load_examples()
 
     def _load_prompts(self) -> Dict[str, str]:
         """Load prompts from text files into a dictionary"""
@@ -37,52 +35,10 @@ class PersonasService:
                 print(f"Warning: Prompt file not found for {persona}: {filename}")
         return prompts
 
-    def _load_examples(self) -> Dict[str, List[Dict[str, str]]]:
-        """Load persona examples from JSON file"""
-        examples_path = os.path.join(self.prompts_path, 'personas_examples.json')
-            
-        try:
-            with open(examples_path, 'r', encoding='utf-8') as f:
-                return json.load(f)
-        except (FileNotFoundError, json.JSONDecodeError) as e:
-            print(f"Warning: Could not load examples from {examples_path}: {e}")
-            return {}
 
     def get_system_prompt(self, persona: str) -> str:
-        """
-        Returns a personalised system prompt based on the selected persona, including examples.
-
-        Args:
-            persona: The persona to use (supports both English and Romanian keys)
-
-        Returns:
-            str: The detailed system prompt for the specified persona
-        """
-        # Get base prompt (all personas map to the same files now)
-        base_prompt = self.prompts.get(persona, self.prompts.get("student", ""))
-        
-        # Map persona to examples key
-        persona_key_map = {
-            "parent": "parents", 
-            "parinte": "parents",
-            "student": "students",
-            "elev": "students", 
-            "teacher": "teachers",
-            "profesor": "teachers"
-        }
-        
-        examples_key = persona_key_map.get(persona, "students")
-        examples = self.examples.get(examples_key, [])
-        
-        if not examples:
-            return base_prompt
-
-        # Add examples to the prompt
-        examples_text = "\n\n--- CONVERSATION EXAMPLES ---"
-        for ex in examples:
-            examples_text += f"\n\nQuestion: {ex['question']}\nExpected Answer: {ex['answer']}"
-        
-        return f"{base_prompt}{examples_text}"
+        return self.prompts.get(persona, self.prompts.get("parent", ""))
+    
 
     @staticmethod
     def get_model_parameters(persona: str) -> Dict[str, float]:
@@ -109,16 +65,16 @@ class PersonasService:
         
         parameters = {
             "elev": { # Stale persona, frontend won't call "elev" anymore
-                "temperature": 0.7,  # More creative for students
-                "max_tokens": 800
+                "temperature": 0.7,
+                "max_tokens": 400
             },
             "profesor": {
-                "temperature": 0.3,  # Precise and close to factual
-                "max_tokens": 270
+                "temperature": 0.3,
+                "max_tokens": 400
             },
             "parinte": {
-                "temperature": 0.3,  # Precise and close to factual
-                "max_tokens": 270
+                "temperature": 0.3,
+                "max_tokens": 400
             }
         }
         return parameters.get(normalized_persona, parameters["elev"])

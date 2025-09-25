@@ -23,6 +23,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.api.v1.endpoints import chat, health, documents
+from app.api.v2.endpoints import chat_v2
 
 app = FastAPI(
     title="Narada Chatbot API",
@@ -57,6 +58,7 @@ if not settings.DEBUG:
 
 # Include routers with versioned API
 app.include_router(chat.router, prefix=settings.API_PREFIX)
+app.include_router(chat_v2.router, prefix="/api/v2")
 app.include_router(health.router, prefix=settings.API_PREFIX)
 app.include_router(documents.router, prefix=settings.API_PREFIX)
 

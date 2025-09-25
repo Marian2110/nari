@@ -36,6 +36,10 @@ class Settings(BaseModel):
     AZURE_OPENAI_ENDPOINT: str = os.getenv("AZURE_OPENAI_ENDPOINT", "")
     AZURE_OPENAI_API_VERSION: str = os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-15-preview")
     AZURE_OPENAI_DEPLOYMENT_NAME: str = os.getenv("AZURE_OPENAI_DEPLOYMENT_NAME", "")
+    
+    # Azure AI Content Safety settings (conform quickstart oficial)
+    CONTENT_SAFETY_ENDPOINT: str = os.getenv("CONTENT_SAFETY_ENDPOINT", "")
+    CONTENT_SAFETY_KEY: str = os.getenv("CONTENT_SAFETY_KEY", "")
 
     # Azure OpenAI Embeddings - uses same endpoint/key as main OpenAI
     AZURE_OPENAI_EMBEDDINGS_DEPLOYMENT_NAME: str = os.getenv("AZURE_OPENAI_EMBEDDINGS_DEPLOYMENT_NAME", "")

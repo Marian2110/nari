@@ -16,3 +16,4 @@ Thumbs.db
 .env.local
 .env.*.local
 WARP.md
+backend/models/

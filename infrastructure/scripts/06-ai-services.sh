@@ -112,4 +112,60 @@ az keyvault secret set \
     --value "$OPENAI_KEY" \
     --description "Azure OpenAI API key" >/dev/null
 
-log_info "✓ OpenAI service setup completed successfully"
+# Step 5: Check and create Content Safety service if needed
+log_info "Setting up Azure Content Safety Service..."
+
+if resource_exists "cognitive" "$CONTENT_SAFETY_NAME"; then
+    log_info "✓ Content Safety service '$CONTENT_SAFETY_NAME' already exists"
+else
+    log_info "Creating Content Safety service '$CONTENT_SAFETY_NAME'..."
+    
+    # Check for soft-deleted resources and purge if needed
+    DELETED_CONTENT_SAFETY=$(az cognitiveservices account list-deleted --query "[?name=='$CONTENT_SAFETY_NAME' && location=='$LOCATION']") 
+    if [ "$DELETED_CONTENT_SAFETY" != "[]" ]; then
+        log_info "Found soft-deleted Content Safety service, purging it first..."
+        az cognitiveservices account purge --name "$CONTENT_SAFETY_NAME" --location "$LOCATION" --resource-group "$RESOURCE_GROUP" || true
+        sleep 10  # Wait for purge to complete
+    fi
+    
+    az cognitiveservices account create \
+        --name "$CONTENT_SAFETY_NAME" \
+        --resource-group "$RESOURCE_GROUP" \
+        --location "$LOCATION" \
+        --kind ContentSafety \
+        --sku "$CONTENT_SAFETY_SKU" \
+        --tags $COMMON_TAGS
+    
+    log_info "Waiting for Content Safety service to be ready..."
+    sleep 15
+    
+    log_info "✓ Content Safety service created successfully"
+fi
+
+# Step 6: Get Content Safety credentials and save to Key Vault
+log_info "Retrieving Content Safety credentials..."
+CONTENT_SAFETY_ENDPOINT=$(az cognitiveservices account show \
+    --name "$CONTENT_SAFETY_NAME" \
+    --resource-group "$RESOURCE_GROUP" \
+    --query properties.endpoint -o tsv)
+
+CONTENT_SAFETY_KEY=$(az cognitiveservices account keys list \
+    --name "$CONTENT_SAFETY_NAME" \
+    --resource-group "$RESOURCE_GROUP" \
+    --query key1 -o tsv)
+
+# Save Content Safety credentials to Key Vault
+log_info "Saving Content Safety credentials to Key Vault..."
+az keyvault secret set \
+    --vault-name "$KEYVAULT_NAME" \
+    --name "content-safety-endpoint" \
+    --value "$CONTENT_SAFETY_ENDPOINT" \
+    --description "Azure Content Safety endpoint" >/dev/null
+
+az keyvault secret set \
+    --vault-name "$KEYVAULT_NAME" \
+    --name "content-safety-api-key" \
+    --value "$CONTENT_SAFETY_KEY" \
+    --description "Azure Content Safety API key" >/dev/null
+
+log_info "✓ AI Services setup completed successfully (OpenAI + Content Safety)"

@@ -2,7 +2,12 @@ import axios from 'axios'
 
 // Use relative URL - nginx will proxy to backend
 const getBaseURL = () => {
-  return '/api/v1'
+  return 'http://localhost:8080/api/v1'
+}
+
+// Separate base URL for V2 (only chat POST/streaming for now)
+const getV2BaseURL = () => {
+  return 'http://localhost:8080/api/v2'
 }
 
 // Create axios instance with base configuration
@@ -27,7 +32,7 @@ export interface ChatRequest {
 
 export interface DocumentSearchResult {
   content: string
-  metadata: Record<string, any>
+  metadata: Record<string, unknown>
   score: number
 }
 
@@ -45,7 +50,7 @@ export interface DocumentListResponse {
   documents: Array<{
     id: string
     filename: string
-    metadata: Record<string, any>
+    metadata: Record<string, unknown>
   }>
 }
 
@@ -138,12 +143,18 @@ export interface ChatHistoryResponse {
 }
 
 // Chat API
+// Streamed chat event payload (minimal typing, extend as backend evolves)
+export interface ChatStreamData {
+  done?: boolean
+  [key: string]: unknown
+}
+
 export const chatAPI = {
   // Stream chat messages using Server-Sent Events
   async streamChat(
     request: ChatRequest,
-    onMessage: (data: any) => void,
-    onError: (error: any) => void,
+  onMessage: (data: ChatStreamData) => void,
+  onError: (error: unknown) => void,
     onComplete: () => void,
     sessionId?: string,
     signal?: AbortSignal
@@ -160,7 +171,8 @@ export const chatAPI = {
     }
 
     try {
-      const url = `${api.defaults.baseURL}/chat?${params}`
+  // Use V2 endpoint for chat streaming while other chat endpoints remain on V1
+  const url = `${getV2BaseURL()}/chat?${params}`
 
       const fetchResponse = await fetch(url, {
         method: 'POST',

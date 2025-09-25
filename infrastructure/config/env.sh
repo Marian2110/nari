@@ -35,6 +35,10 @@ export OPENAI_MODEL="gpt-4.1-mini"
 export OPENAI_MODEL_VERSION="2025-04-14"
 export OPENAI_SKU="S0"
 
+# Content Safety Service
+export CONTENT_SAFETY_NAME="cs-${PROJECT}-${ENVIRONMENT}-${LOCATION_SHORT}"
+export CONTENT_SAFETY_SKU="F0"  # Free tier
+
 # Embeddings Model
 export OPENAI_EMBEDDINGS_DEPLOYMENT_NAME="text-embedding-ada-002"
 export OPENAI_EMBEDDINGS_MODEL="text-embedding-ada-002"

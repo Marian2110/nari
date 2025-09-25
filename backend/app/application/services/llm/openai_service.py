@@ -19,7 +19,7 @@ class OpenAIService:
         self._llm_service = llm_service or AzureOpenAILLMService()
         logger.debug("OpenAIService initialized")
 
-    async def instance_stream_chat_completion(self, messages, max_tokens=4096, temperature=1.0):
+    async def instance_stream_chat_completion(self, messages, max_tokens, temperature):
         """
         Instance method for streaming chat completion using injected service.
         
@@ -60,47 +60,6 @@ class OpenAIService:
             yield f"Error: {str(e)}"
             raise
 
-    async def complete_chat_full(self, messages, max_tokens=4096, temperature=1.0) -> str:
-        """
-        Complete a chat request and return the full response.
-        
-        Args:
-            messages: List of message objects in OpenAI format
-            max_tokens: Maximum number of tokens to generate
-            temperature: Controls randomness (0-1)
-            
-        Returns:
-            Complete response text
-        """
-        try:
-            logger.debug(f"Complete chat called with {len(messages)} messages")
-
-            # Convert legacy format to new format
-            chat_messages = []
-            for msg in messages:
-                if isinstance(msg, dict):
-                    chat_messages.append(ChatMessage(
-                        role=msg.get('role', 'user'),
-                        content=msg.get('content', '')
-                    ))
-                else:
-                    logger.warning(f"Unexpected message format: {type(msg)}")
-                    continue
-
-            # Create request
-            request = ChatCompletionRequest(
-                messages=chat_messages,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                stream=False
-            )
-
-            # Get complete response using injected service
-            return await self._llm_service.complete_chat(request)
-
-        except Exception as e:
-            logger.error(f"Error in complete chat: {e}")
-            raise
 
     def get_service_info(self) -> Dict[str, Any]:
         """
