@@ -535,7 +535,7 @@ const saveEditedMessage = async () => {
           // onMessage
           (data) => {
             // Store sources if received (early or at completion)
-            if (data.sources) {
+            if (data.sources && Array.isArray(data.sources)) {
               currentStreamingSources.value = data.sources
             }
             
@@ -550,7 +550,7 @@ const saveEditedMessage = async () => {
                 content: streamingMessage.value
               }
 
-              if (data.sources) {
+              if (data.sources && Array.isArray(data.sources)) {
                 assistantMessage.sources = data.sources
               }
 
@@ -562,7 +562,7 @@ const saveEditedMessage = async () => {
             }
           },
         // onError
-        (error) => {
+        (error: any) => {
           console.error('Chat error:', error)
           // Don't show error message if stream was manually aborted
           if (error.name !== 'AbortError') {
@@ -637,7 +637,7 @@ const sendMessage = async () => {
         // onMessage
         (data) => {
           // Store sources if received (early or at completion)
-          if (data.sources) {
+          if (data.sources && Array.isArray(data.sources)) {
             currentStreamingSources.value = data.sources
           }
           
@@ -652,7 +652,7 @@ const sendMessage = async () => {
               content: streamingMessage.value
             }
 
-            if (data.sources) {
+            if (data.sources && Array.isArray(data.sources)) {
               assistantMessage.sources = data.sources
               currentStreamingSources.value = data.sources // Store for potential manual stop
             }
@@ -666,7 +666,7 @@ const sendMessage = async () => {
           }
         },
         // onError
-        (error) => {
+        (error: any) => {
           console.error('Chat error:', error)
           // Don't show error message if stream was manually aborted
           if (error.name !== 'AbortError') {

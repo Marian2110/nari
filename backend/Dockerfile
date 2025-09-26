@@ -48,6 +48,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY ./app /app/app
 COPY ./main.py /app/main.py
 COPY ./create_tables.py /app/create_tables.py
+COPY ./setup_fasttext.py /app/setup_fasttext.py
 COPY ./start.sh /app/start.sh
 
 # Make start script executable

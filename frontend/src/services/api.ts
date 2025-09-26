@@ -32,7 +32,7 @@ export interface ChatRequest {
 
 export interface DocumentSearchResult {
   content: string
-  metadata: Record<string, unknown>
+  metadata: Record<string, any>
   score: number
 }
 
@@ -50,7 +50,7 @@ export interface DocumentListResponse {
   documents: Array<{
     id: string
     filename: string
-    metadata: Record<string, unknown>
+    metadata: Record<string, any>
   }>
 }
 

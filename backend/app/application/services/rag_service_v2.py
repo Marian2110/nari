@@ -1,9 +1,9 @@
 import logging
-from typing import Dict, Any, List, Optional
-from app.application.services.document_query_service import DocumentQueryService
-from app.core.cache import redis_cache
-from app.core.config import settings
+from typing import Dict, Any, Optional
+
 import redis
+
+from app.application.services.document_query_service import DocumentQueryService
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +73,7 @@ class RAGServiceV2:
     async def get_persona_context(self, persona: str) -> str:
         """Get cached persona context with Redis support"""
         cache_key = f"persona_context_v2:{persona}"
-        
+
         # Try to get from Redis cache first
         if self.redis_client:
             try:
@@ -83,18 +83,18 @@ class RAGServiceV2:
                     return cached_value
             except Exception as e:
                 logger.warning(f"Redis cache error for persona '{persona}': {e}")
-        
+
         # Get from memory and cache it
         context = self.persona_context.get(persona, '')
-        
+
         # Store in Redis for future use
         if self.redis_client and context:
             try:
-                self.redis_client.setex(cache_key, 3600, context)  # 1 hour TTL
+                await self.redis_client.setex(cache_key, 3600, context)  # 1 hour TTL
                 logger.debug(f"✅ Cached persona context for '{persona}'")
             except Exception as e:
                 logger.warning(f"Failed to cache persona context: {e}")
-        
+
         return context
 
     async def preprocess_query(self, query: str, persona: str = 'elev') -> str:
@@ -130,7 +130,7 @@ class RAGServiceV2:
         if enhanced_query != original_query:
             logger.debug(f"V2 RAG: Enhanced query from '{original_query[:50]}...' to include educational context")
         else:
-            logger.debug(f"V2 RAG: Query not enhanced - no matching patterns found")
+            logger.debug("V2 RAG: Query not enhanced - no matching patterns found")
 
         return enhanced_query if enhanced_query != original_query else original_query
 
@@ -161,10 +161,11 @@ class RAGServiceV2:
             logger.info(f"V2 RAG: Query expansion applied: '{query}' → '{expanded_query[:100]}...'")
             return expanded_query
         else:
-            logger.info(f"V2 RAG: No synonym expansion applied")
+            logger.info("V2 RAG: No synonym expansion applied")
             return query
 
-    def extract_keywords(self, query: str, min_length: int = 3) -> list:
+    @staticmethod
+    def extract_keywords(query: str, min_length: int = 3) -> list:
         """
         Extract keywords din query pentru keyword matching
         
@@ -294,28 +295,29 @@ class RAGServiceV2:
             top_vector_score = documents[0].get('vector_score', top_score)
 
             if top_vector_score >= 0.85:
-                logger.info(f"V2 RAG: High original vector score ({top_vector_score:.3f}) with small margin - accepting")
+                logger.info(
+                    f"V2 RAG: High original vector score ({top_vector_score:.3f}) with small margin - accepting")
                 return documents
             elif top_score >= self.high_confidence_threshold:
-                logger.info(f"V2 RAG: High hybrid score with small margin - accepting (indicates multiple good documents)")
+                logger.info(
+                    "V2 RAG: High hybrid score with small margin - accepting (indicates multiple good documents)")
                 return documents
 
             # For medium scores + small margin, be more selective
             high_confidence_docs = [doc for doc in documents if doc['score'] >= self.high_confidence_threshold]
             if not high_confidence_docs:
-                logger.info(f"V2 RAG: Medium scores + small margin = true ambiguity, rejecting")
+                logger.info("V2 RAG: Medium scores + small margin = true ambiguity, rejecting")
                 return []
             return high_confidence_docs
 
         logger.info(f"V2 RAG: Clear margin detected: {margin:.3f} - accepting normal filtering")
         return documents
 
-    def apply_advanced_filtering(self, query: str, documents: list) -> list:
+    def apply_advanced_filtering(self, documents: list) -> list:
         """
         Apply comprehensive filtering rules (preserved from V1, simplified)
         
         Args:
-            query: User's question
             documents: Retrieved documents
             
         Returns:
@@ -338,12 +340,14 @@ class RAGServiceV2:
 
         # Step 2: Apply similarity threshold
         threshold_filtered = [doc for doc in margin_filtered if doc['score'] >= self.similarity_threshold]
-        logger.info(f"V2 RAG: Threshold filter ({self.similarity_threshold}): {len(threshold_filtered)}/{len(margin_filtered)} documents passed")
+        logger.info(
+            f"V2 RAG: Threshold filter ({self.similarity_threshold}): {len(threshold_filtered)}/{len(margin_filtered)} documents passed")
 
         if not threshold_filtered:
             # Log detailed info about why documents were rejected
             max_score = max(doc['score'] for doc in margin_filtered) if margin_filtered else 0
-            logger.warning(f"V2 RAG: All documents below threshold! Max score: {max_score:.3f} vs required {self.similarity_threshold}")
+            logger.warning(
+                f"V2 RAG: All documents below threshold! Max score: {max_score:.3f} vs required {self.similarity_threshold}")
             return []
 
         # Step 3: Quality-based filtering
@@ -352,19 +356,21 @@ class RAGServiceV2:
             high_quality_docs = [doc for doc in threshold_filtered if doc['score'] >= self.high_confidence_threshold]
 
             if len(high_quality_docs) >= 1:
-                logger.info(f"V2 RAG: Found {len(high_quality_docs)} high-quality documents, using them instead of all {len(threshold_filtered)}")
+                logger.info(
+                    f"V2 RAG: Found {len(high_quality_docs)} high-quality documents, using them instead of all {len(threshold_filtered)}")
                 return high_quality_docs
 
         return threshold_filtered
 
-    def intelligent_context_truncation(self, filtered_docs: list, max_tokens: int = 3000) -> str:
+    @staticmethod
+    def intelligent_context_truncation(filtered_docs: list, max_tokens: int = 3000) -> str:
         """
         Intelligent context building with complete documents only (V2 - no truncation)
-        
+
         Args:
             filtered_docs: Lista documentelor filtrate cu scores
             max_tokens: Numărul maxim de tokens pentru context
-            
+
         Returns:
             Context cu documente complete (nu tăiate)
         """
@@ -388,7 +394,8 @@ class RAGServiceV2:
             # Check if this COMPLETE document fits within token limit
             if estimated_tokens + total_doc_tokens > max_tokens:
                 # Document doesn't fit completely - skip it entirely
-                logger.debug(f"V2 RAG: Skipping document '{source}' - would exceed token limit ({total_doc_tokens} tokens)")
+                logger.debug(
+                    f"V2 RAG: Skipping document '{source}' - would exceed token limit ({total_doc_tokens} tokens)")
                 skipped_count += 1
                 continue  # Skip this document, try next one
 
@@ -398,11 +405,13 @@ class RAGServiceV2:
             logger.debug(f"V2 RAG: Included complete document '{source}' ({total_doc_tokens} tokens)")
 
         final_context = "\n\n".join(context_parts)
-        logger.info(f"V2 RAG: Context built with {len(context_parts)} complete documents (~{estimated_tokens} tokens), {skipped_count} documents skipped")
+        logger.info(
+            f"V2 RAG: Context built with {len(context_parts)} complete documents (~{estimated_tokens} tokens), {skipped_count} documents skipped")
 
         return final_context
 
-    async def simple_query_processing(self, query: str, persona: str = 'elev', use_hybrid: bool = True) -> Dict[str, Any]:
+    async def simple_query_processing(self, query: str, persona: str = 'elev', use_hybrid: bool = True) -> Dict[
+        str, Any]:
         """
         Simplified query processing (removes cross-lingual complexity)
         
@@ -418,10 +427,10 @@ class RAGServiceV2:
 
         # Step 1: Preprocess query with educational patterns
         enhanced_query = await self.preprocess_query(query, persona)
-        
+
         # Step 2: Expand with synonyms
         expanded_query = self.expand_query_with_synonyms(enhanced_query)
-        
+
         # Step 3: Vector search
         vector_results = self.query_service.search_documents(expanded_query, k=self.top_k_results)
         logger.info(f"V2 RAG: Vector search returned {len(vector_results)} results")
@@ -436,7 +445,7 @@ class RAGServiceV2:
 
         # Step 4: Hybrid Search
         keywords = self.extract_keywords(expanded_query)
-        
+
         # Simulate Keyword Matching
         keyword_results = []
         if keywords:
@@ -457,10 +466,10 @@ class RAGServiceV2:
         logger.info(f"V2 RAG: Keyword matching found {len(keyword_results)} results")
 
         if keyword_results:
-            hybrid_results = self.hybrid_search(vector_results, keyword_results, alpha=0.7)
+            hybrid_results = hybrid_search(vector_results, keyword_results, alpha=0.7)
         else:
             hybrid_results = vector_results
-            logger.info(f"V2 RAG: No keyword matches found, using vector results only")
+            logger.info("V2 RAG: No keyword matches found, using vector results only")
 
         logger.info(f"V2 RAG: Simplified processing complete: {len(hybrid_results)} final results")
 
@@ -474,17 +483,14 @@ class RAGServiceV2:
             'keyword_count': len(keyword_results)
         }
 
-    async def enhance_prompt_with_context(self, query: str, persona: str, 
-                                        recent_chat: list = None, last_citations: list = None) -> Dict[str, Any]:
+    async def enhance_prompt_with_context(self, query: str, persona: str) -> Dict[str, Any]:
         """
         Simplified context enhancement (removes cross-lingual and query rewriting)
         
         Args:
             query: User's question
             persona: User persona (elev, profesor, parinte)
-            recent_chat: Recent chat messages (unused in V2 for simplicity)
-            last_citations: Recent document citations (unused in V2 for simplicity)
-            
+
         Returns:
             Dictionary with enhanced system prompt and context used
         """
@@ -493,26 +499,28 @@ class RAGServiceV2:
         try:
             # Simplified query processing (no cross-lingual complexity)
             processed_query = await self.simple_query_processing(query, persona, use_hybrid=True)
-            
+
             relevant_docs = processed_query['results']
             logger.debug(f"V2 RAG: Found {len(relevant_docs)} documents from similarity search")
 
             # Log score distribution for debugging
             if relevant_docs:
                 scores = [doc["score"] for doc in relevant_docs]
-                logger.debug(f"V2 RAG: Score distribution: max={max(scores):.3f}, min={min(scores):.3f}, avg={sum(scores) / len(scores):.3f}")
+                logger.debug(
+                    f"V2 RAG: Score distribution: max={max(scores):.3f}, min={min(scores):.3f}, avg={sum(scores) / len(scores):.3f}")
 
                 # Log confidence tiers
                 high_conf = [doc for doc in relevant_docs if doc["score"] >= self.high_confidence_threshold]
                 medium_conf = [doc for doc in relevant_docs if doc["score"] >= self.medium_confidence_threshold]
-                logger.debug(f"V2 RAG: Confidence tiers - High: {len(high_conf)}, Medium: {len(medium_conf)}, Total: {len(relevant_docs)}")
+                logger.debug(
+                    f"V2 RAG: Confidence tiers - High: {len(high_conf)}, Medium: {len(medium_conf)}, Total: {len(relevant_docs)}")
 
             # Apply advanced filtering
-            filtered_docs = self.apply_advanced_filtering(query, relevant_docs)
+            filtered_docs = self.apply_advanced_filtering(relevant_docs)
             logger.info(f"V2 RAG: Advanced filtering result: {len(filtered_docs)} documents passed all criteria")
 
             if not filtered_docs:
-                logger.info(f"V2 RAG: No documents passed filtering - returning no-context response")
+                logger.info("V2 RAG: No documents passed filtering - returning no-context response")
                 return {
                     "has_context": False,
                     "context": "",
@@ -533,7 +541,8 @@ class RAGServiceV2:
                     })
                     seen_sources.add(source_name)
 
-            logger.info(f"V2 RAG: Successfully enhanced context with {len(filtered_docs)} chunks from {len(sources)} unique sources")
+            logger.info(
+                f"V2 RAG: Successfully enhanced context with {len(filtered_docs)} chunks from {len(sources)} unique sources")
 
             # Build context with intelligent truncation
             context = self.intelligent_context_truncation(filtered_docs, self.max_context_tokens)
@@ -554,7 +563,8 @@ class RAGServiceV2:
                 "no_context_message": self.no_context_message
             }
 
-    def format_enhanced_prompt(self, original_system_prompt: str, context_data: Dict[str, Any]) -> str:
+    @staticmethod
+    def format_enhanced_prompt(original_system_prompt: str, context_data: Dict[str, Any]) -> str:
         """
         Format the enhanced system prompt with retrieved context (same as V1)
         

@@ -191,7 +191,7 @@ class ChatOrchestratorV2:
         try:
             # Use existing RAG service but in a simplified way
             context_data = await self.rag.enhance_prompt_with_context(
-                query, persona, recent_chat=context_messages
+                query, persona
             )
             
             if context_data['has_context']:
