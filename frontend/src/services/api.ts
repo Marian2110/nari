@@ -2,12 +2,12 @@ import axios from 'axios'
 
 // Use relative URL - nginx will proxy to backend
 const getBaseURL = () => {
-  return 'http://localhost:8080/api/v1'
+  return '/api/v1'
 }
 
 // Separate base URL for V2 (only chat POST/streaming for now)
 const getV2BaseURL = () => {
-  return 'http://localhost:8080/api/v2'
+  return '/api/v2'
 }
 
 // Create axios instance with base configuration
