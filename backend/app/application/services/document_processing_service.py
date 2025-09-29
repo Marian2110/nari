@@ -6,10 +6,11 @@ Handles all document types with advanced layout analysis, intelligent chunking, 
 import logging
 import os
 import tempfile
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
-from azure.storage.blob import BlobServiceClient
+from azure.storage.blob import BlobServiceClient, generate_blob_sas, BlobSasPermissions
 from docling.chunking import HybridChunker
 from docling.datamodel.accelerator_options import AcceleratorOptions, AcceleratorDevice
 from docling.datamodel.base_models import InputFormat
@@ -615,18 +616,18 @@ class DocumentProcessingService:
         return result
 
     def delete_document(self, source_name: str) -> int:
-        """Delete all chunks from a specific document and corresponding blob from storage"""
+        """Delete all chunks from a specific document and corresponding blobs from storage"""
         try:
             # Delete from vector store
             deleted_count = self.vector_store.delete_documents_by_source([source_name])
             logger.info(f"Deleted {deleted_count} chunks from vector store for {source_name}")
 
-            # Also try to delete the corresponding blob from Azure Storage
+            # Try to delete corresponding blobs from both originals/ and translated/ folders
             blob_deleted = self._delete_blob_if_exists(source_name)
             if blob_deleted:
-                logger.info(f"Also deleted blob '{source_name}' from Azure Storage")
+                logger.info(f"Also deleted blob(s) for '{source_name}' from Azure Storage")
             else:
-                logger.debug(f"No blob found or blob deletion failed for '{source_name}'")
+                logger.debug(f"No blobs found in either originals/ or translated/ folders for '{source_name}'")
 
             return deleted_count
         except Exception as e:
@@ -634,7 +635,7 @@ class DocumentProcessingService:
             raise
 
     def _delete_blob_if_exists(self, blob_name: str) -> bool:
-        """Try to delete a blob from Azure Storage if it exists"""
+        """Try to delete a blob from both originals/ and translated/ folders in Azure Storage"""
         try:
             blob_manager = BlobStorageManager(
                 settings.AZURE_STORAGE_CONNECTION_STRING,
@@ -645,10 +646,30 @@ class DocumentProcessingService:
                 logger.debug("Azure Blob Storage not available, skipping blob deletion")
                 return False
 
-            return blob_manager.delete_blob(blob_name)
+            deleted_any = False
+
+            # Try to delete from originals/ folder
+            original_blob_path = f"originals/{blob_name}"
+            original_deleted = blob_manager.delete_blob(original_blob_path)
+            if original_deleted:
+                logger.info(f"Deleted blob from originals folder: '{original_blob_path}'")
+                deleted_any = True
+            else:
+                logger.debug(f"Blob not found in originals folder: '{original_blob_path}'")
+
+            # Try to delete from translated/ folder
+            translated_blob_path = f"translated/{blob_name}"
+            translated_deleted = blob_manager.delete_blob(translated_blob_path)
+            if translated_deleted:
+                logger.info(f"Deleted blob from translated folder: '{translated_blob_path}'")
+                deleted_any = True
+            else:
+                logger.debug(f"Blob not found in translated folder: '{translated_blob_path}'")
+
+            return deleted_any
 
         except Exception as e:
-            logger.debug(f"Could not delete blob '{blob_name}': {e}")
+            logger.debug(f"Could not delete blobs for '{blob_name}': {e}")
             return False
 
     def get_statistics(self) -> Dict[str, Any]:
@@ -829,6 +850,13 @@ class DocumentProcessingService:
         except Exception as e:
             logger.error(f"Failed to process blob {blob_name}: {e}")
             raise
+
+    def get_blob_storage_manager(self) -> "BlobStorageManager":
+        """Get a BlobStorageManager instance compatible with translation service"""
+        return BlobStorageManager(
+            settings.AZURE_STORAGE_CONNECTION_STRING,
+            settings.AZURE_STORAGE_CONTAINER_NAME
+        )
 
 
 # ==================== HELPER CLASSES ====================
@@ -1068,6 +1096,9 @@ class BlobStorageManager:
             tmp_dir = tempfile.gettempdir()
             tmp_path = os.path.join(tmp_dir, blob_name)
 
+            # Create intermediate directories if needed
+            os.makedirs(os.path.dirname(tmp_path), exist_ok=True)
+
             with open(tmp_path, "wb") as file:
                 download_stream = blob_client.download_blob()
                 file.write(download_stream.readall())
@@ -1078,6 +1109,40 @@ class BlobStorageManager:
         except Exception as e:
             logger.error(f"Error downloading blob {blob_name}: {e}")
             raise
+
+    def download_blob_to_file(self, blob_name: str, file_path: str) -> bool:
+        """Download a blob to a specific file path
+        
+        Args:
+            blob_name: Name of the blob to download
+            file_path: Local file path where to save the blob
+            
+        Returns:
+            True if successful, False otherwise
+        """
+        if not self.is_available():
+            logger.error(AZURE_BLOB_CLIENT_NOT_INITIALIZED)
+            return False
+
+        try:
+            blob_client = self.blob_service_client.get_blob_client(
+                container=self.container_name,
+                blob=blob_name
+            )
+
+            # Create intermediate directories if needed
+            os.makedirs(os.path.dirname(file_path), exist_ok=True)
+
+            with open(file_path, "wb") as file:
+                download_stream = blob_client.download_blob()
+                file.write(download_stream.readall())
+
+            logger.info(f"Downloaded blob {blob_name} to {file_path}")
+            return True
+
+        except Exception as e:
+            logger.error(f"Error downloading blob {blob_name} to {file_path}: {e}")
+            return False
 
     def delete_blob(self, blob_name: str) -> bool:
         """Delete a blob from storage
@@ -1103,8 +1168,86 @@ class BlobStorageManager:
             return True
 
         except Exception as e:
-            logger.error(f"Failed to delete blob '{blob_name}': {e}")
+            # Check if it's a "blob not found" error and log as debug instead of error
+            error_str = str(e).lower()
+            if "blobnotfound" in error_str or "does not exist" in error_str:
+                logger.debug(f"Blob '{blob_name}' not found for deletion (already deleted or never existed)")
+            else:
+                logger.error(f"Failed to delete blob '{blob_name}': {e}")
             return False
+
+    def generate_sas_url(self, blob_name: str, permissions: str = "r", expiry_hours: int = 24) -> str:
+        """Generate SAS URL for blob access
+        
+        Args:
+            blob_name: Name of the blob
+            permissions: Permissions string (r=read, w=write, l=list)
+            expiry_hours: Hours until the SAS token expires
+            
+        Returns:
+            SAS URL for the blob
+        """
+        if not self.is_available():
+            raise BlobStorageError(AZURE_BLOB_CLIENT_NOT_INITIALIZED)
+
+        try:
+            # Parse permissions string to BlobSasPermissions using from_string method
+            # This is more reliable than manual assignment
+            sas_permissions = BlobSasPermissions.from_string(permissions)
+
+            # Generate SAS token
+            expiry = datetime.utcnow() + timedelta(hours=expiry_hours)
+
+            # Extract account key from connection string
+            account_key = self._extract_account_key()
+            if not account_key:
+                raise ValueError("Could not extract account key from connection string")
+
+            sas_token = generate_blob_sas(
+                account_name=self.blob_service_client.account_name,
+                container_name=self.container_name,
+                blob_name=blob_name,
+                account_key=account_key,
+                permission=sas_permissions,
+                expiry=expiry,
+                start=datetime.utcnow() - timedelta(minutes=5),  # Start 5 minutes ago to account for clock skew
+                version="2019-12-12",  # Use same version as Microsoft docs example
+                protocol="https"  # Ensure HTTPS only
+            )
+
+            # Construct full URL (ensure no double slashes)
+            base_url = self.blob_service_client.url.rstrip('/')
+            blob_url = f"{base_url}/{self.container_name}/{blob_name}?{sas_token}"
+
+            logger.debug(f"Generated SAS URL for blob {blob_name} with permissions '{permissions}'")
+            return blob_url
+
+        except Exception as e:
+            logger.error(f"Failed to generate SAS URL for blob {blob_name}: {e}")
+            raise
+
+    def _extract_account_key(self) -> str:
+        """Extract account key from connection string"""
+        try:
+            # Access the credential from the blob service client
+            credential = self.blob_service_client.credential
+            if hasattr(credential, 'account_key'):
+                return credential.account_key
+            else:
+                # Try to extract from connection string in settings
+                conn_str = settings.AZURE_STORAGE_CONNECTION_STRING
+                if "AccountKey=" in conn_str:
+                    key_start = conn_str.find("AccountKey=") + len("AccountKey=")
+                    key_end = conn_str.find(";", key_start)
+                    if key_end == -1:
+                        key_end = len(conn_str)
+                    return conn_str[key_start:key_end]
+
+            raise ValueError("Account key not found in credential or connection string")
+
+        except Exception as e:
+            logger.error(f"Failed to extract account key: {e}")
+            raise
 
 
 # Factory function for easy instantiation

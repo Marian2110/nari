@@ -62,9 +62,9 @@ def validate_model(model_path):
         
         logger.info(f"Loading and validating FastText model from {model_path}")
         model = fasttext.load_model(str(model_path))
-        
-        test_texts = ["Hello world", "Salut, cum ești?"]
-        
+
+        test_texts = ["Hello world", "Salut, cum este vremea în București?"]
+
         for text in test_texts:
             predictions = model.predict(text, k=2)
             languages, confidences = predictions

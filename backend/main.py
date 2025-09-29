@@ -63,6 +63,18 @@ app.include_router(health.router, prefix=settings.API_PREFIX)
 app.include_router(documents.router, prefix=settings.API_PREFIX)
 
 
+# Shutdown event handler to properly stop background tasks
+@app.on_event("shutdown")
+async def shutdown_event():
+    """Handle application shutdown - stop background tasks gracefully"""
+    import logging
+    from app.api.v1.endpoints.documents import _stop_auto_cleanup_task
+
+    logging.info("Application shutdown initiated - stopping background tasks...")
+    _stop_auto_cleanup_task()
+    logging.info("Background tasks stopped successfully")
+
+
 @app.get("/")
 async def root():
     return {"message": "Welcome to Narada Chatbot API "}

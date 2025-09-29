@@ -2,12 +2,14 @@ import os
 import shutil
 from typing import List, Optional
 
-from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, Query, BackgroundTasks
+from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, Query, BackgroundTasks, Request, Form
 from fastapi.responses import JSONResponse, FileResponse
 
+from app.application.services.document_translation_service import DocumentTranslationService
 from app.application.services.resilient_document_service import ResilientDocumentService
 from app.core.dependencies import get_blob_sync_service, get_resilient_document_service, ResilientDocumentServiceDep, \
     DocumentQueryServiceDep
+from app.core.dependencies_translation import get_translation_config
 from app.infrastructure.storage.blob_sync_service import BlobSyncService
 
 router = APIRouter(tags=["documents"])
@@ -80,6 +82,93 @@ def _cleanup_temp_file(file_path: str) -> None:
 # Dependency for the resilient service is now handled in app/dependencies.py
 
 
+async def _process_single_document_with_translation(
+        file: UploadFile,
+        enhanced_service
+) -> dict:
+    """Process a single document with enhanced service (includes translation if enabled)"""
+    import logging
+    temp_dir = _create_temp_directory()
+    file_path = None
+
+    try:
+        file_path = _save_uploaded_file(file, temp_dir)
+
+        # PHASE 1: Enhanced processing with translation
+        try:
+            stats = await enhanced_service.process_document_with_translation(file_path)
+        except ValueError as ve:
+            # Check if this is a duplicate document error
+            error_msg = str(ve)
+            if "already exists" in error_msg:
+                logging.warning(f"Duplicate document detected: '{file.filename}' - {error_msg}")
+                return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "duplicate"}
+            else:
+                # Other ValueError (validation, format issues, etc.)
+                logging.error(f"Document validation error for '{file.filename}': {error_msg}")
+                return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "validation"}
+
+        # Check if processing failed
+        if isinstance(stats, dict) and not stats.get("success", True):
+            error_msg = stats.get("error", "Processing failed")
+            logging.error(f"Document processing failed: '{file.filename}' - {error_msg}")
+            return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "processing"}
+
+        # PHASE 2: Upload original and translated documents to blob storage
+        stats["uploaded_to_blob"] = False
+        stats.setdefault("blob_uploads", {})
+
+        if hasattr(enhanced_service.base_service, 'upload_blob'):
+            # Upload original
+            original_blob_name = f"originals/{file.filename}"
+            logging.info(f"Uploading original '{file.filename}' to Azure Blob Storage at '{original_blob_name}'")
+            original_upload_success = enhanced_service.base_service.upload_blob(file_path, original_blob_name)
+            stats["blob_uploads"]["original"] = {
+                "success": bool(original_upload_success),
+                "blob_name": original_blob_name
+            }
+
+            # Upload translated if available
+            translated_file_path = stats.get("file_paths", {}).get("translated_file_path")
+            if translated_file_path and translated_file_path != file_path:
+                translated_blob_name = f"translated/{file.filename}"
+                logging.info(
+                    f"Uploading translated '{file.filename}' to Azure Blob Storage at '{translated_blob_name}'")
+                translated_upload_success = enhanced_service.base_service.upload_blob(translated_file_path,
+                                                                                      translated_blob_name)
+                stats["blob_uploads"]["translated"] = {
+                    "success": bool(translated_upload_success),
+                    "blob_name": translated_blob_name
+                }
+
+            # Mark overall upload flag
+            stats["uploaded_to_blob"] = any(v.get("success") for v in stats["blob_uploads"].values())
+        else:
+            logging.warning("Base service has no upload_blob capability; skipping blob uploads")
+
+        # PHASE 3: Cleanup temp files including translated document
+        translated_file_path = stats.get("file_paths", {}).get("translated_file_path")
+        if translated_file_path and translated_file_path != file_path:
+            logging.debug(f"Cleaning up temporary translated file: {translated_file_path}")
+            _cleanup_temp_file(translated_file_path)
+
+        stats["success"] = True
+        return stats
+
+    except Exception as e:
+        error_msg = str(e)
+        logging.error(f"Unexpected error processing '{file.filename}': {error_msg}")
+        return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "system"}
+    finally:
+        if file_path:
+            _cleanup_temp_file(file_path)
+        # Also cleanup translated file if it exists
+        if 'stats' in locals() and 'file_paths' in stats:
+            translated_file_path = stats.get("file_paths", {}).get("translated_file_path")
+            if translated_file_path and translated_file_path != file_path:
+                _cleanup_temp_file(translated_file_path)
+
+
 def _process_single_document(file: UploadFile, document_service: ResilientDocumentService) -> dict:
     """Process a single document with resilient service and return detailed stats"""
     import logging
@@ -114,8 +203,9 @@ def _process_single_document(file: UploadFile, document_service: ResilientDocume
                 return {"success": False, "filename": file.filename, "error": error_msg, "error_type": "system"}
 
         # PHASE 2: Upload to blob storage (ONLY if document processing was successful)
-        logging.info(f"Uploading '{file.filename}' to Azure Blob Storage")
-        upload_success = document_service.upload_blob(file_path, file.filename)
+        logging.info(f"Uploading '{file.filename}' to /originals folder in Azure Blob Storage")
+        original_blob_path = f"originals/{file.filename}"
+        upload_success = document_service.upload_blob(file_path, original_blob_path)
 
         if upload_success:
             logging.info(f"Successfully uploaded '{file.filename}' to blob storage")
@@ -142,7 +232,281 @@ processing_jobs = {}
 # Auto-cleanup configuration
 AUTO_CLEANUP_ENABLED = True
 AUTO_CLEANUP_INTERVAL_HOURS = 1  # Cleanup jobs older than 1 hour
-cleanup_task_started = False
+AUTO_CLEANUP_CHECK_INTERVAL_SECONDS = 30  # Check every 30 seconds instead of 1 hour
+
+
+class AutoCleanupManager:
+    """Singleton class to manage auto-cleanup task state"""
+    _instance = None
+
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+            cls._instance.task_started = False
+            cls._instance.stop_event = None
+            cls._instance.task_reference = None
+        return cls._instance
+
+    def start_task(self, background_tasks=None):
+        """Start the auto-cleanup task"""
+        if not self.task_started and AUTO_CLEANUP_ENABLED:
+            import asyncio
+            import logging
+
+            self.stop_event = asyncio.Event()
+
+            try:
+                loop = asyncio.get_event_loop()
+                self.task_reference = loop.create_task(self._cleanup_periodically())
+                self.task_started = True
+                logging.info(
+                    f"Started auto-cleanup task for jobs older than {AUTO_CLEANUP_INTERVAL_HOURS} hour(s) (checking every {AUTO_CLEANUP_CHECK_INTERVAL_SECONDS}s)")
+            except Exception as e:
+                import logging
+                logging.error(f"Failed to start auto-cleanup task: {e}")
+                self.reset_state()
+
+    def stop_task(self):
+        """Stop the auto-cleanup task gracefully"""
+        import logging
+
+        if self.stop_event and not self.stop_event.is_set():
+            self.stop_event.set()
+            logging.info("Auto-cleanup task stop requested")
+
+        if self.task_reference and not self.task_reference.done():
+            self.task_reference.cancel()
+            logging.info("Auto-cleanup task cancelled")
+
+        self.reset_state()
+
+    def reset_state(self):
+        """Reset all state variables"""
+        self.task_started = False
+        self.stop_event = None
+        self.task_reference = None
+
+    async def _cleanup_periodically(self):
+        """Background task that runs periodically to clean up old completed jobs"""
+        import asyncio
+        import logging
+        from datetime import datetime, timezone
+
+        logging.info("Auto-cleanup task started")
+
+        try:
+            while self.stop_event and not self.stop_event.is_set():
+                try:
+                    # Wait for the check interval or stop event
+                    await asyncio.wait_for(
+                        self.stop_event.wait(),
+                        timeout=AUTO_CLEANUP_CHECK_INTERVAL_SECONDS
+                    )
+                    # If we reach here, stop event was set
+                    break
+                except asyncio.TimeoutError:
+                    # Timeout reached, continue with cleanup
+                    pass
+
+                # Get current time
+                now = datetime.now(timezone.utc)
+                jobs_to_remove = []
+
+                # Find jobs older than cleanup interval
+                for job_id, job_info in processing_jobs.items():
+                    if job_info["status"] in ["completed", "failed"]:
+                        completed_at = job_info.get("completed_at")
+                        if completed_at:
+                            try:
+                                completed_time = datetime.fromisoformat(completed_at.replace("Z", "+00:00"))
+                                age_hours = (now - completed_time).total_seconds() / 3600
+
+                                if age_hours >= AUTO_CLEANUP_INTERVAL_HOURS:
+                                    jobs_to_remove.append(job_id)
+                            except Exception as e:
+                                logging.warning(f"Failed to parse completion time for job {job_id}: {e}")
+                                # If we can't parse the time, clean up jobs older than 24 hours from start
+                                started_at = job_info.get("started_at")
+                                if started_at:
+                                    try:
+                                        started_time = datetime.fromisoformat(started_at.replace("Z", "+00:00"))
+                                        age_hours = (now - started_time).total_seconds() / 3600
+                                        if age_hours >= 24:  # Clean up very old jobs
+                                            jobs_to_remove.append(job_id)
+                                    except Exception:
+                                        jobs_to_remove.append(job_id)  # Clean up if we can't parse anything
+
+                # Remove old jobs
+                if jobs_to_remove:
+                    for job_id in jobs_to_remove:
+                        job_status = processing_jobs[job_id].get("status", "unknown")
+                        del processing_jobs[job_id]
+                        logging.info(f"Auto-cleaned up {job_status} job {job_id}")
+
+                    logging.info(f"Auto-cleanup completed: removed {len(jobs_to_remove)} old jobs")
+                else:
+                    logging.debug("Auto-cleanup: no old jobs to remove")
+
+        except asyncio.CancelledError:
+            logging.info("Auto-cleanup task cancelled gracefully")
+        except Exception as e:
+            logging.error(f"Auto-cleanup task failed with unexpected error: {e}")
+        finally:
+            logging.info("Auto-cleanup task terminated")
+
+
+# Create singleton instance
+cleanup_manager = AutoCleanupManager()
+
+
+async def _process_documents_background_with_translation(job_id: str, files_data: list, enhanced_service,
+                                                         enable_translation: bool = False):
+    """Background task to process documents with optional translation support"""
+    import logging
+
+    processing_jobs[job_id] = {
+        "status": "processing",
+        "total_files": len(files_data),
+        "processed_files": 0,
+        "results": [],
+        "errors": [],
+        "started_at": __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat(),
+        "translation_enabled": enable_translation
+    }
+
+    try:
+        for i, file_info in enumerate(files_data, 1):
+            # Update progress
+            processing_jobs[job_id]["current_file"] = file_info["filename"]
+            processing_jobs[job_id]["processed_files"] = i - 1
+
+            logging.info(f"Background processing with translation {i}/{len(files_data)}: '{file_info['filename']}'")
+
+            # Recreate UploadFile-like object from saved data
+            class MockUploadFile:
+                def __init__(self, filename, content, size):
+                    self.filename = filename
+                    self.size = size
+                    self._content = content
+
+                @property
+                def file(self):
+                    from io import BytesIO
+                    return BytesIO(self._content)
+
+            mock_file = MockUploadFile(file_info["filename"], file_info["content"], file_info["size"])
+
+            # Process with enhanced service (includes translation if enabled)
+            result = await _process_single_document_with_translation(mock_file, enhanced_service)
+
+            if result["success"]:
+                # Extract translation info if available
+                translation_info = result.get("translation", {})
+
+                file_stats = {
+                    "filename": result.get("file_name", file_info["filename"]),
+                    "chunks_created": result.get("chunks_created", 0),
+                    "processing_time": result.get("total_processing_time_seconds", result.get("processing_time_seconds",
+                                                                                              result.get(
+                                                                                                  "processing_time",
+                                                                                                  0))),
+                    "content_types": result.get("content_types", []),
+                    "has_tables": result.get("has_tables", False),
+                    "has_formulas": result.get("has_formulas", False),
+                    "total_pages": result.get("total_pages", 0),
+                    "cache_used": result.get("cache_used", False)
+                }
+
+                # Add translation info if available
+                if translation_info:
+                    file_stats["translation"] = {
+                        "performed": translation_info.get("translation_performed", False),
+                        "status": translation_info.get("translation_status"),
+                        "source_language": translation_info.get("source_language"),
+                        "target_language": translation_info.get("target_language"),
+                        "characters_translated": translation_info.get("characters_translated", 0),
+                        "translation_time": translation_info.get("translation_time_seconds", 0)
+                    }
+
+                # Add blob upload information
+                if "blob_uploads" in result:
+                    file_stats["blob_uploads"] = result["blob_uploads"]
+
+                processing_jobs[job_id]["results"].append(file_stats)
+
+                # Enhanced logging with translation info
+                if translation_info.get("translation_performed"):
+                    logging.info(
+                        f"Background file {i}/{len(files_data)} processed with translation: '{result.get('file_name', file_info['filename'])}' ({translation_info.get('source_language')} → {translation_info.get('target_language')}) → {result.get('chunks_created', 0)} chunks")
+                else:
+                    logging.info(
+                        f"Background file {i}/{len(files_data)} processed: '{result.get('file_name', file_info['filename'])}' → {result.get('chunks_created', 0)} chunks")
+            else:
+                error_info = {"filename": result["filename"], "error": result["error"]}
+                if result.get("error_type") == "duplicate":
+                    error_info["error_type"] = "duplicate"
+                processing_jobs[job_id]["errors"].append(error_info)
+
+                if result.get("error_type") == "duplicate":
+                    logging.warning(
+                        f"Background file {i}/{len(files_data)} skipped (duplicate): '{result['filename']}' - {result['error']}")
+                else:
+                    logging.error(
+                        f"Background file {i}/{len(files_data)} failed: '{result['filename']}' - {result['error']}")
+
+        # Rest of error handling logic remains the same...
+        successful_count = len(processing_jobs[job_id]["results"])
+        failed_count = len(processing_jobs[job_id]["errors"])
+
+        # Analyze error types
+        duplicate_errors = [e for e in processing_jobs[job_id]["errors"] if e.get("error_type") == "duplicate"]
+        critical_errors = [e for e in processing_jobs[job_id]["errors"] if e.get("error_type") != "duplicate"]
+
+        if critical_errors:
+            processing_jobs[job_id]["status"] = "failed"
+            error_details = critical_errors[0]
+            processing_jobs[job_id]["error"] = error_details.get("error", "Processing failed")
+            processing_jobs[job_id]["error_type"] = "critical"
+            logging.error(
+                f"Job {job_id} failed due to critical errors: {len(critical_errors)} critical, {len(duplicate_errors)} duplicates, {successful_count} successful")
+        elif duplicate_errors and successful_count == 0:
+            processing_jobs[job_id]["status"] = "failed"
+            error_details = duplicate_errors[0]
+            processing_jobs[job_id]["error"] = error_details.get("error", "Document already exists")
+            processing_jobs[job_id]["error_type"] = "duplicate"
+            logging.error(
+                f"Job {job_id} failed - all documents were duplicates: {len(duplicate_errors)} duplicates, 0 new documents processed")
+        elif duplicate_errors and successful_count > 0:
+            processing_jobs[job_id]["status"] = "failed"
+            error_details = duplicate_errors[0]
+            processing_jobs[job_id][
+                "error"] = f"Partial failure: {len(duplicate_errors)} document(s) were duplicates, {successful_count} processed successfully"
+            processing_jobs[job_id]["error_type"] = "partial_duplicate"
+            logging.error(
+                f"Job {job_id} failed due to partial duplicates: {successful_count} successful, {len(duplicate_errors)} duplicates")
+        else:
+            processing_jobs[job_id]["status"] = "completed"
+            logging.info(f"Job {job_id} completed successfully: {successful_count} files processed")
+
+        processing_jobs[job_id]["processed_files"] = len(files_data)
+        processing_jobs[job_id]["completed_at"] = __import__('datetime').datetime.now(
+            __import__('datetime').timezone.utc).isoformat()
+
+        translation_summary = ""
+        if enable_translation:
+            translated_count = sum(
+                1 for r in processing_jobs[job_id]["results"] if r.get("translation", {}).get("performed"))
+            translation_summary = f", {translated_count} translated"
+
+        logging.info(
+            f"Background processing completed for job {job_id}: {len(processing_jobs[job_id]['results'])} successful, {len(processing_jobs[job_id]['errors'])} failed{translation_summary}")
+
+    except Exception as e:
+        processing_jobs[job_id]["status"] = "failed"
+        processing_jobs[job_id]["error"] = str(e)
+        processing_jobs[job_id]["completed_at"] = __import__('datetime').datetime.now(
+            __import__('datetime').timezone.utc).isoformat()
+        logging.error(f"Background processing failed for job {job_id}: {e}")
 
 
 def _process_documents_background(job_id: str, files_data: list, document_service: ResilientDocumentService):
@@ -263,81 +627,30 @@ def _process_documents_background(job_id: str, files_data: list, document_servic
 
 def _start_auto_cleanup_task(background_tasks: BackgroundTasks):
     """Start the auto-cleanup task if not already started"""
-    global cleanup_task_started
-    if not cleanup_task_started and AUTO_CLEANUP_ENABLED:
-        background_tasks.add_task(_auto_cleanup_jobs_periodically)
-        cleanup_task_started = True
-        import logging
-        logging.info(f"Started auto-cleanup task for jobs older than {AUTO_CLEANUP_INTERVAL_HOURS} hour(s)")
+    cleanup_manager.start_task(background_tasks)
 
 
-async def _auto_cleanup_jobs_periodically():
-    """Background task that runs periodically to clean up old completed jobs"""
-    import asyncio
-    import logging
-    from datetime import datetime, timezone
-
-    while True:
-        try:
-            # Wait for the cleanup interval (convert hours to seconds)
-            await asyncio.sleep(AUTO_CLEANUP_INTERVAL_HOURS * 3600)
-
-            # Get current time
-            now = datetime.now(timezone.utc)
-            jobs_to_remove = []
-
-            # Find jobs older than cleanup interval
-            for job_id, job_info in processing_jobs.items():
-                if job_info["status"] in ["completed", "failed"]:
-                    completed_at = job_info.get("completed_at")
-                    if completed_at:
-                        try:
-                            completed_time = datetime.fromisoformat(completed_at.replace("Z", "+00:00"))
-                            age_hours = (now - completed_time).total_seconds() / 3600
-
-                            if age_hours >= AUTO_CLEANUP_INTERVAL_HOURS:
-                                jobs_to_remove.append(job_id)
-                        except Exception as e:
-                            logging.warning(f"Failed to parse completion time for job {job_id}: {e}")
-                            # If we can't parse the time, clean up jobs older than 24 hours from start
-                            started_at = job_info.get("started_at")
-                            if started_at:
-                                try:
-                                    started_time = datetime.fromisoformat(started_at.replace("Z", "+00:00"))
-                                    age_hours = (now - started_time).total_seconds() / 3600
-                                    if age_hours >= 24:  # Clean up very old jobs
-                                        jobs_to_remove.append(job_id)
-                                except Exception:
-                                    jobs_to_remove.append(job_id)  # Clean up if we can't parse anything
-
-            # Remove old jobs
-            if jobs_to_remove:
-                for job_id in jobs_to_remove:
-                    job_status = processing_jobs[job_id].get("status", "unknown")
-                    del processing_jobs[job_id]
-                    logging.info(f"Auto-cleaned up {job_status} job {job_id}")
-
-                logging.info(f"Auto-cleanup completed: removed {len(jobs_to_remove)} old jobs")
-            else:
-                logging.debug("Auto-cleanup: no old jobs to remove")
-
-        except Exception as e:
-            logging.error(f"Auto-cleanup task failed: {e}")
-            # Continue running even if there's an error
+def _stop_auto_cleanup_task():
+    """Stop the auto-cleanup task gracefully"""
+    cleanup_manager.stop_task()
 
 
 @router.post("/documents/upload")
 async def upload_documents(
+        request: Request,
         document_service: ResilientDocumentServiceDep,
         files: List[UploadFile] = File(...),
-        background_tasks: BackgroundTasks = BackgroundTasks()
+        background_tasks: BackgroundTasks = BackgroundTasks(),
+        enable_translation: str = Form("false", description="Enable document translation")
 ):
     """
-    Smart document upload endpoint with integrated resilience and automatic batch processing.
+    Smart document upload endpoint with integrated resilience, automatic batch processing,
+    and optional translation support.
 
     Args:
         files: Single file or list of files to upload
-        document_service: Resilient document processing service with full features
+        enable_translation: Enable document translation (default: False)
+        document_service: Resilient document processing service
         background_tasks: FastAPI background tasks for async processing
 
     Returns:
@@ -349,10 +662,72 @@ async def upload_documents(
     # Generate unique job ID
     job_id = str(uuid.uuid4())
 
+    # DEBUG: Log all form data from request
+    try:
+        form_data = await request.form()
+        logging.info(f"JOB {job_id}: RAW FORM DATA: {dict(form_data)}")
+        for key, value in form_data.items():
+            logging.info(f"JOB {job_id}: Form field '{key}' = '{value}' (type: {type(value)})")
+    except Exception as e:
+        logging.warning(f"JOB {job_id}: Could not read form data: {e}")
+
     # Handle both single file and list of files
     files_to_process = files
 
-    logging.info(f"Starting non-blocking upload job {job_id}: {len(files_to_process)} file(s)")
+    # Convert string parameter to boolean
+    enable_translation_bool = enable_translation.lower() in ('true', '1', 'yes', 'on')
+
+    # DEBUG: Log translation parameter and its conversion
+    logging.info(
+        f"JOB {job_id}: enable_translation raw = '{enable_translation}' -> converted = {enable_translation_bool}")
+
+    # Get enhanced service only when translation is requested
+    actual_enhanced_service = None
+    if enable_translation_bool:
+        logging.info(f"JOB {job_id}: Translation is ENABLED - creating enhanced service")
+        try:
+            # Create translation service manually
+            # Pass the base document service as blob_storage_service
+            # since DocumentProcessingService has blob methods
+            blob_storage_service = document_service.base_service
+            translation_config = get_translation_config()
+
+            translation_service = DocumentTranslationService(
+                blob_storage_service=blob_storage_service,
+                config=translation_config
+            )
+
+            # Create enhanced service
+            from app.application.services.enhanced_document_processing_service import EnhancedDocumentProcessingService
+            actual_enhanced_service = EnhancedDocumentProcessingService(
+                base_document_service=document_service.base_service,
+                translation_service=translation_service,
+                language_detector=None
+            )
+
+            logging.info(f"JOB {job_id}: Enhanced service created successfully for translation")
+        except Exception as e:
+            logging.error(f"JOB {job_id}: Failed to create enhanced service: {e}")
+            raise HTTPException(
+                status_code=503,
+                detail="Translation service temporarily unavailable. Please try again later or disable translation."
+            )
+    else:
+        logging.info(f"JOB {job_id}: Translation is DISABLED - using regular service")
+
+    # Determine which service to use based on translation requirement
+    service_to_use = actual_enhanced_service if enable_translation_bool else document_service
+    service_name = "enhanced (with translation)" if enable_translation_bool else "resilient"
+
+    if not document_service:
+        logging.warning(f"Document service not available for job {job_id}")
+        raise HTTPException(
+            status_code=503,
+            detail="Document processing service temporarily unavailable. Please try again later."
+        )
+
+    logging.info(
+        f"Starting non-blocking upload job {job_id}: {len(files_to_process)} file(s) using {service_name} service")
 
     # Validate all files first (this is quick)
     for file in files_to_process:
@@ -360,10 +735,11 @@ async def upload_documents(
             raise HTTPException(status_code=400, detail="All files must have filenames")
 
         file_ext = os.path.splitext(file.filename)[1].lower()
-        if file_ext not in document_service.get_supported_formats():
+        supported_formats = service_to_use.get_supported_formats()
+        if file_ext not in supported_formats:
             raise HTTPException(
                 status_code=400,
-                detail=f"Unsupported file type '{file_ext}' in '{file.filename}'. Supported: {', '.join(document_service.get_supported_formats())}"
+                detail=f"Unsupported file type '{file_ext}' in '{file.filename}'. Supported: {', '.join(supported_formats)}"
             )
 
     # Prepare file data for background processing (read files into memory)
@@ -379,7 +755,15 @@ async def upload_documents(
         await file.seek(0)
 
     # Start background processing
-    background_tasks.add_task(_process_documents_background, job_id, files_data, document_service)
+    if enable_translation_bool and actual_enhanced_service:
+        # Use enhanced service with translation
+        logging.info(f"JOB {job_id}: Starting ENHANCED background task with translation")
+        background_tasks.add_task(_process_documents_background_with_translation,
+                                  job_id, files_data, actual_enhanced_service, enable_translation_bool)
+    else:
+        # Use regular resilient service
+        logging.info(f"JOB {job_id}: Starting REGULAR background task without translation")
+        background_tasks.add_task(_process_documents_background, job_id, files_data, document_service)
 
     # Start auto-cleanup task if not already started
     _start_auto_cleanup_task(background_tasks)
@@ -387,14 +771,17 @@ async def upload_documents(
     logging.info(f"Job {job_id} queued for background processing: {len(files_data)} files")
 
     # Return job ID immediately for tracking
+    translation_note = " with translation" if enable_translation_bool and actual_enhanced_service else ""
     return JSONResponse(
         content={
-            "message": f"Upload job started successfully for {len(files_data)} file(s)",
+            "message": f"Upload job started successfully for {len(files_data)} file(s){translation_note}",
             "job_id": job_id,
             "status": "processing",
             "total_files": len(files_data),
             "tracking_url": f"/documents/upload/status/{job_id}",
             "processing_mode": "background",
+            "translation_enabled": enable_translation_bool and actual_enhanced_service is not None,
+            "service_type": service_name,
             "note": "Use the job_id to track processing progress. The API remains responsive during processing."
         },
         status_code=202  # Accepted - processing in background
@@ -444,7 +831,8 @@ async def get_upload_job_status(job_id: str):
         "results": {
             "successful": len(job_info.get("results", [])),
             "failed": len(job_info.get("errors", []))
-        }
+        },
+        "translation_enabled": job_info.get("translation_enabled", False)
     }
 
     # Add completion info if job is done
@@ -457,15 +845,39 @@ async def get_upload_job_status(job_id: str):
             total_chunks = sum(r.get("chunks_created", 0) for r in results)
             total_processing_time = sum(r.get("processing_time", 0) for r in results)
 
+            # Calculate translation statistics
+            translation_enabled = job_info.get("translation_enabled", False)
+            translated_files = 0
+            total_characters_translated = 0
+            total_translation_time = 0
+
+            if translation_enabled:
+                for result in results:
+                    translation_info = result.get("translation", {})
+                    if translation_info.get("performed", False):
+                        translated_files += 1
+                        total_characters_translated += translation_info.get("characters_translated", 0)
+                        total_translation_time += translation_info.get("translation_time", 0)
+
+            summary_data = {
+                "total_successful": len(results),
+                "total_failed": len(job_info.get("errors", [])),
+                "total_chunks_created": total_chunks,
+                "total_processing_time": total_processing_time
+            }
+
+            # Add translation summary if enabled
+            if translation_enabled:
+                summary_data["translation_summary"] = {
+                    "documents_translated": translated_files,
+                    "total_characters_translated": total_characters_translated,
+                    "total_translation_time": total_translation_time
+                }
+
             response_data["completed_results"] = {
                 "processed_files": results,
                 "failed_files": job_info.get("errors", []),
-                "summary": {
-                    "total_successful": len(results),
-                    "total_failed": len(job_info.get("errors", [])),
-                    "total_chunks_created": total_chunks,
-                    "total_processing_time": total_processing_time
-                }
+                "summary": summary_data
             }
         elif job_info["status"] == "failed":
             response_data["error"] = job_info.get("error", "Unknown error")
@@ -557,7 +969,7 @@ async def list_all_upload_jobs():
         processed_files = job_info.get("processed_files", 0)
         progress_percentage = int((processed_files / total_files) * 100) if total_files > 0 else 0
 
-        jobs_summary.append({
+        job_summary = {
             "job_id": job_id,
             "status": job_info["status"],
             "progress_percentage": progress_percentage,
@@ -567,8 +979,17 @@ async def list_all_upload_jobs():
             "failed_files": len(job_info.get("errors", [])),
             "started_at": job_info.get("started_at"),
             "completed_at": job_info.get("completed_at"),
-            "current_file": job_info.get("current_file", "")
-        })
+            "current_file": job_info.get("current_file", ""),
+            "translation_enabled": job_info.get("translation_enabled", False)
+        }
+
+        # Add translation statistics if enabled and completed
+        if job_info.get("translation_enabled", False) and job_info["status"] == "completed":
+            results = job_info.get("results", [])
+            translated_count = sum(1 for r in results if r.get("translation", {}).get("performed", False))
+            job_summary["translated_files"] = translated_count
+
+        jobs_summary.append(job_summary)
 
     # Sort by started_at (most recent first)
     jobs_summary.sort(key=lambda x: x.get("started_at", ""), reverse=True)
@@ -694,28 +1115,37 @@ async def list_documents(
 @router.get("/documents/download/{document_name:path}")
 async def download_document(
         document_name: str,
-        document_service: DocumentQueryServiceDep
+        document_service: DocumentQueryServiceDep,
+        version: str = Query("original", description="Version to download: 'original' or 'translated'")
 ):
     """
-    Download a document from Azure Blob Storage
+    Download a document from Azure Blob Storage with version support
     
     Args:
-        document_name: Name of the document to download
+        document_name: Name of the document to download (e.g., 'Private Sector Roles.pdf')
+        version: Which version to download - 'original' or 'translated'
         
     Returns:
         File response with the document
     """
     import logging
-    logging.info(f"Starting download for document: '{document_name}'")
+    logging.info(f"Starting download for document: '{document_name}' (version: {version})")
 
     try:
-        # Download the blob to a temporary file
-        temp_file_path = document_service.download_blob_to_temp(document_name)
+        # Construct blob path based on requested version
+        if version == "translated":
+            blob_path = f"translated/{document_name}"
+        else:  # version == "original"
+            blob_path = f"originals/{document_name}"
 
-        # Get the filename for the response
-        filename = os.path.basename(document_name)
+        # Download the document
+        logging.info(f"Downloading from blob path: '{blob_path}'")
+        temp_file_path = document_service.download_blob_to_temp(blob_path)
 
-        logging.info(f"Successfully prepared download for document: '{filename}'")
+        # Set filename for response
+        filename = f"translated_{document_name}" if version == "translated" else document_name
+
+        logging.info(f"Successfully prepared download for document: '{filename}' from '{blob_path}'")
 
         # Return the file as a response
         return FileResponse(
@@ -730,6 +1160,75 @@ async def download_document(
             status_code=404,
             detail=f"Document not found or error downloading: {str(e)}"
         )
+
+
+# Note: Removed separate /original/ and /translated/ endpoints
+# Now using main /documents/download/{document_name} with ?version=original|translated query parameter
+
+
+@router.get("/documents/{document_name:path}/versions")
+async def get_document_versions(
+        document_name: str,
+        document_service: DocumentQueryServiceDep
+):
+    """
+    Check which versions of a document are available (original/translated)
+    
+    Args:
+        document_name: Name of the document to check
+        
+    Returns:
+        Available versions and their metadata
+    """
+    import logging
+    logging.info(f"Checking available versions for document: '{document_name}'")
+
+    versions = {}
+
+    # Check for original version
+    try:
+        original_path = f"originals/{document_name}"
+        # Try to get blob info without downloading
+        blob_manager = document_service.get_blob_storage_manager()
+        if hasattr(blob_manager, 'blob_service_client'):
+            blob_client = blob_manager.blob_service_client.get_blob_client(
+                container=blob_manager.container_name, blob=original_path
+            )
+            if blob_client.exists():
+                props = blob_client.get_blob_properties()
+                versions['original'] = {
+                    'available': True,
+                    'size': props.size,
+                    'last_modified': props.last_modified.isoformat(),
+                    'download_url': f"/api/v1/documents/download/{document_name}?version=original"
+                }
+    except Exception as e:
+        logging.debug(f"Original version not available: {e}")
+        versions['original'] = {'available': False}
+
+    # Check for translated version
+    try:
+        translated_path = f"translated/{document_name}"
+        if hasattr(blob_manager, 'blob_service_client'):
+            blob_client = blob_manager.blob_service_client.get_blob_client(
+                container=blob_manager.container_name, blob=translated_path
+            )
+            if blob_client.exists():
+                props = blob_client.get_blob_properties()
+                versions['translated'] = {
+                    'available': True,
+                    'size': props.size,
+                    'last_modified': props.last_modified.isoformat(),
+                    'download_url': f"/api/v1/documents/download/{document_name}?version=translated"
+                }
+    except Exception as e:
+        logging.debug(f"Translated version not available: {e}")
+        versions['translated'] = {'available': False}
+
+    return {
+        'document_name': document_name,
+        'versions': versions
+    }
 
 
 @router.get("/documents/statistics")

@@ -32,6 +32,11 @@ variables:
   openAIDeploymentName: 'gpt-4.1-mini'
   embeddingsDeploymentName: 'text-embedding-ada-002'
   
+  # Language and Translation Configuration
+  primaryLanguage: 'en'  # Based on NARI document analysis (56.7% English)
+  documentTranslationEnabled: 'true'
+  documentTranslationTimeout: '1800'  # 30 minutes
+  
   # Docker Images
   backendImageName: 'narada-backend'
   imageTag: '$(Build.BuildId)'
@@ -126,6 +131,10 @@ stages:
                 REDIS_HOST=$(az keyvault secret show --vault-name $(keyVaultName) --name redis-host --query value -o tsv)
                 STORAGE_CONNECTION=$(az keyvault secret show --vault-name $(keyVaultName) --name storage-connection-string --query value -o tsv)
                 
+                # Get Azure Translator secrets
+                TRANSLATOR_KEY=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-translator-api-key --query value -o tsv)
+                TRANSLATOR_ENDPOINT=$(az keyvault secret show --vault-name $(keyVaultName) --name azure-translator-endpoint --query value -o tsv)
+                
                 # Set variables for deployment
                 echo "##vso[task.setvariable variable=openaiEndpoint;isSecret=true]$OPENAI_ENDPOINT"
                 echo "##vso[task.setvariable variable=openaiKey;isSecret=true]$OPENAI_KEY"
@@ -135,6 +144,8 @@ stages:
                 echo "##vso[task.setvariable variable=redisPassword;isSecret=true]$REDIS_PASSWORD"
                 echo "##vso[task.setvariable variable=redisHost]$REDIS_HOST"
                 echo "##vso[task.setvariable variable=storageConnection;isSecret=true]$STORAGE_CONNECTION"
+                echo "##vso[task.setvariable variable=translatorKey;isSecret=true]$TRANSLATOR_KEY"
+                echo "##vso[task.setvariable variable=translatorEndpoint;isSecret=true]$TRANSLATOR_ENDPOINT"
                 
                 echo "Configuration loaded successfully"
 
@@ -156,6 +167,9 @@ stages:
                   --set-env-vars \
                     PYTHONUNBUFFERED=1 \
                     UVICORN_RELOAD=false \
+                    PRIMARY_LANGUAGE="$(primaryLanguage)" \
+                    DOCUMENT_TRANSLATION_ENABLED="$(documentTranslationEnabled)" \
+                    DOCUMENT_TRANSLATION_TIMEOUT="$(documentTranslationTimeout)" \
                     DATABASE_URL="$(databaseUrl)" \
                     REDIS_HOST="$(redisHost)" \
                     REDIS_PORT="6380" \
@@ -169,6 +183,9 @@ stages:
                     AZURE_OPENAI_EMBEDDINGS_DEPLOYMENT_NAME="$(embeddingsDeploymentName)" \
                     CONTENT_SAFETY_ENDPOINT="$(contentSafetyEndpoint)" \
                     CONTENT_SAFETY_KEY="$(contentSafetyKey)" \
+                    AZURE_TRANSLATOR_KEY="$(translatorKey)" \
+                    AZURE_TRANSLATOR_ENDPOINT="$(translatorEndpoint)" \
+                    AZURE_TRANSLATOR_REGION="westeurope" \
                     AZURE_STORAGE_CONNECTION_STRING="$(storageConnection)" \
                     AZURE_STORAGE_CONTAINER_NAME="documents"
                 

@@ -437,7 +437,8 @@ const downloadSourceDocument = async () => {
   }
   
   try {
-    const blob = await documentsAPI.downloadDocument(selectedSource.value.filename)
+  // Use the explicit original document download method
+  const blob = await documentsAPI.downloadOriginalDocument(selectedSource.value.filename)
     
     // Create download link
     const url = window.URL.createObjectURL(blob)

@@ -15,11 +15,11 @@ class PersonasService:
     def _load_prompts(self) -> Dict[str, str]:
         """Load prompts from text files into a dictionary"""
         prompts = {}
-        
+
         # Load English prompts with cross-language key mapping
         persona_files = {
             "student": "student_prompt.txt",
-            "teacher": "teacher_prompt.txt", 
+            "teacher": "teacher_prompt.txt",
             "parent": "parent_prompt.txt",
             # Romanian compatibility keys
             "elev": "student_prompt.txt",
@@ -35,10 +35,8 @@ class PersonasService:
                 print(f"Warning: Prompt file not found for {persona}: {filename}")
         return prompts
 
-
     def get_system_prompt(self, persona: str) -> str:
         return self.prompts.get(persona, self.prompts.get("parent", ""))
-    
 
     @staticmethod
     def get_model_parameters(persona: str) -> Dict[str, float]:
@@ -57,14 +55,14 @@ class PersonasService:
             "teacher": "profesor",
             "parent": "parinte",
             "elev": "elev",
-            "profesor": "profesor", 
+            "profesor": "profesor",
             "parinte": "parinte"
         }
-        
+
         normalized_persona = persona_map.get(persona, "elev")
-        
+
         parameters = {
-            "elev": { # Stale persona, frontend won't call "elev" anymore
+            "elev": {  # Stale persona, frontend won't call "elev" anymore
                 "temperature": 0.7,
                 "max_tokens": 400
             },
@@ -80,7 +78,7 @@ class PersonasService:
         return parameters.get(normalized_persona, parameters["elev"])
 
     @staticmethod
-    def get_persona_description(persona: str, language: str = 'ro') -> str:
+    def get_persona_description(persona: str, language: str = None) -> str:
         """
         Returns a description of the selected persona
 
@@ -91,7 +89,10 @@ class PersonasService:
         Returns:
             str: Description of the specified persona
         """
-        if language == 'en':
+        from app.core.config import settings
+        effective_lang = language or settings.PRIMARY_LANGUAGE
+
+        if effective_lang == 'en':
             descriptions = {
                 "student": "Assistant for school students (grades 1-12) - provides simple and encouraging explanations",
                 "teacher": "Assistant for teachers - provides methodological and academic information",
@@ -113,5 +114,5 @@ class PersonasService:
                 "parent": "Asistent pentru părinți - oferă sfaturi practice pentru sprijinirea copiilor"
             }
             default_key = "elev"
-            
+
         return descriptions.get(persona, descriptions[default_key])

@@ -346,7 +346,7 @@ class RAGService:
         }
 
     async def _cross_lingual_query_processing(self, query: str, persona: str = 'elev', use_hybrid: bool = False) -> \
-    Dict[str, Any]:
+            Dict[str, Any]:
         logger.debug(f"RAG: Starting cross-lingual processing for: '{query[:50]}{'...' if len(query) > 50 else ''}'")
 
         cross_lingual_queries = await self.translation_service.create_query_variants(query, persona)
@@ -802,7 +802,7 @@ class RAGService:
                           f"NU folosi cunoștințele tale generale. Dacă întrebarea nu poate fi răspunsă cu informațiile furnizate, " \
                           f"refuză să răspunzi și explică că nu ai suficiente informații în sursele disponibile.\n\n" \
                           f"SURSE DOCUMENTARE:\n{context_data['context']}\n\n" \
-                          f"Citează sursa pentru fiecare afirmație în mod natural (ex: 'Conform [document],...'). " \
-                          f"Răspunde doar pe baza informațiilor de mai sus - nu adăuga nimic din exterior."
+                          f"IMPORTANT: NU menționa sau nu referenția sursele în răspunsul tău. Nu spune 'conform documentului X' sau alte astfel de referințe. " \
+                          f"Răspunde doar pe baza informațiilor de mai sus - nu adăuga nimic din exterior și nu menționa de unde provine informația."
 
         return enhanced_prompt

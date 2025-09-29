@@ -39,6 +39,10 @@ export OPENAI_SKU="S0"
 export CONTENT_SAFETY_NAME="cs-${PROJECT}-${ENVIRONMENT}-${LOCATION_SHORT}"
 export CONTENT_SAFETY_SKU="F0"  # Free tier
 
+# Azure Translator Service
+export TRANSLATOR_NAME="tr-${PROJECT}-${ENVIRONMENT}-${LOCATION_SHORT}"
+export TRANSLATOR_SKU="F0"  # Free tier (2M characters/month)
+
 # Embeddings Model
 export OPENAI_EMBEDDINGS_DEPLOYMENT_NAME="text-embedding-ada-002"
 export OPENAI_EMBEDDINGS_MODEL="text-embedding-ada-002"

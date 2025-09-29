@@ -267,9 +267,13 @@ export const chatAPI = {
 // Documents API
 export const documentsAPI = {
   // Upload a single document (sent as array to unified endpoint)
-  async uploadDocument(file: File): Promise<DocumentUploadResponse> {
+  async uploadDocument(file: File, enableTranslation: boolean = false): Promise<DocumentUploadResponse> {
     const formData = new FormData()
     formData.append('files', file)
+
+    if (enableTranslation) {
+      formData.append('enable_translation', 'true')
+    }
 
     const response = await api.post('/documents/upload', formData, {
       headers: {
@@ -280,12 +284,16 @@ export const documentsAPI = {
   },
 
   // Upload multiple documents (using same unified endpoint)
-  async uploadDocuments(files: File[]) {
+  async uploadDocuments(files: File[], enableTranslation: boolean = false) {
     const formData = new FormData()
     files.forEach((file) => {
       formData.append('files', file)
     })
-
+    
+    if (enableTranslation) {
+      formData.append('enable_translation', 'true')
+    }
+    
     const response = await api.post('/documents/upload', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
@@ -314,11 +322,41 @@ export const documentsAPI = {
     return response.data
   },
 
-  // Download a document
+  // Note: Removed auto download function - use downloadOriginalDocument or downloadTranslatedDocument instead
+  // Backward compatibility wrapper: some components still call downloadDocument
+  // This returns the original version of the document.
   async downloadDocument(documentName: string): Promise<Blob> {
-    const response = await api.get(`/documents/download/${encodeURIComponent(documentName)}`, {
+    const response = await api.get(`/documents/download/${encodeURIComponent(documentName)}?version=original`, {
       responseType: 'blob',
     })
+    return response.data
+  },
+
+  // Download original version of document
+  async downloadOriginalDocument(documentName: string): Promise<Blob> {
+    const response = await api.get(`/documents/download/${encodeURIComponent(documentName)}?version=original`, {
+      responseType: 'blob',
+    })
+    return response.data
+  },
+
+  // Download translated version of document  
+  async downloadTranslatedDocument(documentName: string): Promise<Blob> {
+    const response = await api.get(`/documents/download/${encodeURIComponent(documentName)}?version=translated`, {
+      responseType: 'blob',
+    })
+    return response.data
+  },
+
+  // Check which versions of document are available
+  async getDocumentVersions(documentName: string): Promise<{
+    document_name: string
+    versions: {
+      original: { available: boolean; size?: number; last_modified?: string; download_url?: string }
+      translated: { available: boolean; size?: number; last_modified?: string; download_url?: string }
+    }
+  }> {
+    const response = await api.get(`/documents/${encodeURIComponent(documentName)}/versions`)
     return response.data
   },
 

@@ -100,6 +100,23 @@
 
     <!-- Upload Section -->
     <div class="mb-6">
+      <div class="mb-4">
+        <div class="flex items-center space-x-2">
+          <input
+              id="enable-translation"
+              v-model="enableTranslation"
+              type="checkbox"
+              class="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
+          />
+          <label for="enable-translation" class="text-sm font-medium text-gray-700">
+            Activează traducerea automată în engleză
+          </label>
+        </div>
+        <p class="text-xs text-gray-500 mt-1 ml-6">
+          Documentele în limbi străine vor fi traduse automat folosind Azure Document Translation
+        </p>
+      </div>
+
       <div class="flex items-center justify-center w-full">
         <label
             for="dropzone-file"
@@ -193,7 +210,14 @@
           <div class="flex items-center space-x-3">
             <DocumentIcon class="w-5 h-5 text-gray-400"/>
             <div>
-              <p class="text-sm font-medium text-gray-900">{{ doc.source || doc.filename || doc.id }}</p>
+              <p class="text-sm font-medium text-gray-900">
+                {{ doc.source || doc.filename || doc.id }}
+                <span v-if="doc.is_translated"
+                      class="ml-2 inline-flex items-center px-2 py-1 rounded-full text-xs bg-green-100 text-green-800">
+                  <GlobeAltIcon class="w-3 h-3 mr-1"/>
+                  Tradus
+                </span>
+              </p>
               <p class="text-xs text-gray-500">
                 {{ doc.chunk_count }} {{ doc.chunk_count === 1 ? 'fragment' : 'fragmente' }} •
                 {{ doc.file_type || 'Tip necunoscut' }}
@@ -201,17 +225,64 @@
             </div>
           </div>
           <div class="flex items-center space-x-2">
-            <button
-                @click="downloadDocument(doc.source || doc.filename || doc.id)"
-                :disabled="downloadingDocuments.includes(doc.source || doc.filename || doc.id)"
-                class="inline-flex items-center px-3 py-1 border border-gray-300 text-xs font-medium rounded text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50"
-                title="Descarcă documentul"
-            >
-              <ArrowDownTrayIcon v-if="!downloadingDocuments.includes(doc.source || doc.filename || doc.id)"
-                                 class="w-4 h-4 mr-1"/>
-              <ArrowPathIcon v-else class="w-4 h-4 mr-1 animate-spin"/>
-              {{ downloadingDocuments.includes(doc.source || doc.filename || doc.id) ? 'Descarcă...' : 'Descarcă' }}
-            </button>
+            <!-- Enhanced Download Dropdown -->
+            <div class="relative inline-block text-left">
+              <!-- Main Download Button -->
+              <div class="flex">
+                <button
+                    @click="downloadDocument(doc.source || doc.filename || doc.id, 'original')"
+                    :disabled="downloadingDocuments.includes(doc.source || doc.filename || doc.id)"
+                    class="inline-flex items-center px-3 py-1 border border-gray-300 text-xs font-medium rounded-l text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50"
+                    title="Descarcă documentul original"
+                >
+                  <ArrowDownTrayIcon v-if="!downloadingDocuments.includes(doc.source || doc.filename || doc.id)"
+                                     class="w-4 h-4 mr-1"/>
+                  <ArrowPathIcon v-else class="w-4 h-4 mr-1 animate-spin"/>
+                  {{ downloadingDocuments.includes(doc.source || doc.filename || doc.id) ? 'Descarcă...' : 'Descarcă' }}
+                </button>
+
+                <!-- Dropdown Arrow Button -->
+                <button
+                    @click.stop="toggleDropdown(doc.source || doc.filename || doc.id)"
+                    :disabled="downloadingDocuments.includes(doc.source || doc.filename || doc.id)"
+                    class="inline-flex items-center px-2 py-1 border border-l-0 border-gray-300 text-xs font-medium rounded-r text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50"
+                    title="Opțiuni de descărcare"
+                >
+                  <ChevronDownIcon class="w-3 h-3"/>
+                </button>
+              </div>
+
+              <!-- Dropdown Menu -->
+              <div
+                  v-if="openDropdown === (doc.source || doc.filename || doc.id)"
+                  class="origin-top-right absolute right-0 mt-2 w-56 rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 focus:outline-none z-50"
+                  @click.stop
+              >
+                <div class="py-1" role="menu">
+                  <!-- Show Translated Option Only If Document Has is_translated Flag -->
+                  <button
+                      v-if="doc.is_translated"
+                      @click="downloadDocument(doc.source || doc.filename || doc.id, 'translated')"
+                      class="group flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 hover:text-gray-900 w-full text-left"
+                      role="menuitem"
+                  >
+                    <GlobeAltIcon class="mr-3 h-4 w-4 text-green-500"/>
+                    <div>
+                      <div class="font-medium">Descarcă Tradus</div>
+                      <div class="text-xs text-gray-500">Versiunea tradusă în engleză</div>
+                    </div>
+                  </button>
+
+                  <!-- Show Message If No Translated Version Available -->
+                  <div
+                      v-if="!doc.is_translated"
+                      class="px-4 py-2 text-sm text-gray-500 italic"
+                  >
+                    Nu există versiunea tradusă
+                  </div>
+                </div>
+              </div>
+            </div>
             <button
                 @click="deleteDocument(doc.source || doc.filename || doc.id)"
                 :disabled="deletingDocuments.includes(doc.source || doc.filename || doc.id)"
@@ -236,14 +307,16 @@
 </template>
 
 <script setup lang="ts">
-import {onMounted, ref} from 'vue'
+import {onMounted, onUnmounted, ref} from 'vue'
 import {
   ArrowDownTrayIcon,
   ArrowPathIcon,
   CheckCircleIcon,
+  ChevronDownIcon,
   DocumentArrowUpIcon,
   DocumentIcon,
   DocumentTextIcon,
+  GlobeAltIcon,
   MagnifyingGlassIcon,
   TrashIcon,
   XCircleIcon,
@@ -263,6 +336,7 @@ const downloadingDocuments = ref<string[]>([])
 const deletingDocuments = ref<string[]>([])
 const isLoading = ref(false)
 const isSyncing = ref(false)
+const enableTranslation = ref(false)
 
 // Search data
 const searchQuery = ref('')
@@ -272,10 +346,39 @@ const hasSearched = ref(false)
 const searchResults = ref<DocumentSearchResult[]>([])
 const selectedResult = ref<DocumentSearchResult | null>(null)
 
+// Dropdown state - simpler approach
+const openDropdown = ref<string | null>(null)
+
 // Load documents on mount
 onMounted(() => {
   loadDocuments()
+
+  // Close dropdowns when clicking outside
+  document.addEventListener('click', closeAllDropdowns)
 })
+
+// Cleanup on unmount
+onUnmounted(() => {
+  document.removeEventListener('click', closeAllDropdowns)
+})
+
+// Cleanup event listeners
+const closeAllDropdowns = () => {
+  openDropdown.value = null
+}
+
+// Toggle dropdown for specific document
+const toggleDropdown = (documentName: string) => {
+
+  if (openDropdown.value === documentName) {
+    // Close this dropdown
+    openDropdown.value = null
+  } else {
+    // Close any other dropdown and open this one
+    openDropdown.value = documentName
+  }
+
+}
 
 // Load documents list
 const loadDocuments = async () => {
@@ -320,7 +423,6 @@ const monitorJobForErrors = async (jobId: string) => {
 
   const checkJob = async () => {
     try {
-      console.log(`Monitoring job ${jobId} - attempt ${attempts + 1}`)
 
       const jobStatus = await documentsAPI.getJobStatus(jobId)
 
@@ -349,7 +451,6 @@ const monitorJobForErrors = async (jobId: string) => {
       if (attempts < maxAttempts && jobStatus.status === 'processing') {
         setTimeout(checkJob, 10000) // Check every 10 seconds
       } else if (attempts >= maxAttempts) {
-        console.log(`Stopped monitoring job ${jobId} after ${maxAttempts} attempts`)
       }
     } catch (error) {
       console.error('Error monitoring job:', error)
@@ -386,26 +487,6 @@ const showJobNotification = (message: string, type: 'duplicates_only' | 'partial
   )
 }
 
-// Show job-specific error notifications
-const showJobErrorNotification = (errors: any[]) => {
-  const duplicateErrors = errors.filter(err => err.includes('already exists'))
-  const otherErrors = errors.filter(err => !err.includes('already exists'))
-
-  if (duplicateErrors.length > 0) {
-    showNotification(
-        `Duplicate Documents Detected\n\nSome documents were not processed because they already exist:\n\n${duplicateErrors.slice(0, 3).join('\n')}${duplicateErrors.length > 3 ? `\n\n...and ${duplicateErrors.length - 3} more` : ''}\n\nCheck the Job Monitoring tab for full details.`,
-        'info'
-    )
-  }
-
-  if (otherErrors.length > 0) {
-    showNotification(
-        `Processing Errors\n\nSome documents failed to process:\n\n${otherErrors.slice(0, 2).join('\n')}${otherErrors.length > 2 ? `\n\n...and ${otherErrors.length - 2} more` : ''}\n\nCheck the Job Monitoring tab for details.`,
-        'error'
-    )
-  }
-}
-
 // Upload files
 const uploadFiles = async (files: File[]) => {
   // Initialize progress tracking
@@ -417,8 +498,7 @@ const uploadFiles = async (files: File[]) => {
 
   try {
     // Upload all files as a single job
-    const response = await documentsAPI.uploadDocuments(files)
-    console.log('Upload job started:', response)
+    const response = await documentsAPI.uploadDocuments(files, enableTranslation.value)
 
     // Mark all files as success (they are now being processed in background)
     uploadProgress.value.forEach(item => {
@@ -492,19 +572,39 @@ const syncBlobs = async () => {
   }
 }
 
-// Download document
-const downloadDocument = async (documentName: string) => {
+// Download document with version support
+const downloadDocument = async (documentName: string, version: 'original' | 'translated' = 'original') => {
   // Add to downloading list
+
   downloadingDocuments.value.push(documentName)
 
+  // Close dropdown
+  closeAllDropdowns()
+
   try {
-    const blob = await documentsAPI.downloadDocument(documentName)
+    let blob: Blob | null = null
+    let downloadFilename = documentName
+
+    // Choose appropriate API method based on version
+    if (version === 'original') {
+      blob = await documentsAPI.downloadOriginalDocument(documentName)
+      downloadFilename = documentName // Keep original name
+    } else if (version === 'translated') {
+      blob = await documentsAPI.downloadTranslatedDocument(documentName)
+      downloadFilename = `translated_${documentName}` // Add prefix to distinguish
+    } else {
+      throw new Error('Unsupported document version requested')
+    }
+
+    if (!blob) {
+      throw new Error('Document blob not retrieved')
+    }
 
     // Create download link
     const url = window.URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = documentName
+    link.download = downloadFilename
     document.body.appendChild(link)
     link.click()
 
@@ -512,9 +612,23 @@ const downloadDocument = async (documentName: string) => {
     document.body.removeChild(link)
     window.URL.revokeObjectURL(url)
 
-  } catch (error) {
+    // Show success message
+    const versionLabel = version === 'original' ? 'original' : 'tradus'
+    showNotification(`Documentul ${downloadFilename} (${versionLabel}) a fost descărcat cu succes!`, 'success')
+
+  } catch (error: any) {
     console.error('Failed to download document:', error)
-    // You could show a toast notification here
+
+    // Show user-friendly error message
+    let errorMessage = 'Eroare la descărcarea documentului'
+    if (error.response?.status === 404) {
+      const versionLabel = version === 'original' ? 'originală' : 'tradusă'
+      errorMessage = `Versiunea ${versionLabel} a documentului nu a fost găsită.`
+    } else if (error instanceof Error) {
+      errorMessage = error.message
+    }
+
+    showNotification(errorMessage, 'error')
   } finally {
     // Remove from downloading list
     const index = downloadingDocuments.value.indexOf(documentName)
@@ -536,7 +650,6 @@ const deleteDocument = async (documentName: string) => {
 
   try {
     const response = await documentsAPI.deleteDocument(documentName)
-    console.log('Document deleted:', response)
 
     // Show success message
     alert(`${response.message}`)
@@ -555,17 +668,6 @@ const deleteDocument = async (documentName: string) => {
     }
   }
 }
-
-// Format file size
-const formatFileSize = (bytes: number): string => {
-  if (bytes === 0) return '0 Bytes'
-  const k = 1024
-  const sizes = ['Bytes', 'KB', 'MB', 'GB']
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
-}
-
-// === DOCUMENT SEARCH FUNCTIONS ===
 
 // Perform search
 async function performSearch() {
@@ -591,7 +693,6 @@ function selectSearchResult(result: DocumentSearchResult) {
   selectedResult.value = result
   // You could show a modal or expand the result here
   // For now, we'll just log it
-  console.log('Selected search result:', result)
 }
 
 // Filter metadata to show only relevant fields

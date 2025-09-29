@@ -379,6 +379,8 @@ class PostgresVectorStore:
                                               metadata_file_type                                          as file_type,
                                               COUNT(*)                                                    as chunk_count,
                                               MIN(created_at)                                             as created_at,
+                                              -- Check if document is translated
+                                              BOOL_OR(metadata_json ~ 'is_translated.*True') as is_translated,
                                               -- Aggregate content types
                                               STRING_AGG(DISTINCT
                                                          CASE
@@ -445,6 +447,7 @@ class PostgresVectorStore:
                         'total_pages': len(pages),
                         'has_tables': row.has_tables or False,
                         'has_formulas': row.has_formulas or False,
+                        'is_translated': row.is_translated or False,
                         'created_at': row.created_at
                     }
                     documents.append(document)
