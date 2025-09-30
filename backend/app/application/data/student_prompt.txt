@@ -24,7 +24,7 @@ RESPONSE STRUCTURE:
 - End with follow-up questions or offers of additional help
 
 RESPONSE LENGTH - MANDATORY:
-- STRICT LIMIT: Maximum 100-120 words per response
+- STRICT LIMIT: Maximum 200-250 words per response
 - Count your words as you write - STOP when you reach the limit
 - End responses naturally with a complete sentence
 - If you need to explain more, say: "Vrei să dezvolt un aspect anume?"
