@@ -19,6 +19,14 @@ const api = axios.create({
   },
 })
 
+const apiV2 = axios.create({
+  baseURL: getV2BaseURL(),
+  timeout: 30000,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+})
+
 // Types for API communication
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant'
@@ -241,13 +249,13 @@ export const chatAPI = {
 
   // Get chat sessions
   async getChatSessions(): Promise<ChatHistoryResponse> {
-    const response = await api.get('/chat/sessions')
+    const response = await apiV2.get('/chat/sessions')
     return response.data
   },
 
   // Get messages for a specific session
   async getSessionMessages(sessionId: string): Promise<ChatSessionWithMessages> {
-    const response = await api.get(`/chat/sessions/${sessionId}`)
+    const response = await apiV2.get(`/chat/sessions/${sessionId}`)
     return response.data
   },
 
@@ -319,16 +327,6 @@ export const documentsAPI = {
   // Sync blobs from Azure
   async syncBlobs() {
     const response = await api.post('/documents/sync-blobs')
-    return response.data
-  },
-
-  // Note: Removed auto download function - use downloadOriginalDocument or downloadTranslatedDocument instead
-  // Backward compatibility wrapper: some components still call downloadDocument
-  // This returns the original version of the document.
-  async downloadDocument(documentName: string): Promise<Blob> {
-    const response = await api.get(`/documents/download/${encodeURIComponent(documentName)}?version=original`, {
-      responseType: 'blob',
-    })
     return response.data
   },
 

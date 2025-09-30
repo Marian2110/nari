@@ -135,8 +135,13 @@ class ChatHistoryService:
             "message_count": message_count
         }
 
-    def format_messages_for_api(self, messages: List[ChatMessage]) -> List[Dict[str, Any]]:
-        """Format messages for API response"""
+    def format_messages_for_api(self, messages: List[ChatMessage], include_sources: bool = True) -> List[Dict[str, Any]]:
+        """Format messages for API response.
+
+        Args:
+            messages: list of ChatMessage ORM objects
+            include_sources: if False, sources will be stripped (used for Chat V2 when reloading history)
+        """
         formatted_messages = []
         for msg in messages:
             formatted_msg = {
@@ -144,7 +149,7 @@ class ChatHistoryService:
                 "content": msg.content,
                 "created_at": msg.created_at.isoformat()
             }
-            if msg.sources:
+            if include_sources and msg.sources:
                 try:
                     formatted_msg["sources"] = json.loads(msg.sources)
                 except json.JSONDecodeError:

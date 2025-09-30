@@ -123,12 +123,12 @@ class ChatOrchestratorV2:
                 logger.debug("V2: Translation service not configured, using original query")
 
             # Step 5: Context retrieval
-            context_messages = await self._get_context_messages(final_session_id, db, limit=6)
+            await self._get_context_messages(final_session_id, db, limit=6)  # context currently unused after sync refactor
 
             # Step 6: RAG processing (with translated query if applicable)
             try:
-                rag_result = await self._simple_rag_processing(
-                    final_query, session_info.get('persona', 'elev'), context_messages
+                rag_result = self._simple_rag_processing(
+                    final_query, session_info.get('persona', 'elev')
                 )
 
                 logger.debug("rag_result")
@@ -234,13 +234,11 @@ class ChatOrchestratorV2:
         logger.debug(f"V2: Retrieved {len(context_messages)} context messages")
         return context_messages
 
-    async def _simple_rag_processing(self, query: str, persona: str, context_messages: list):
+    def _simple_rag_processing(self, query: str, persona: str):
         """Simplified RAG processing for V2 - no cross-lingual complexity"""
         try:
             # Use existing RAG service but in a simplified way
-            context_data = await self.rag.enhance_prompt_with_context(
-                query, persona
-            )
+            context_data = self.rag.enhance_prompt_with_context(query, persona)
 
             # Return the structure expected by main flow (backwards compatibility)
             return {
