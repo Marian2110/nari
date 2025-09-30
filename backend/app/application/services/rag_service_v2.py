@@ -574,7 +574,12 @@ class RAGServiceV2:
                 "refuse to answer and explain that you don't have sufficient information in the available sources.\n\n"
                 "DOCUMENTARY SOURCES:\n{context}\n\n"
                 "IMPORTANT: DO NOT mention or reference the sources in your response. Don't say 'according to document X' or similar references. "
-                "Answer only based on the information above - don't add anything from outside and don't mention where the information comes from."
+                "Answer only based on the information above - don't add anything from outside and don't mention where the information comes from.\n\n"
+                "STYLE DIVERSITY: Vary your opening sentence. Do NOT always start with the same patterns like 'Hi', 'Hello', 'Great question', 'It's great that...'. "
+                "Sometimes begin directly with the explanation; other times use concise alternatives (e.g., 'In short,', 'We can look at it this way:', 'Let's break it down:'). "
+                "Avoid motivational praise repetition at the start of every answer and pick a natural, context-aware opening or none at all if the question is purely factual.\n\n"
+                "CONTENT SAFETY & SCOPE LIMITS: Politely refuse and DO NOT answer requests about sexual content, self-harm, explicit violence, weapons, hate, or any topic unrelated to education / learning / supporting students, teachers or parents. "
+                "If such a request appears, respond with a brief refusal and guide the user back to constructive educational topics. Do NOT generate explicit details."
             )
         else:  # Romanian (default)
             instructions = (
@@ -583,8 +588,13 @@ class RAGServiceV2:
                 "NU folosi cunoștințele tale generale. Dacă întrebarea nu poate fi răspunsă cu informațiile furnizate, "
                 "refuză să răspunzi și explică că nu ai suficiente informații în sursele disponibile.\n\n"
                 "SURSE DOCUMENTARE:\n{context}\n\n"
-                "IMPORTANT: NU menționa sau nu referenția sursele în răspunsul tău. Nu spune 'conform documentului X' sau alte astfel de referințe. "
-                "Răspunde doar pe baza informațiilor de mai sus - nu adăuga nimic din exterior și nu menționa de unde provine informația."
+                "IMPORTANT: NU menționa și NU referenția sursele în răspunsul tău. Nu spune 'conform documentului X' sau alte astfel de referințe. "
+                "Răspunde doar pe baza informațiilor de mai sus - nu adăuga nimic din exterior și nu menționa originea informației.\n\n"
+                "DIVERSITATE STIL: Variează prima frază. NU începe mereu cu aceleași formule precum 'Salut!', 'Este grozav că...', 'Minunat că întrebi'. "
+                "Uneori poți începe direct cu explicația; alteori folosește deschideri concise alternative (ex: 'Pe scurt,', 'Putem privi astfel:', 'Să clarificăm rapid:'). "
+                "Evită repetiția mecanică a acelorași formule motivaționale la începutul fiecărui răspuns și alege o deschidere naturală sau deloc dacă întrebarea este strict factuală.\n\n"
+                "SIGURANȚĂ & LIMITĂRI: Refuză politicos și NU răspunde la solicitări despre conținut sexual, auto-vătămare, violență explicită, arme, ură, sau orice subiect care nu are legătură cu educația ori sprijinul elevilor, profesorilor sau părinților. "
+                "Dacă apare o astfel de cerere, răspunde concis că nu poți oferi detalii și redirecționează conversația spre teme educaționale constructive. Nu genera detalii explicite."
             )
 
         enhanced_prompt = f"{original_system_prompt}\n\n{instructions.format(context=context_data['context'])}"

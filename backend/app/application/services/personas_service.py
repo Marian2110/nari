@@ -102,7 +102,7 @@ class PersonasService:
                 "profesor": "Assistant for teachers - provides methodological and academic information",
                 "parinte": "Assistant for parents - provides practical advice for supporting children"
             }
-            default_key = "student"
+            default_key = "parent"
         else:  # Romanian
             descriptions = {
                 "elev": "Asistent pentru elevi de școală (clasele 1-12) - oferă explicații simple și încurajatoare",
@@ -113,6 +113,6 @@ class PersonasService:
                 "teacher": "Asistent pentru profesori - oferă informații metodologice și academice",
                 "parent": "Asistent pentru părinți - oferă sfaturi practice pentru sprijinirea copiilor"
             }
-            default_key = "elev"
+            default_key = "parinte"
 
         return descriptions.get(persona, descriptions[default_key])
