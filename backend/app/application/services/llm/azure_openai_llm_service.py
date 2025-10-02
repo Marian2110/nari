@@ -109,13 +109,15 @@ class AzureOpenAILLMService(ILLMService):
             logger.debug(f"Streaming completed: {chunk_count} chunks generated")
 
         except Exception as e:
-            logger.error(f"Error in streaming chat completion: {e}")
-            # Yield error chunk
-            yield ChatCompletionChunk(
-                content=f"Error: {str(e)}",
-                finish_reason="error",
-                model=request.model or self.deployment_name
-            )
+            # Don't yield error content for content filtering - let upper layer handle it
+            error_str = str(e)
+            if "content_filter" not in error_str or "ResponsibleAIPolicyViolation" not in error_str:
+                # Only yield error for non-content-filter errors
+                yield ChatCompletionChunk(
+                    content=f"Error: {str(e)}",
+                    finish_reason="error",
+                    model=request.model or self.deployment_name
+                )
             raise
 
     async def complete_chat(self, request: ChatCompletionRequest) -> str:

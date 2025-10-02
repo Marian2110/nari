@@ -57,7 +57,6 @@ class OpenAIService:
 
         except Exception as e:
             logger.error(f"Error in instance streaming chat completion: {e}")
-            yield f"Error: {str(e)}"
             raise
 
 

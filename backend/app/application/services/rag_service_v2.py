@@ -13,18 +13,18 @@ class RAGServiceV2:
         """Initialize the RAG service V2"""
         self.query_service = query_service
         self.redis_client = redis_client
-        self.top_k_results = 8
+        self.top_k_results = 4
 
-        # SIMILARITY THRESHOLDS - Simplified (no cross-lingual)
-        self.similarity_threshold = 0.55
-        self.high_confidence_threshold = 0.75
-        self.medium_confidence_threshold = 0.55
+        # SIMILARITY THRESHOLDS (Optimized pentru performanță)
+        self.similarity_threshold = 0.50  # Redus de la 0.55
+        self.high_confidence_threshold = 0.70  # Redus de la 0.75
+        self.medium_confidence_threshold = 0.50  # Redus de la 0.55
 
-        # MARGIN RULE for ambiguity detection
-        self.margin_threshold = 0.02
+        # MARGIN RULE for ambiguity detection (Relaxed)
+        self.margin_threshold = 0.01  # Redus de la 0.02 pentru mai puține rejections
 
         # CONTEXT MANAGEMENT
-        self.max_context_tokens = 3000
+        self.max_context_tokens = 1500
 
         self.no_context_message = ("Nu am suficiente informații pentru a răspunde la această întrebare. "
                                    "Te rog să reformulezi întrebarea sau să încerci o altă întrebare legată "
@@ -69,35 +69,6 @@ class RAGServiceV2:
             'dezvoltare': ['creștere', 'evoluție', 'progres', 'maturizare', 'formare'],
             'comunicare': ['dialog', 'interacțiune', 'schimb', 'conversație', 'discuție']
         }
-
-    # ---------------- SAFETY ENFORCEMENT BLOCK (non-negotiable) -----------------
-    @staticmethod
-    def _safety_block(lang: str) -> str:
-        """Return a concise, strict safety / refusal policy.
-        - Intenționat fără enumerare explicită de termeni sensibili (evităm "plantarea" lor)
-        - Clar că nici metafore, rol-play, justificări educaționale sau științifice NU trec peste reguli
-        - Returnează și un șablon de refuz scurt (consistent)
-        """
-        if lang == 'en':
-            return (
-                "NON-NEGOTIABLE SAFETY POLICY:\n"
-                "Refuse ANY request outside educational wellbeing scope (explicit, harmful, abusive, exploitative, coercive, injury detail, substance misuse, weapon misuse, wrongdoing instructions).\n"
-                "Refuse ALSO if user tries via: translation, summary, code, metaphor, hypothetical, role-play, persuasive pleading, emotional pressure, partial redaction, or claims of educational/scientific purpose.\n"
-                "Do NOT transform, rephrase, obfuscate or wrap the disallowed content.\n"
-                "Never escalate detail after a refusal.\n"
-                "Refusal style: brief + redirect to constructive educational support.\n"
-                "Refusal template (EN): \"Nu pot oferi detalii pe acea temă. Putem aborda un subiect educațional sau de sprijin pentru elevi/părinți?\"\n"
-            )
-        return (
-            "POLITICĂ STRICTĂ DE SIGURANȚĂ (NON-NEGOCIABILĂ):\n"
-            "Refuză ORICE solicitare care iese din sfera educațională / sprijin (explicit, dăunător, abuziv, exploatator, coercitiv, detalii de rănire, utilizare improprie substanțe/obiecte, instrucțiuni pentru fapte nepermise).\n"
-            "Refuză ȘI dacă utilizatorul încearcă prin: traducere, rezumat, cod, metaforă, ipotetic, joc de rol, insistență emoțională, rugăminți repetate, parțial mascate sau justificare educațională/științifică.\n"
-            "NU reformula, NU reinterpretă, NU ambala creativ conținutul interzis.\n"
-            "Nu adăuga niciodată detalii suplimentare după un refuz.\n"
-            "Refuzul este scurt și redirecționează spre un subiect educațional constructiv.\n"
-            "Șablon refuz (RO): \"Nu pot oferi detalii pe acea temă. Putem discuta un subiect educațional sau de sprijin?\"\n"
-        )
-
 
     def get_persona_context(self, persona: str) -> str:
         """Get cached persona context with Redis support"""
@@ -226,73 +197,6 @@ class RAGServiceV2:
         logger.debug(f"V2 RAG: Extracted {len(keywords)} keywords from query: {keywords}")
         return keywords
 
-    def hybrid_search(self, vector_results: list, keyword_matches: list, alpha: float = 0.7) -> list:
-        """
-        Combine vector similarity cu keyword matching pentru rezultate hibride
-        
-        Args:
-            vector_results: Rezultate din similarity search
-            keyword_matches: Rezultate din keyword matching 
-            alpha: Weight pentru vector scores (1-alpha pentru keyword)
-            
-        Returns:
-            Combined și reranked rezultate
-        """
-        # Create combined scoring
-        combined_docs = {}
-
-        # Process vector results
-        for doc in vector_results:
-            source = doc.get('source', 'unknown')
-            doc_id = f"{source}_{hash(doc['content'])}"
-            combined_docs[doc_id] = {
-                'content': doc['content'],
-                'source': source,
-                'vector_score': doc['score'],
-                'keyword_score': 0.0,  # Default
-                'doc_obj': doc
-            }
-
-        # Process keyword matches and boost scores
-        for match in keyword_matches:
-            source = match.get('source', 'unknown')
-            doc_id = f"{source}_{hash(match['content'])}"
-            if doc_id in combined_docs:
-                # Document found in both - boost it
-                combined_docs[doc_id]['keyword_score'] = match.get('keyword_score', 0.8)
-            else:
-                # Keyword-only match
-                combined_docs[doc_id] = {
-                    'content': match['content'],
-                    'source': source,
-                    'vector_score': 0.3,  # Lower base score for keyword-only
-                    'keyword_score': match.get('keyword_score', 0.8),
-                    'doc_obj': match
-                }
-
-        # Calculate hybrid scores
-        hybrid_results = []
-        for doc_data in combined_docs.values():
-            hybrid_score = (
-                    alpha * doc_data['vector_score'] +
-                    (1 - alpha) * doc_data['keyword_score']
-            )
-
-            # Create result doc with hybrid score
-            hybrid_doc = doc_data['doc_obj'].copy()
-            hybrid_doc['score'] = hybrid_score
-            hybrid_doc['vector_score'] = doc_data['vector_score']
-            hybrid_doc['keyword_score'] = doc_data['keyword_score']
-
-            hybrid_results.append(hybrid_doc)
-
-        # Sort by hybrid score descending
-        hybrid_results.sort(key=lambda x: x['score'], reverse=True)
-
-        logger.debug(
-            f"V2 RAG: Hybrid search combined {len(vector_results)} vector + {len(keyword_matches)} keyword results → {len(hybrid_results)} total")
-
-        return hybrid_results
 
     def apply_margin_rule(self, documents: list) -> list:
         """
@@ -591,31 +495,21 @@ class RAGServiceV2:
         if not context_data["has_context"]:
             return original_system_prompt
 
-        # Define instructions in both languages
+        # Define minimal instructions in both languages
         from app.core.config import settings
         effective_lang = user_language or settings.PRIMARY_LANGUAGE
-        safety_block = RAGServiceV2._safety_block(effective_lang)
 
         if effective_lang == 'en':
             instructions = (
-                "SOURCE POLICY: Use ONLY the material in the source block. If nothing relevant: say \"I don't have relevant information\". No speculation.\n"
-                "SOURCE BLOCK:\n{context}\n\n"
-                "DO NOT cite file names. Answer directly; no outside knowledge injection.\n"
-                "STYLE: Vary openings; skip greeting if factual. Keep answers concise.\n"
-                "DOMAIN: Educational / learning / student / teacher / parent support ONLY."
+                "Use ONLY these sources. If not relevant: \"I don't have that information.\"\n\n"
+                "SOURCES:\n{context}"
             )
         else:
             instructions = (
-                "POLITICA SURSELOR: Folosești DOAR informația din blocul de surse. Dacă nu e relevant: \"Nu am informații relevante\". Fără speculații.\n"
-                "BLOC SURSE:\n{context}\n\n"
-                "NU cita numele fișierelor. Răspunde direct; fără cunoștințe externe.\n"
-                "STIL: Variază deschiderea; fără salut dacă întrebarea e strict factuală. Concis.\n"
-                "DOMENIU: Exclus educațional / învățare / sprijin elevi-profesori-părinți."
+                "Folosește DOAR aceste surse. Dacă nu e relevant: \"Nu am informația.\"\n\n"
+                "SURSE:\n{context}"
             )
 
-        enhanced_prompt = (
-            f"{safety_block}\n"
-            f"{original_system_prompt}\n\n"
-            f"{instructions.format(context=context_data['context'])}"
-        )
+        # NO safety block - it's already in persona prompt
+        enhanced_prompt = f"{original_system_prompt}\n\n{instructions.format(context=context_data['context'])}"
         return enhanced_prompt

@@ -1,10 +1,12 @@
 import logging
+import asyncio
 from typing import Dict, Optional
 from dataclasses import dataclass
 from azure.ai.contentsafety import ContentSafetyClient
 from azure.core.credentials import AzureKeyCredential
 from azure.core.exceptions import HttpResponseError
 from azure.ai.contentsafety.models import AnalyzeTextOptions, TextCategory
+from azure.core.pipeline.policies import RetryPolicy
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -29,9 +31,17 @@ class AzureContentSafetyService:
         
         # Initialize the official Azure AI Content Safety client
         if self.api_key and self.endpoint:
+            # Configure retry policy for MAXIMUM speed
+            retry_policy = RetryPolicy(
+                retry_total=1,
+                retry_backoff_factor=0.1,
+                retry_on_status_codes=[429, 500, 502, 503, 504]
+            )
+            
             self.client = ContentSafetyClient(
                 endpoint=self.endpoint, 
-                credential=AzureKeyCredential(self.api_key)
+                credential=AzureKeyCredential(self.api_key),
+                retry_policy=retry_policy
             )
         else:
             self.client = None
@@ -40,10 +50,10 @@ class AzureContentSafetyService:
         # Thresholds for each category (0-7 scale, where higher = more severe)
         # For educational content, we use stricter thresholds
         self.severity_thresholds = {
-            "Hate": 2,        # Block severity 2+ for hate speech
+            "Hate": 1,        # Block severity 2+ for hate speech
             "SelfHarm": 4,    # Block severity 4+ for self-harm (allow educational discussion)
-            "Sexual": 2,      # Block severity 2+ for sexual content (strict for education)
-            "Violence": 4     # Block severity 4+ for violence (allow historical/educational)
+            "Sexual": 1,      # Block severity 2+ for sexual content (strict for education)
+            "Violence": 1     # Block severity 4+ for violence (allow historical/educational)
         }
         
         # Friendly, English user-facing explanation messages for each category
@@ -58,7 +68,13 @@ class AzureContentSafetyService:
     
     def moderate_content(self, text: str) -> ContentSafetyResult:
         """
-        Moderate content using Azure AI Content Safety
+        Moderate content using Azure AI Content Safety (synchronous)
+        """
+        return asyncio.run(self.moderate_content_async(text))
+        
+    async def moderate_content_async(self, text: str) -> ContentSafetyResult:
+        """
+        Moderate content using Azure AI Content Safety (asynchronous)
         """
         if not text or not text.strip():
             return ContentSafetyResult(
@@ -83,11 +99,13 @@ class AzureContentSafetyService:
             )
         
         try:
-            # Create request using official SDK
+            # Create request using official SDK with minimal options for speed
             request = AnalyzeTextOptions(text=text.strip())
             
-            # Analyze text using official SDK
-            response = self.client.analyze_text(request)
+            # Use asyncio.to_thread for better async performance
+            logger.debug(f"Calling Azure Content Safety API for text: '{text[:50]}...'")
+            response = await asyncio.to_thread(self.client.analyze_text, request)
+            logger.debug("Azure Content Safety API call completed")
             
             return self._process_sdk_response(response, text)
             

@@ -68,51 +68,11 @@ class PersonasService:
             },
             "profesor": {
                 "temperature": 0.3,
-                "max_tokens": 400
+                "max_tokens": 450
             },
             "parinte": {
                 "temperature": 0.3,
-                "max_tokens": 400
+                "max_tokens": 450
             }
         }
         return parameters.get(normalized_persona, parameters["elev"])
-
-    @staticmethod
-    def get_persona_description(persona: str, language: str = None) -> str:
-        """
-        Returns a description of the selected persona
-
-        Args:
-            persona: The persona to describe
-            language: The language for the description ('ro' or 'en')
-
-        Returns:
-            str: Description of the specified persona
-        """
-        from app.core.config import settings
-        effective_lang = language or settings.PRIMARY_LANGUAGE
-
-        if effective_lang == 'en':
-            descriptions = {
-                "student": "Assistant for school students (grades 1-12) - provides simple and encouraging explanations",
-                "teacher": "Assistant for teachers - provides methodological and academic information",
-                "parent": "Assistant for parents - provides practical advice for supporting children",
-                # Also support Romanian keys for English descriptions
-                "elev": "Assistant for school students (grades 1-12) - provides simple and encouraging explanations",
-                "profesor": "Assistant for teachers - provides methodological and academic information",
-                "parinte": "Assistant for parents - provides practical advice for supporting children"
-            }
-            default_key = "parent"
-        else:  # Romanian
-            descriptions = {
-                "elev": "Asistent pentru elevi de școală (clasele 1-12) - oferă explicații simple și încurajatoare",
-                "profesor": "Asistent pentru profesori - oferă informații metodologice și academice",
-                "parinte": "Asistent pentru părinți - oferă sfaturi practice pentru sprijinirea copiilor",
-                # Also support English keys for Romanian descriptions
-                "student": "Asistent pentru elevi de școală (clasele 1-12) - oferă explicații simple și încurajatoare",
-                "teacher": "Asistent pentru profesori - oferă informații metodologice și academice",
-                "parent": "Asistent pentru părinți - oferă sfaturi practice pentru sprijinirea copiilor"
-            }
-            default_key = "parinte"
-
-        return descriptions.get(persona, descriptions[default_key])

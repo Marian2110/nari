@@ -22,4 +22,9 @@ else
 fi
 
 echo "Starting FastAPI application..."
-uvicorn main:app --host 0.0.0.0 --port 8080
+mdatcu@CE-MNQ9L2TNX5 backend % uvicorn main:app --host 0.0.0.0 --port 8080 \
+  --workers 5 \
+  --timeout-keep-alive 300 \
+  --limit-max-requests 1000 \
+  --limit-concurrency 100 \
+  --backlog 2048

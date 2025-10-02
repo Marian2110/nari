@@ -23,8 +23,12 @@ logger = logging.getLogger(__name__)
 
 @lru_cache()
 def get_input_moderation_service() -> InputModerationService:
-    """Get input moderation service with Azure moderation"""
-    return InputModerationService(timeout_seconds=5.0)
+    """Get input moderation service with Azure moderation and Redis caching"""
+    redis_client = get_redis_client()
+    return InputModerationService(
+        timeout_seconds=settings.CONTENT_SAFETY_TIMEOUT,
+        redis_client=redis_client
+    )
 
 
 @lru_cache()
@@ -87,7 +91,6 @@ def get_rag_service_v2() -> RAGServiceV2:
 
 @lru_cache()
 def get_chat_orchestrator_v2(
-        moderation_service: InputModerationService = Depends(get_input_moderation_service),
         language_service: LanguageDetectionV2Service = Depends(get_language_detection_v2_service),
         translation_service: AzureTranslationServiceV2 = Depends(get_translation_service_v2),
         openai_service: OpenAIService = Depends(get_openai_service),
@@ -96,7 +99,6 @@ def get_chat_orchestrator_v2(
 ) -> ChatOrchestratorV2:
     """Get main V2 chat orchestrator"""
     return ChatOrchestratorV2(
-        moderation_service=moderation_service,
         language_service=language_service,
         translation_service=translation_service,
         openai_service=openai_service,

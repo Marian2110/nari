@@ -18,7 +18,10 @@ warnings.filterwarnings(
     category=UserWarning
 )
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from starlette.middleware.base import BaseHTTPMiddleware
+import uuid
+from app.core.logging import set_request_context, reset_request_context
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
@@ -55,6 +58,28 @@ if not settings.DEBUG:
         "httpx",
     ]:
         logging.getLogger(noisy).setLevel(logging.WARNING)
+
+# Correlation / Session ID Middleware
+class CorrelationMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        # Generate a request id (or reuse incoming header if present)
+        incoming_req_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+
+        # Session may be passed via header (chat endpoints use 'session_id')
+        incoming_session_id = request.headers.get("session_id") or request.headers.get("X-Session-ID")
+
+        rid_token, sid_token = set_request_context(incoming_req_id, incoming_session_id)
+        try:
+            response = await call_next(request)
+            # Propagate ids back in response headers
+            response.headers.setdefault("X-Request-ID", incoming_req_id)
+            if incoming_session_id:
+                response.headers.setdefault("X-Session-ID", incoming_session_id)
+            return response
+        finally:
+            reset_request_context(rid_token, sid_token)
+
+app.add_middleware(CorrelationMiddleware)
 
 # Include routers with versioned API
 app.include_router(chat.router, prefix=settings.API_PREFIX)

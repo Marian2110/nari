@@ -47,6 +47,8 @@ class Settings(BaseModel):
     # Azure AI Content Safety settings (conform quickstart oficial)
     CONTENT_SAFETY_ENDPOINT: str = os.getenv("CONTENT_SAFETY_ENDPOINT", "")
     CONTENT_SAFETY_KEY: str = os.getenv("CONTENT_SAFETY_KEY", "")
+    CONTENT_SAFETY_TIMEOUT: float = float(os.getenv("CONTENT_SAFETY_TIMEOUT", "5.0"))
+    CONTENT_SAFETY_CACHE_TTL: int = int(os.getenv("CONTENT_SAFETY_CACHE_TTL", "3600"))
 
     # Azure Translator settings
     AZURE_TRANSLATOR_KEY: str = os.getenv("AZURE_TRANSLATOR_KEY", "")

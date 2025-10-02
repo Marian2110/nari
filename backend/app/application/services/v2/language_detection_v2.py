@@ -4,6 +4,7 @@ Language Detection V2 Service - FastText-based
 import logging
 from enum import Enum
 from pathlib import Path
+from functools import lru_cache
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +16,7 @@ class Language(Enum):
 
 class LanguageDetectionV2Service:
     """
-    V2 Language detection using FastText
+    V2 Language detection using FastText - optimized for performance
     """
     
     def __init__(self, models_dir: str = "models"):
@@ -45,10 +46,13 @@ class LanguageDetectionV2Service:
             logger.error(f"Failed to load FastText model: {str(e)}")
             raise RuntimeError(f"Could not load FastText model: {str(e)}")
     
-    def detect_primary_language(self, text: str) -> str:
-        """
-        Detect primary language using FastText only
-        """
+    @lru_cache(maxsize=1000)
+    def _cached_detect(self, text_hash: str, text: str) -> str:
+        """Internal cached detection method"""
+        return self._detect_language_internal(text)
+    
+    def _detect_language_internal(self, text: str) -> str:
+        """Internal method for actual language detection"""
         if not text or len(text.strip()) < 3:
             return Language.UNKNOWN.value
         
@@ -73,26 +77,47 @@ class LanguageDetectionV2Service:
             
             logger.info(f"V2 Language detection: '{text[:30]}...' -> {primary_lang} (confidence: {primary_conf:.3f})")
             
-            # Map to our language enum with confidence thresholds
-            if primary_conf > 0.7:  # High confidence threshold
-                if primary_lang == 'ro':
-                    return Language.ROMANIAN.value
-                elif primary_lang == 'en':
-                    return Language.ENGLISH.value
-            elif primary_conf > 0.4:  # Medium confidence - check for mixed
-                # Check if we have both Romanian and English in top predictions
-                lang_codes = [lang.replace('__label__', '') for lang in languages[:3]]
-                
-                if 'ro' in lang_codes and 'en' in lang_codes:
-                    return Language.MIXED.value
-                elif primary_lang in ['ro', 'en']:
-                    return Language.ROMANIAN.value if primary_lang == 'ro' else Language.ENGLISH.value
-            
-            # Low confidence or unknown language
-            return Language.UNKNOWN.value
+            return self._classify_language(primary_lang, primary_conf, languages)
             
         except Exception as e:
             logger.error(f"FastText detection failed: {str(e)}")
+            return Language.UNKNOWN.value
+    
+    def _classify_language(self, primary_lang: str, primary_conf: float, languages: list) -> str:
+        """Classify language based on confidence and predictions"""
+        # Map to our language enum with confidence thresholds
+        if primary_conf > 0.7:  # High confidence threshold
+            if primary_lang == 'ro':
+                return Language.ROMANIAN.value
+            elif primary_lang == 'en':
+                return Language.ENGLISH.value
+        elif primary_conf > 0.4:  # Medium confidence - check for mixed
+            # Check if we have both Romanian and English in top predictions
+            lang_codes = [lang.replace('__label__', '') for lang in languages[:3]]
+            
+            if 'ro' in lang_codes and 'en' in lang_codes:
+                return Language.MIXED.value
+            elif primary_lang in ['ro', 'en']:
+                return Language.ROMANIAN.value if primary_lang == 'ro' else Language.ENGLISH.value
+        
+        # Low confidence or unknown language
+        return Language.UNKNOWN.value
+    
+    def detect_primary_language(self, text: str) -> str:
+        """
+        Detect primary language using FastText with caching
+        """
+        if not text or len(text.strip()) < 3:
+            return Language.UNKNOWN.value
+        
+        # Use hash for caching to avoid memory issues with large texts
+        text_hash = str(hash(text.strip()[:500]))  # Hash first 500 chars for cache key
+        
+        try:
+            # Use cached detection for performance
+            return self._cached_detect(text_hash, text)
+        except Exception as e:
+            logger.error(f"Language detection failed: {str(e)}")
             return Language.UNKNOWN.value
     
     def get_detailed_prediction(self, text: str, k: int = 5) -> dict:
@@ -120,6 +145,6 @@ class LanguageDetectionV2Service:
                 "primary_detection": self.detect_primary_language(text),
                 "all_predictions": results
             }
-            
+        
         except Exception as e:
             return {"error": str(e)}
