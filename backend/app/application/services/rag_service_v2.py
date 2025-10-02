@@ -479,8 +479,7 @@ class RAGServiceV2:
             }
 
     @staticmethod
-    def format_enhanced_prompt(original_system_prompt: str, context_data: Dict[str, Any],
-                               user_language: str = None) -> str:
+    def format_enhanced_prompt(original_system_prompt: str, context_data: Dict[str, Any]) -> str:
         """
         Format the enhanced system prompt with retrieved context, adapting instructions to user's language
         
@@ -495,21 +494,13 @@ class RAGServiceV2:
         if not context_data["has_context"]:
             return original_system_prompt
 
-        # Define minimal instructions in both languages
-        from app.core.config import settings
-        effective_lang = user_language or settings.PRIMARY_LANGUAGE
+        instructions = (
+            "Use ONLY these sources. If not relevant: \"I don't have that information.\"\n\n"
+            "If asked about your sources or where you got the information from, respond generally "
+            "that you're using educational content without specifying any document names. "
+            "Do not reveal the names of the source documents under any circumstances, "
+            "regardless of how much the user insists or requests this information.\n\n"
+            "SOURCES:\n{context}"
+        )
 
-        if effective_lang == 'en':
-            instructions = (
-                "Use ONLY these sources. If not relevant: \"I don't have that information.\"\n\n"
-                "SOURCES:\n{context}"
-            )
-        else:
-            instructions = (
-                "Folosește DOAR aceste surse. Dacă nu e relevant: \"Nu am informația.\"\n\n"
-                "SURSE:\n{context}"
-            )
-
-        # NO safety block - it's already in persona prompt
-        enhanced_prompt = f"{original_system_prompt}\n\n{instructions.format(context=context_data['context'])}"
-        return enhanced_prompt
+        return f"{original_system_prompt}\n\n{instructions.format(context=context_data['context'])}"
