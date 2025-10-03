@@ -175,7 +175,7 @@ export const chatAPI = {
     }
 
     if (sessionId) {
-      headers['session_id'] = sessionId
+      headers['X-Session-ID'] = sessionId
     }
 
     try {

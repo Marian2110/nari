@@ -18,3 +18,4 @@ Thumbs.db
 WARP.md
 backend/models/
 backend/data/
+backend/nscacert.pem

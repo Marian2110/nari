@@ -9,13 +9,21 @@ from sqlalchemy.orm import sessionmaker, relationship
 
 from app.core.config import settings
 
-# Create PostgreSQL engine with connection pooling
+# Create PostgreSQL engine with optimized connection pooling
 engine = create_engine(
     settings.DATABASE_URL,
-    pool_size=10,
-    max_overflow=20,
+    pool_size=20,  # Increased from 10
+    max_overflow=30,  # Increased from 20
     pool_pre_ping=True,
-    pool_recycle=300
+    pool_recycle=300,  # 5 minutes
+    pool_timeout=60,  # Increased timeout from 30 to 60 seconds
+    echo=False,  # Disable SQL logging in production
+    connect_args={
+        "connect_timeout": 60,
+        "keepalives_idle": 30,
+        "keepalives_interval": 5,
+        "keepalives_count": 5,
+    }
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
