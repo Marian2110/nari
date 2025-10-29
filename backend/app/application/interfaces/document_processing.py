@@ -13,10 +13,10 @@ class IDocumentProcessor(ABC):
     def process_document(self, file_path: str) -> List[Dict[str, Any]]:
         """
         Process a document into chunks with metadata.
-        
+
         Args:
             file_path: Path to the document file
-            
+
         Returns:
             List of chunks with page_content and metadata
         """
@@ -35,10 +35,10 @@ class IEmbeddingService(ABC):
     def embed_documents(self, texts: List[str]) -> List[List[float]]:
         """
         Generate embeddings for multiple documents.
-        
+
         Args:
             texts: List of text documents
-            
+
         Returns:
             List of embedding vectors
         """
@@ -48,10 +48,10 @@ class IEmbeddingService(ABC):
     def embed_query(self, text: str) -> List[float]:
         """
         Generate embedding for a single query.
-        
+
         Args:
             text: Query text
-            
+
         Returns:
             Embedding vector
         """
@@ -92,12 +92,12 @@ class IDocumentSearchService(ABC):
                          filter_content_type: Optional[str] = None) -> List[Dict[str, Any]]:
         """
         Search documents using semantic similarity.
-        
+
         Args:
             query: Search query
             k: Number of results
             filter_content_type: Optional content type filter
-            
+
         Returns:
             List of search results with metadata and scores
         """
@@ -109,11 +109,11 @@ class IDocumentSearchService(ABC):
                             k: int = 5) -> List[Dict[str, Any]]:
         """
         Search documents using pre-computed embedding.
-        
+
         Args:
             query_embedding: Pre-computed query embedding
             k: Number of results
-            
+
         Returns:
             List of search results with metadata and scores
         """

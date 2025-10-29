@@ -65,7 +65,7 @@ class AzureDocumentTranslator:
                  api_version: str = "v1.1"):
         """
         Initialize Document Translator with Azure credentials
-        
+
         Args:
             translator_key: Azure Translator subscription key
             translator_endpoint: Custom domain endpoint (e.g., https://YOUR-RESOURCE.cognitiveservices.azure.com)
@@ -105,7 +105,7 @@ class AzureDocumentTranslator:
                                            suffix: Optional[str] = None) -> DocumentTranslationResult:
         """
         Translate all documents in a container (Folder mode)
-        
+
         Args:
             source_container_sas_url: Source container URL with SAS token (read, list permissions)
             target_container_sas_url: Target container URL with SAS token (write, list permissions)
@@ -113,7 +113,7 @@ class AzureDocumentTranslator:
             target_language: Target language code (defaults to instance default)
             prefix: Optional prefix to filter source documents
             suffix: Optional suffix to filter source documents (e.g., ".pdf")
-            
+
         Returns:
             DocumentTranslationResult with operation details
         """
@@ -160,14 +160,14 @@ class AzureDocumentTranslator:
                                         glossary_url: Optional[str] = None) -> DocumentTranslationResult:
         """
         Translate a specific document (File mode)
-        
+
         Args:
             source_document_sas_url: Source document URL with SAS token (read permissions)
             target_document_sas_url: Target document URL with SAS token (write permissions)
             source_language: Source language code (None for auto-detect)
             target_language: Target language code (defaults to instance default)
             glossary_url: Optional glossary URL for custom translations
-            
+
         Returns:
             DocumentTranslationResult with operation details
         """
@@ -217,13 +217,13 @@ class AzureDocumentTranslator:
         """
         Translate document including text within images (.docx only)
         Requires Azure AI Foundry resource (not standalone Translator)
-        
+
         Args:
             source_document_sas_url: Source .docx document URL with SAS token
             target_document_sas_url: Target document URL with SAS token
             source_language: Source language code (None for auto-detect)
             target_language: Target language code (defaults to instance default)
-            
+
         Returns:
             DocumentTranslationResult with image processing statistics
         """
@@ -263,11 +263,11 @@ class AzureDocumentTranslator:
                                            target_language: str) -> DocumentTranslationResult:
         """
         Submit translation job and poll for completion
-        
+
         Args:
             payload: Translation request payload
             target_language: Target language code
-            
+
         Returns:
             DocumentTranslationResult with final status
         """
@@ -306,10 +306,10 @@ class AzureDocumentTranslator:
     async def _submit_translation_job(self, payload: Dict[str, Any]) -> Optional[str]:
         """
         Submit translation job to Azure API
-        
+
         Args:
             payload: Translation request payload
-            
+
         Returns:
             Job ID if successful, None if failed
         """
@@ -344,10 +344,10 @@ class AzureDocumentTranslator:
     async def _poll_translation_status(self, job_id: str) -> DocumentTranslationResult:
         """
         Poll translation job status until completion
-        
+
         Args:
             job_id: Translation job ID
-            
+
         Returns:
             DocumentTranslationResult with final status
         """
@@ -409,11 +409,11 @@ class AzureDocumentTranslator:
     def _parse_translation_status(self, job_id: str, data: Dict[str, Any]) -> DocumentTranslationResult:
         """
         Parse translation status response from Azure API
-        
+
         Args:
             job_id: Translation job ID
             data: Response data from Azure API
-            
+
         Returns:
             DocumentTranslationResult with parsed information
         """
@@ -464,10 +464,10 @@ class AzureDocumentTranslator:
     async def get_translation_status(self, job_id: str) -> DocumentTranslationResult:
         """
         Get current status of a translation job
-        
+
         Args:
             job_id: Translation job ID
-            
+
         Returns:
             DocumentTranslationResult with current status
         """
@@ -501,10 +501,10 @@ class AzureDocumentTranslator:
     async def cancel_translation(self, job_id: str) -> bool:
         """
         Cancel a running or queued translation job
-        
+
         Args:
             job_id: Translation job ID
-            
+
         Returns:
             True if cancellation request was accepted
         """
@@ -530,7 +530,7 @@ class AzureDocumentTranslator:
     async def get_supported_formats(self) -> List[Dict[str, Any]]:
         """
         Get list of supported document formats
-        
+
         Returns:
             List of supported format information
         """
@@ -574,7 +574,7 @@ class AzureDocumentTranslator:
     async def get_all_translation_jobs(self) -> List[Dict[str, Any]]:
         """
         Get list of all translation jobs (for monitoring/admin purposes)
-        
+
         Returns:
             List of translation job summaries
         """

@@ -17,16 +17,16 @@ logger = logging.getLogger(__name__)
 class DocumentQueryService:
     """
     Lightweight service for document query and management operations.
-    
+
     Handles:
     - Document search and retrieval
     - Document listing and statistics
     - Document deletion
     - Blob storage operations
-    
+
     Does NOT handle:
     - Document processing/upload (use ResilientDocumentService)
-    - Cache management (use ResilientDocumentService) 
+    - Cache management (use ResilientDocumentService)
     - Retry/queue mechanisms (use ResilientDocumentService)
     """
 
@@ -50,12 +50,12 @@ class DocumentQueryService:
                          filter_content_type: Optional[str] = None) -> List[Dict[str, Any]]:
         """
         Search documents using semantic similarity.
-        
+
         Args:
             query: Search query text
             k: Maximum number of results to return
             filter_content_type: Optional content type filter
-            
+
         Returns:
             List of search results with metadata
         """
@@ -75,7 +75,7 @@ class DocumentQueryService:
     def list_documents(self) -> List[Dict[str, Any]]:
         """
         List all documents in the vector store.
-        
+
         Returns:
             List of documents with metadata
         """
@@ -95,7 +95,7 @@ class DocumentQueryService:
     def get_statistics(self) -> Dict[str, Any]:
         """
         Get comprehensive document statistics.
-        
+
         Returns:
             Dictionary with statistics about the document collection
         """
@@ -115,10 +115,10 @@ class DocumentQueryService:
     def delete_document(self, document_name: str) -> int:
         """
         Delete a document and all its chunks.
-        
+
         Args:
             document_name: Name of the document to delete
-            
+
         Returns:
             Number of chunks deleted
         """
@@ -142,10 +142,10 @@ class DocumentQueryService:
     def download_blob_to_temp(self, blob_name: str) -> str:
         """
         Download a blob from Azure Storage to temporary file.
-        
+
         Args:
             blob_name: Name of the blob to download
-            
+
         Returns:
             Path to the temporary file
         """
@@ -165,7 +165,7 @@ class DocumentQueryService:
     def get_supported_formats(self) -> List[str]:
         """
         Get list of supported document formats.
-        
+
         Returns:
             List of supported file extensions
         """

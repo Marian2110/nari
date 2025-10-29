@@ -32,7 +32,7 @@ class JobProcessingFactory:
     def __init__(self, config: Dict[str, Any] = None):
         """
         Initialize factory with configuration.
-        
+
         Args:
             config: Configuration dictionary
         """
@@ -104,7 +104,7 @@ class JobProcessingFactory:
     def create_redis_connection(self) -> redis.Redis:
         """
         Create Redis connection with configuration.
-        
+
         Returns:
             Configured Redis connection
         """
@@ -132,13 +132,10 @@ class JobProcessingFactory:
             logger.error(f"Failed to create Redis connection: {e}")
             raise
 
-    def create_job_manager(self, redis_connection: redis.Redis = None) -> IJobManager:
+    def create_job_manager(self) -> IJobManager:
         """
         Create job manager implementation with caching.
-        
-        Args:
-            redis_connection: Optional Redis connection (will create if None)
-            
+
         Returns:
             Cached job manager implementation
         """
@@ -162,13 +159,10 @@ class JobProcessingFactory:
             logger.error(f"Failed to create job manager: {e}")
             raise
 
-    def create_processing_cache(self, redis_connection: redis.Redis = None) -> IProcessingCache:
+    def create_processing_cache(self) -> IProcessingCache:
         """
         Create processing cache implementation with caching.
-        
-        Args:
-            redis_connection: Optional Redis connection (will create if None)
-            
+
         Returns:
             Cached processing cache implementation
         """
@@ -198,7 +192,7 @@ class JobProcessingFactory:
     def create_processing_queue(self) -> IProcessingQueue:
         """
         Create processing queue implementation with caching.
-        
+
         Returns:
             Cached processing queue implementation
         """
@@ -227,7 +221,7 @@ class JobProcessingFactory:
     def create_retry_strategy(self) -> IRetryStrategy:
         """
         Create retry strategy implementation with caching.
-        
+
         Returns:
             Cached retry strategy implementation
         """
@@ -255,10 +249,10 @@ class JobProcessingFactory:
     def create_resilient_processor(self, document_service: IDocumentManagementService) -> IResilientDocumentProcessor:
         """
         Create complete resilient document processor with all dependencies and caching.
-        
+
         Args:
             document_service: Document management service to wrap
-            
+
         Returns:
             Cached resilient document processor (Note: same document_service instance assumed)
         """
@@ -295,7 +289,7 @@ class JobProcessingFactory:
     def get_configuration(self) -> Dict[str, Any]:
         """
         Get current factory configuration.
-        
+
         Returns:
             Current configuration
         """
@@ -304,7 +298,7 @@ class JobProcessingFactory:
     def update_configuration(self, new_config: Dict[str, Any]) -> None:
         """
         Update factory configuration.
-        
+
         Args:
             new_config: New configuration to merge
         """
@@ -328,7 +322,7 @@ class JobProcessingFactory:
     def validate_configuration(self) -> Dict[str, Any]:
         """
         Validate current configuration and return validation report.
-        
+
         Returns:
             Validation report
         """

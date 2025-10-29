@@ -3,14 +3,13 @@ Redis Cache Service for Document Processing
 
 Handles caching of chunks, embeddings, and job metadata with support for:
 - Local Redis development
-- Azure Cache for Redis production  
+- Azure Cache for Redis production
 - Automatic TTL and cleanup
 - Fallback to in-memory cache if Redis unavailable
 """
 
 import json
 import logging
-import pickle
 import ssl
 from datetime import datetime, timedelta
 from typing import Dict, List, Any, Optional
@@ -25,12 +24,11 @@ logger = logging.getLogger(__name__)
 class RedisCache:
     """
     Redis-based cache service with Azure Cache for Redis support.
-    
+
     Features:
     - Automatic connection (local vs Azure)
-    - TTL-based expiration  
-    - Pickle serialization for complex objects
-    - JSON for metadata
+    - TTL-based expiration
+    - JSON serialization for secure data storage
     - Graceful fallback to in-memory cache
     """
 
@@ -55,7 +53,7 @@ class RedisCache:
                     host=settings.REDIS_HOST,
                     port=settings.REDIS_PORT,
                     db=settings.REDIS_DB,
-                    decode_responses=False,  # For pickle data
+                    decode_responses=True,  # For JSON data
                     socket_connect_timeout=5,
                     socket_timeout=5
                 )
@@ -78,7 +76,7 @@ class RedisCache:
                     'host': settings.REDIS_HOST,
                     'port': settings.REDIS_PORT,
                     'db': settings.REDIS_DB,
-                    'decode_responses': False,
+                    'decode_responses': True,  # For JSON data
                     'socket_connect_timeout': 15,
                     'socket_timeout': 15,
                     'retry_on_timeout': True,
@@ -123,7 +121,7 @@ class RedisCache:
 
         try:
             if self.is_connected:
-                serialized_chunks = pickle.dumps(chunks)
+                serialized_chunks = json.dumps(chunks)
                 self.redis_client.setex(key, ttl, serialized_chunks)
                 logger.debug(f"Cached {len(chunks)} chunks for {file_hash} (TTL: {ttl}s)")
                 return True
@@ -148,7 +146,7 @@ class RedisCache:
             if self.is_connected:
                 data = self.redis_client.get(key)
                 if data:
-                    chunks = pickle.loads(data)
+                    chunks = json.loads(data)
                     logger.debug(f"Retrieved {len(chunks)} cached chunks for {file_hash}")
                     return chunks
             else:
@@ -178,7 +176,7 @@ class RedisCache:
 
         try:
             if self.is_connected:
-                serialized_embeddings = pickle.dumps(embeddings)
+                serialized_embeddings = json.dumps(embeddings)
                 self.redis_client.setex(key, ttl, serialized_embeddings)
                 logger.debug(f"Cached {len(embeddings)} embeddings for {file_hash} (TTL: {ttl}s)")
                 return True
@@ -203,7 +201,7 @@ class RedisCache:
             if self.is_connected:
                 data = self.redis_client.get(key)
                 if data:
-                    embeddings = pickle.loads(data)
+                    embeddings = json.loads(data)
                     logger.debug(f"Retrieved {len(embeddings)} cached embeddings for {file_hash}")
                     return embeddings
             else:

@@ -36,7 +36,7 @@ class DocumentTranslationConfig:
 class DocumentTranslationService:
     """
     Service that integrates Azure Document Translation into the document processing workflow
-    
+
     Workflow:
     1. Upload document → 2. Translate (if needed) → 3. Process with Docling → 4. Embed → 5. Store
     """
@@ -46,7 +46,7 @@ class DocumentTranslationService:
                  config: DocumentTranslationConfig = None):
         """
         Initialize Document Translation Service
-        
+
         Args:
             blob_storage_service: Azure Blob Storage service for SAS token generation
             config: Translation configuration
@@ -110,11 +110,11 @@ class DocumentTranslationService:
                                         detected_language: Optional[str] = None) -> Tuple[bool, str]:
         """
         Determine if a document should be translated
-        
+
         Args:
             file_path: Path to the document file
             detected_language: Detected language from language detection service
-            
+
         Returns:
             Tuple of (should_translate, reason)
         """
@@ -153,11 +153,11 @@ class DocumentTranslationService:
         str, Optional[DocumentTranslationResult]]:
         """
         Translate a document before processing if needed
-        
+
         Args:
             original_file_path: Path to the original document
             detected_language: Detected source language
-            
+
         Returns:
             Tuple of (file_path_to_process, translation_result)
             - file_path_to_process: Path to file for processing (original or translated)
@@ -216,11 +216,11 @@ class DocumentTranslationService:
                                                        str] = None) -> DocumentTranslationResult:
         """
         Translate document using Azure Blob Storage for file handling
-        
+
         Args:
             source_file_path: Path to source document
             detected_language: Detected source language
-            
+
         Returns:
             DocumentTranslationResult with translation status
         """
@@ -292,13 +292,13 @@ class DocumentTranslationService:
     def _generate_managed_identity_url(self, blob_name: str) -> str:
         """
         Generate simple blob URL for Managed Identity access using BlobEndpoint from connection string
-        
+
         With Managed Identity, Azure Translator accesses the same storage account
         but without SAS tokens - just plain URLs.
-        
+
         Args:
             blob_name: Name of the blob (e.g., "temp-translation/source/file.pdf")
-            
+
         Returns:
             Simple blob URL: https://stnaradaprodweu.blob.core.windows.net/container/blob
         """
@@ -331,11 +331,11 @@ class DocumentTranslationService:
     def _generate_sas_url(self, blob_name: str, permissions: str = "r") -> str:
         """
         Generate SAS URL for blob access
-        
+
         Args:
             blob_name: Name of the blob
             permissions: SAS permissions (r=read, w=write, l=list)
-            
+
         Returns:
             SAS URL for blob access
         """
@@ -355,11 +355,11 @@ class DocumentTranslationService:
                                             original_file_path: str) -> str:
         """
         Download translated document from blob storage
-        
+
         Args:
             translation_result: Translation result with blob information
             original_file_path: Path to original file (for naming reference)
-            
+
         Returns:
             Path to downloaded translated document
         """
@@ -415,7 +415,7 @@ class DocumentTranslationService:
     async def _cleanup_temp_blobs(self, blob_names: List[str]):
         """
         Cleanup temporary blobs used during translation
-        
+
         Args:
             blob_names: List of blob names to delete
         """
@@ -441,7 +441,7 @@ class DocumentTranslationService:
     async def cleanup_translation_artifacts(self, translation_result: Optional[DocumentTranslationResult]):
         """
         Cleanup artifacts from translation process
-        
+
         Args:
             translation_result: Translation result with cleanup information
         """
@@ -461,7 +461,7 @@ class DocumentTranslationService:
     def get_translation_stats(self) -> Dict[str, Any]:
         """
         Get translation service statistics and configuration
-        
+
         Returns:
             Dictionary with service statistics
         """
@@ -478,16 +478,14 @@ class DocumentTranslationService:
 
     async def translate_document_async(self,
                                        file_path: str,
-                                       target_language: Optional[str] = None,
                                        source_language: Optional[str] = None) -> DocumentTranslationResult:
         """
         Standalone method to translate a document asynchronously
-        
+
         Args:
             file_path: Path to document to translate
-            target_language: Target language (defaults to config)
             source_language: Source language (None for auto-detect)
-            
+
         Returns:
             DocumentTranslationResult with translation status
         """
@@ -497,8 +495,6 @@ class DocumentTranslationService:
                 status=TranslationStatus.FAILED,
                 error_message="Document translator not configured"
             )
-
-        target_lang = target_language or self.config.target_language
 
         return await self._translate_document_via_blob_storage(
             source_file_path=file_path,
@@ -519,11 +515,11 @@ def create_document_translation_service(blob_storage_service=None,
                                         config: DocumentTranslationConfig = None) -> DocumentTranslationService:
     """
     Factory function to create DocumentTranslationService with dependency injection
-    
+
     Args:
         blob_storage_service: Azure Blob Storage service
         config: Translation configuration
-        
+
     Returns:
         Configured DocumentTranslationService instance
     """

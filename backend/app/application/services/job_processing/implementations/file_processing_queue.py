@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 class FileProcessingQueue(IProcessingQueue):
     """
     File-based processing queue implementation.
-    
+
     Single Responsibility: Manage job queues using file system storage.
     No dependencies on Redis, job management, or caching.
     """
@@ -28,7 +28,7 @@ class FileProcessingQueue(IProcessingQueue):
     def __init__(self, base_dir: str = None):
         """
         Initialize file processing queue.
-        
+
         Args:
             base_dir: Base directory for queue files (optional, will use temp if not provided)
         """
@@ -51,7 +51,7 @@ class FileProcessingQueue(IProcessingQueue):
     def enqueue(self, job: ProcessingJob) -> None:
         """
         Add job to processing queue.
-        
+
         Args:
             job: Job to queue
         """
@@ -76,7 +76,7 @@ class FileProcessingQueue(IProcessingQueue):
     def dequeue(self) -> Optional[ProcessingJob]:
         """
         Get next job from queue (FIFO).
-        
+
         Returns:
             Next job or None if queue is empty
         """
@@ -110,7 +110,7 @@ class FileProcessingQueue(IProcessingQueue):
     def add_to_dead_letter_queue(self, job: ProcessingJob, error: str) -> None:
         """
         Add failed job to dead letter queue.
-        
+
         Args:
             job: Failed job
             error: Error description
@@ -149,7 +149,7 @@ class FileProcessingQueue(IProcessingQueue):
     def get_queue_size(self) -> int:
         """
         Get current queue size.
-        
+
         Returns:
             Number of jobs in queue
         """
@@ -163,7 +163,7 @@ class FileProcessingQueue(IProcessingQueue):
     def get_dead_letter_queue_size(self) -> int:
         """
         Get dead letter queue size.
-        
+
         Returns:
             Number of jobs in dead letter queue
         """
@@ -177,7 +177,7 @@ class FileProcessingQueue(IProcessingQueue):
     def get_processing_queue_size(self) -> int:
         """
         Get currently processing queue size.
-        
+
         Returns:
             Number of jobs currently being processed
         """
@@ -191,7 +191,7 @@ class FileProcessingQueue(IProcessingQueue):
     def complete_job(self, job: ProcessingJob) -> None:
         """
         Mark job as completed and remove from processing queue.
-        
+
         Args:
             job: Completed job
         """
@@ -219,7 +219,7 @@ class FileProcessingQueue(IProcessingQueue):
     def requeue_job(self, job: ProcessingJob) -> None:
         """
         Requeue a job for retry.
-        
+
         Args:
             job: Job to requeue
         """
@@ -248,7 +248,7 @@ class FileProcessingQueue(IProcessingQueue):
     def get_queue_statistics(self) -> dict:
         """
         Get queue statistics.
-        
+
         Returns:
             Dictionary with queue statistics
         """
@@ -269,7 +269,7 @@ class FileProcessingQueue(IProcessingQueue):
     def list_dead_letter_jobs(self) -> List[ProcessingJob]:
         """
         List all jobs in dead letter queue.
-        
+
         Returns:
             List of failed jobs
         """
@@ -299,7 +299,7 @@ class FileProcessingQueue(IProcessingQueue):
     def clear_dead_letter_queue(self) -> int:
         """
         Clear all jobs from dead letter queue.
-        
+
         Returns:
             Number of jobs cleared
         """

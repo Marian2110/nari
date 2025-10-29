@@ -12,7 +12,7 @@ class OpenAIService:
     def __init__(self, llm_service: ILLMService = None):
         """
         Initialize adapter with an LLM service.
-        
+
         Args:
             llm_service: LLM service implementation (defaults to AzureOpenAILLMService)
         """
@@ -22,12 +22,12 @@ class OpenAIService:
     async def instance_stream_chat_completion(self, messages, max_tokens, temperature):
         """
         Instance method for streaming chat completion using injected service.
-        
+
         Args:
-            messages: List of message objects in OpenAI format  
+            messages: List of message objects in OpenAI format
             max_tokens: Maximum number of tokens to generate
             temperature: Controls randomness (0-1)
-            
+
         Returns:
             An async generator yielding completion chunks as they arrive
         """
@@ -59,11 +59,10 @@ class OpenAIService:
             logger.error(f"Error in instance streaming chat completion: {e}")
             raise
 
-
     def get_service_info(self) -> Dict[str, Any]:
         """
         Get information about the underlying LLM service.
-        
+
         Returns:
             Dictionary with service information
         """

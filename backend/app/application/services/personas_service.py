@@ -64,15 +64,15 @@ class PersonasService:
         parameters = {
             "elev": {  # Stale persona, frontend won't call "elev" anymore
                 "temperature": 0.7,
-                "max_tokens": 400
+                "max_tokens": 550  # Increased from 400
             },
             "profesor": {
                 "temperature": 0.3,
-                "max_tokens": 450
+                "max_tokens": 550  # Increased from 450
             },
             "parinte": {
                 "temperature": 0.3,
-                "max_tokens": 450
+                "max_tokens": 550  # Increased from 450
             }
         }
         return parameters.get(normalized_persona, parameters["elev"])

@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 class ExponentialBackoffRetryStrategy(IRetryStrategy):
     """
     Exponential backoff retry strategy implementation.
-    
+
     Single Responsibility: Determine retry logic with exponential backoff.
     No dependencies on job management, queues, or caching.
     """
@@ -30,7 +30,7 @@ class ExponentialBackoffRetryStrategy(IRetryStrategy):
                  retryable_exceptions: Dict[Type[Exception], bool] = None):
         """
         Initialize exponential backoff retry strategy.
-        
+
         Args:
             base_delay: Base delay in seconds for first retry
             max_delay: Maximum delay in seconds
@@ -48,7 +48,7 @@ class ExponentialBackoffRetryStrategy(IRetryStrategy):
             # Network/API related errors - retryable
             ConnectionError: True,
             TimeoutError: True,
-            # File system errors - retryable  
+            # File system errors - retryable
             FileNotFoundError: False,  # File issues usually not retryable
             PermissionError: False,  # Permission issues need manual intervention
             # Generic errors - retryable with limits
@@ -56,16 +56,16 @@ class ExponentialBackoffRetryStrategy(IRetryStrategy):
         }
 
         logger.debug(f"ExponentialBackoffRetryStrategy initialized "
-                    f"(base_delay: {base_delay}s, max_delay: {max_delay}s, exponential_base: {exponential_base})")
+                     f"(base_delay: {base_delay}s, max_delay: {max_delay}s, exponential_base: {exponential_base})")
 
     def should_retry(self, job: ProcessingJob, error: Exception) -> bool:
         """
         Determine if job should be retried.
-        
+
         Args:
             job: Failed job
             error: Exception that caused failure
-            
+
         Returns:
             True if job should be retried
         """
@@ -118,10 +118,10 @@ class ExponentialBackoffRetryStrategy(IRetryStrategy):
     def get_retry_delay(self, job: ProcessingJob) -> float:
         """
         Get delay before retry using exponential backoff.
-        
+
         Args:
             job: Job to retry
-            
+
         Returns:
             Delay in seconds
         """
@@ -148,10 +148,10 @@ class ExponentialBackoffRetryStrategy(IRetryStrategy):
     def increment_retry_count(self, job: ProcessingJob) -> ProcessingJob:
         """
         Increment retry count for job.
-        
+
         Args:
             job: Job to increment retry count
-            
+
         Returns:
             Updated job
         """
@@ -170,11 +170,11 @@ class ExponentialBackoffRetryStrategy(IRetryStrategy):
     def _is_error_retryable(self, error_type: Type[Exception], error: Exception) -> bool:
         """
         Determine if an error type is retryable based on configuration.
-        
+
         Args:
             error_type: Type of the exception
             error: The actual exception instance
-            
+
         Returns:
             True if error is retryable
         """
@@ -198,10 +198,10 @@ class ExponentialBackoffRetryStrategy(IRetryStrategy):
     def get_retry_statistics(self, jobs: list) -> Dict[str, any]:
         """
         Get retry statistics for a list of jobs.
-        
+
         Args:
             jobs: List of processing jobs
-            
+
         Returns:
             Dictionary with retry statistics
         """
@@ -250,10 +250,10 @@ class ExponentialBackoffRetryStrategy(IRetryStrategy):
                                    jitter: bool = None) -> None:
         """
         Update retry configuration.
-        
+
         Args:
             base_delay: New base delay in seconds
-            max_delay: New maximum delay in seconds  
+            max_delay: New maximum delay in seconds
             exponential_base: New exponential base
             jitter: New jitter setting
         """
@@ -290,7 +290,7 @@ class ExponentialBackoffRetryStrategy(IRetryStrategy):
     def add_retryable_exception(self, exception_type: Type[Exception], is_retryable: bool) -> None:
         """
         Add or update retryable exception configuration.
-        
+
         Args:
             exception_type: Exception type to configure
             is_retryable: Whether this exception type should be retried

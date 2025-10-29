@@ -4,7 +4,7 @@ Configuration settings for the application
 import os
 
 from dotenv import load_dotenv
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 # Load environment variables from .env file
 load_dotenv()
@@ -74,8 +74,10 @@ class Settings(BaseModel):
     REDIS_DB: int = int(os.getenv("REDIS_DB", "0"))
     CACHE_TTL_SECONDS: int = int(os.getenv("CACHE_TTL_SECONDS", str(7 * 24 * 3600)))  # 7 days default
 
-    class Config:
-        env_file = ".env"
+    # Job processing settings
+    JOBS_DATA_DIR: str = "/tmp/narada_jobs"
+
+    model_config = ConfigDict()
 
 
 settings = Settings()

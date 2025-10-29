@@ -5,23 +5,20 @@ Handles all document types with advanced layout analysis, intelligent chunking, 
 
 import logging
 import os
-import tempfile
-from datetime import datetime, timedelta
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
-from azure.storage.blob import BlobServiceClient, generate_blob_sas, BlobSasPermissions
 from docling.chunking import HybridChunker
 from docling.datamodel.accelerator_options import AcceleratorOptions, AcceleratorDevice
 from docling.datamodel.base_models import InputFormat
 from docling.datamodel.pipeline_options import PdfPipelineOptions
 from docling.document_converter import DocumentConverter
 from docling.document_converter import PdfFormatOption
-from langchain_core.embeddings import Embeddings
-from openai import AzureOpenAI
 
 from app.core.config import settings
 from app.infrastructure.database.postgres_vector_service import PostgresVectorStore
+from app.infrastructure.llm.azure_embeddings import AzureOpenAIEmbeddingsCustom
+from app.infrastructure.storage.blob_storage_manager import BlobStorageManager, BlobStorageError
 
 logger = logging.getLogger(__name__)
 
@@ -36,18 +33,13 @@ class DocumentProcessingError(Exception):
     pass
 
 
-class BlobStorageError(DocumentProcessingError):
-    """Exception for blob storage related errors"""
-    pass
-
-
 class DocumentProcessingService:
     """
     Clean, unified document processing service powered by Docling.
-    
+
     Handles all document types (PDF, DOCX, XLSX, PPTX, etc.) with:
     - Advanced layout understanding
-    - Table structure preservation  
+    - Table structure preservation
     - Mathematical formula detection
     - Intelligent chunking
     - Azure OpenAI embeddings integration
@@ -138,13 +130,13 @@ class DocumentProcessingService:
 
     def process_document(self, file_path: str) -> List[Dict[str, Any]]:
         """
-        Process any supported document type using Docling.
-        
+        Process any supported document type using Docling (convert → chunk → enrich metadata).
+
         Args:
-            file_path: Path to the document file
-            
+            file_path: path to local file
+
         Returns:
-            List of intelligent chunks with enhanced metadata
+            List of chunk dicts: {page_content: str, metadata: dict}
         """
         file_path = Path(file_path)
 
@@ -332,10 +324,10 @@ class DocumentProcessingService:
     def add_document_to_vector_store(self, file_path: str) -> Dict[str, Any]:
         """
         Process document and add to vector store in one operation.
-        
+
         Args:
             file_path: Path to the document
-            
+
         Returns:
             Processing statistics
         """
@@ -385,12 +377,12 @@ class DocumentProcessingService:
         Dict[str, Any]]:
         """
         Enhanced semantic search with filtering capabilities.
-        
+
         Args:
             query: Search query
             k: Number of results
             filter_content_type: Filter by content type (text, table, formula, etc.)
-            
+
         Returns:
             Enhanced search results
         """
@@ -756,11 +748,11 @@ class DocumentProcessingService:
 
     def upload_blob(self, file_path: str, blob_name: str = None) -> bool:
         """Upload a file to blob storage (compatibility method)
-        
+
         Args:
             file_path: Path to the file to upload
             blob_name: Name for the blob (defaults to filename)
-            
+
         Returns:
             True if successful, False otherwise
         """
@@ -799,10 +791,10 @@ class DocumentProcessingService:
 
     def delete_blob(self, blob_name: str) -> bool:
         """Delete a blob from storage (compatibility method)
-        
+
         Args:
             blob_name: Name of the blob to delete
-            
+
         Returns:
             True if successful, False otherwise
         """
@@ -857,397 +849,6 @@ class DocumentProcessingService:
             settings.AZURE_STORAGE_CONNECTION_STRING,
             settings.AZURE_STORAGE_CONTAINER_NAME
         )
-
-
-# ==================== HELPER CLASSES ====================
-
-class AzureOpenAIEmbeddingsCustom(Embeddings):
-    """Custom Azure OpenAI Embeddings class that uses the new Azure OpenAI client"""
-
-    def __init__(self,
-                 deployment: str,
-                 endpoint: str,
-                 api_key: str,
-                 api_version: str,
-                 dimensions: int = 1536):
-        """Initialize the Azure OpenAI Embeddings
-
-        Args:
-            deployment: The deployment name for the embeddings model
-            endpoint: The Azure OpenAI endpoint
-            api_key: The Azure OpenAI API key
-            api_version: The Azure OpenAI API version
-            dimensions: The dimensions of the embeddings
-        """
-        self.deployment = deployment
-        self.dimensions = dimensions
-        self.client = AzureOpenAI(
-            api_version=api_version,
-            azure_endpoint=endpoint,
-            api_key=api_key
-        )
-
-    def embed_documents(self, texts: List[str]) -> List[List[float]]:
-        """Embed documents using the Azure OpenAI API with intelligent batching
-
-        Args:
-            texts: List of texts to embed
-
-        Returns:
-            List of embeddings
-        """
-
-        try:
-            logger.info(f"Attempting to embed {len(texts)} texts with intelligent batching")
-
-            # Filter and validate texts
-            valid_texts = [text.strip() for text in texts if text.strip()]
-            if not valid_texts:
-                logger.warning("No valid texts to embed")
-                return []
-
-            logger.info(f"Filtered to {len(valid_texts)} valid texts")
-
-            # Process texts in batches
-            return self._process_embedding_batches(valid_texts)
-
-        except Exception as e:
-            logger.error(f"Error in batch embedding processing: {e}")
-            raise
-
-    def _process_embedding_batches(self, valid_texts: List[str]) -> List[List[float]]:
-        """Process texts in batches to respect rate limits"""
-        import time
-
-        batch_size = 100
-        delay_between_batches = 5.0
-        all_embeddings = []
-        total_batches = (len(valid_texts) + batch_size - 1) // batch_size
-
-        logger.info(f"Processing {len(valid_texts)} texts in {total_batches} batches of {batch_size}")
-
-        for i in range(0, len(valid_texts), batch_size):
-            batch_num = (i // batch_size) + 1
-            batch_texts = valid_texts[i:i + batch_size]
-
-            # Add delay between batches
-            if i > 0:
-                logger.info(f"Waiting {delay_between_batches}s between batches to respect rate limits...")
-                time.sleep(delay_between_batches)
-
-            batch_embeddings = self._process_single_batch(batch_texts, batch_num, total_batches)
-            all_embeddings.extend(batch_embeddings)
-
-        logger.info(f"Successfully generated {len(all_embeddings)} embeddings across {total_batches} batches")
-        return all_embeddings
-
-    def _process_single_batch(self, batch_texts: List[str], batch_num: int, total_batches: int) -> List[List[float]]:
-        """Process a single batch of texts with retry logic"""
-
-        logger.info(f"Processing batch {batch_num}/{total_batches} ({len(batch_texts)} texts)")
-
-        try:
-            response = self.client.embeddings.create(
-                input=batch_texts,
-                model=self.deployment
-            )
-            batch_embeddings = [item.embedding for item in response.data]
-            logger.info(f"Batch {batch_num}/{total_batches} completed ({len(batch_embeddings)} embeddings)")
-            return batch_embeddings
-
-        except Exception as batch_error:
-            logger.error(f"Batch {batch_num} failed: {batch_error}")
-            return self._retry_batch_on_rate_limit(batch_texts, batch_num, batch_error)
-
-    def _retry_batch_on_rate_limit(self, batch_texts: List[str], batch_num: int, batch_error: Exception) -> List[
-        List[float]]:
-        """Retry a batch if it failed due to rate limiting"""
-        import time
-
-        if "429" in str(batch_error) or "rate" in str(batch_error).lower():
-            logger.warning(f"Rate limited on batch {batch_num}, waiting 30s and retrying...")
-            time.sleep(30)
-            try:
-                response = self.client.embeddings.create(
-                    input=batch_texts,
-                    model=self.deployment
-                )
-                batch_embeddings = [item.embedding for item in response.data]
-                logger.info(f"Batch {batch_num} retry succeeded")
-                return batch_embeddings
-            except Exception as retry_error:
-                logger.error(f"Batch {batch_num} retry failed: {retry_error}")
-                raise retry_error
-        else:
-            raise batch_error
-
-    def embed_query(self, text: str) -> List[float]:
-        """Embed a query using the Azure OpenAI API
-
-        Args:
-            text: Text to embed
-
-        Returns:
-            Embedding
-        """
-        try:
-            response = self.client.embeddings.create(
-                input=[text],
-                model=self.deployment
-            )
-            return response.data[0].embedding
-        except Exception as e:
-            logger.error(f"Error embedding query: {e}")
-            raise
-
-
-class BlobStorageManager:
-    """Manager for Azure Blob Storage operations"""
-
-    def __init__(self, connection_string: str, container_name: str):
-        self.container_name = container_name
-        self.blob_service_client = None
-
-        if connection_string:
-            try:
-                self.blob_service_client = BlobServiceClient.from_connection_string(connection_string)
-                logger.info("Successfully connected to Azure Blob Storage")
-            except Exception as e:
-                logger.error(f"Failed to connect to Azure Blob Storage: {e}")
-
-    def is_available(self) -> bool:
-        """Check if blob storage is available"""
-        return self.blob_service_client is not None
-
-    def list_blobs(self, prefix: str = None) -> List[Dict[str, Any]]:
-        """List all blobs in the container"""
-        if not self.is_available():
-            logger.error(AZURE_BLOB_CLIENT_NOT_INITIALIZED)
-            return []
-
-        try:
-            container_client = self.blob_service_client.get_container_client(self.container_name)
-
-            blob_list = []
-            for blob in container_client.list_blobs(name_starts_with=prefix):
-                blob_list.append({
-                    "name": blob.name,
-                    "size": blob.size,
-                    "last_modified": blob.last_modified,
-                    "content_type": blob.content_settings.content_type
-                })
-
-            return blob_list
-
-        except Exception as e:
-            logger.error(f"Error listing blobs: {e}")
-            return []
-
-    def upload_blob(self, file_path: str, blob_name: str = None) -> bool:
-        """Upload a file to blob storage
-        
-        Args:
-            file_path: Path to the file to upload
-            blob_name: Name for the blob (defaults to filename)
-            
-        Returns:
-            True if successful, False otherwise
-        """
-        if not self.is_available():
-            logger.error(AZURE_BLOB_CLIENT_NOT_INITIALIZED)
-            return False
-
-        file_path = Path(file_path)
-        if not file_path.exists():
-            logger.error(f"File does not exist: {file_path}")
-            return False
-
-        # Use filename as blob name if not provided
-        if blob_name is None:
-            blob_name = file_path.name
-
-        try:
-            blob_client = self.blob_service_client.get_blob_client(
-                container=self.container_name,
-                blob=blob_name
-            )
-
-            with open(file_path, "rb") as data:
-                blob_client.upload_blob(data, overwrite=True)
-
-            logger.info(f"Successfully uploaded {file_path.name} to blob storage as '{blob_name}'")
-            return True
-
-        except Exception as e:
-            logger.error(f"Failed to upload {file_path.name} to blob storage: {e}")
-            return False
-
-    def download_to_temp(self, blob_name: str) -> str:
-        """Download a blob to a temporary file"""
-        if not self.is_available():
-            raise BlobStorageError(AZURE_BLOB_CLIENT_NOT_INITIALIZED)
-
-        try:
-            blob_client = self.blob_service_client.get_blob_client(
-                container=self.container_name,
-                blob=blob_name
-            )
-
-            tmp_dir = tempfile.gettempdir()
-            tmp_path = os.path.join(tmp_dir, blob_name)
-
-            # Create intermediate directories if needed
-            os.makedirs(os.path.dirname(tmp_path), exist_ok=True)
-
-            with open(tmp_path, "wb") as file:
-                download_stream = blob_client.download_blob()
-                file.write(download_stream.readall())
-
-            logger.info(f"Downloaded blob {blob_name} to {tmp_path}")
-            return tmp_path
-
-        except Exception as e:
-            logger.error(f"Error downloading blob {blob_name}: {e}")
-            raise
-
-    def download_blob_to_file(self, blob_name: str, file_path: str) -> bool:
-        """Download a blob to a specific file path
-        
-        Args:
-            blob_name: Name of the blob to download
-            file_path: Local file path where to save the blob
-            
-        Returns:
-            True if successful, False otherwise
-        """
-        if not self.is_available():
-            logger.error(AZURE_BLOB_CLIENT_NOT_INITIALIZED)
-            return False
-
-        try:
-            blob_client = self.blob_service_client.get_blob_client(
-                container=self.container_name,
-                blob=blob_name
-            )
-
-            # Create intermediate directories if needed
-            os.makedirs(os.path.dirname(file_path), exist_ok=True)
-
-            with open(file_path, "wb") as file:
-                download_stream = blob_client.download_blob()
-                file.write(download_stream.readall())
-
-            logger.info(f"Downloaded blob {blob_name} to {file_path}")
-            return True
-
-        except Exception as e:
-            logger.error(f"Error downloading blob {blob_name} to {file_path}: {e}")
-            return False
-
-    def delete_blob(self, blob_name: str) -> bool:
-        """Delete a blob from storage
-        
-        Args:
-            blob_name: Name of the blob to delete
-            
-        Returns:
-            True if successful, False otherwise
-        """
-        if not self.is_available():
-            logger.error(AZURE_BLOB_CLIENT_NOT_INITIALIZED)
-            return False
-
-        try:
-            blob_client = self.blob_service_client.get_blob_client(
-                container=self.container_name,
-                blob=blob_name
-            )
-
-            blob_client.delete_blob()
-            logger.info(f"Successfully deleted blob '{blob_name}'")
-            return True
-
-        except Exception as e:
-            # Check if it's a "blob not found" error and log as debug instead of error
-            error_str = str(e).lower()
-            if "blobnotfound" in error_str or "does not exist" in error_str:
-                logger.debug(f"Blob '{blob_name}' not found for deletion (already deleted or never existed)")
-            else:
-                logger.error(f"Failed to delete blob '{blob_name}': {e}")
-            return False
-
-    def generate_sas_url(self, blob_name: str, permissions: str = "r", expiry_hours: int = 24) -> str:
-        """Generate SAS URL for blob access
-        
-        Args:
-            blob_name: Name of the blob
-            permissions: Permissions string (r=read, w=write, l=list)
-            expiry_hours: Hours until the SAS token expires
-            
-        Returns:
-            SAS URL for the blob
-        """
-        if not self.is_available():
-            raise BlobStorageError(AZURE_BLOB_CLIENT_NOT_INITIALIZED)
-
-        try:
-            # Parse permissions string to BlobSasPermissions using from_string method
-            # This is more reliable than manual assignment
-            sas_permissions = BlobSasPermissions.from_string(permissions)
-
-            # Generate SAS token
-            expiry = datetime.utcnow() + timedelta(hours=expiry_hours)
-
-            # Extract account key from connection string
-            account_key = self._extract_account_key()
-            if not account_key:
-                raise ValueError("Could not extract account key from connection string")
-
-            sas_token = generate_blob_sas(
-                account_name=self.blob_service_client.account_name,
-                container_name=self.container_name,
-                blob_name=blob_name,
-                account_key=account_key,
-                permission=sas_permissions,
-                expiry=expiry,
-                start=datetime.utcnow() - timedelta(minutes=5),  # Start 5 minutes ago to account for clock skew
-                version="2019-12-12",  # Use same version as Microsoft docs example
-                protocol="https"  # Ensure HTTPS only
-            )
-
-            # Construct full URL (ensure no double slashes)
-            base_url = self.blob_service_client.url.rstrip('/')
-            blob_url = f"{base_url}/{self.container_name}/{blob_name}?{sas_token}"
-
-            logger.debug(f"Generated SAS URL for blob {blob_name} with permissions '{permissions}'")
-            return blob_url
-
-        except Exception as e:
-            logger.error(f"Failed to generate SAS URL for blob {blob_name}: {e}")
-            raise
-
-    def _extract_account_key(self) -> str:
-        """Extract account key from connection string"""
-        try:
-            # Access the credential from the blob service client
-            credential = self.blob_service_client.credential
-            if hasattr(credential, 'account_key'):
-                return credential.account_key
-            else:
-                # Try to extract from connection string in settings
-                conn_str = settings.AZURE_STORAGE_CONNECTION_STRING
-                if "AccountKey=" in conn_str:
-                    key_start = conn_str.find("AccountKey=") + len("AccountKey=")
-                    key_end = conn_str.find(";", key_start)
-                    if key_end == -1:
-                        key_end = len(conn_str)
-                    return conn_str[key_start:key_end]
-
-            raise ValueError("Account key not found in credential or connection string")
-
-        except Exception as e:
-            logger.error(f"Failed to extract account key: {e}")
-            raise
 
 
 # Factory function for easy instantiation

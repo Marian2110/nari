@@ -1,58 +1,60 @@
 import asyncio
 import hashlib
-import logging
 import json
+import logging
 import time
 from typing import Optional
+
 from app.infrastructure.moderation.azure_content_safety import AzureContentSafetyService, ContentSafetyResult
 
 logger = logging.getLogger(__name__)
+
 
 class InputModerationService:
     """
     Input moderation service using Azure AI Content Safety with optimized caching and threading
     """
-    
+
     def __init__(self, timeout_seconds: float = None, redis_client=None):
         self.content_safety = AzureContentSafetyService()
         self.timeout = timeout_seconds or 2.0  # Reduced from 3.0s to 2.0s for speed
         self.redis_client = redis_client
         self.cache_ttl = 7200  # Increased from 1 hour to 2 hours
-        
+
         # Cache statistics
         self.cache_hits = 0
         self.cache_misses = 0
         self.api_calls = 0
-        
+
         logger.info("Input Moderation Service V2 initialized with Azure Content Safety")
-    
-    
-    
+
     def _get_cache_key(self, message: str) -> str:
         """Generate enhanced cache key for message with content hash"""
         # Normalize message for better cache hits
         normalized = ' '.join(message.strip().lower().split())
-        
+
         # Use full content hash for better cache discrimination
         content_hash = hashlib.sha256(normalized.encode()).hexdigest()
-        
+
         # Include message length to avoid hash collisions
         return f"moderation_v3:{content_hash}:{len(normalized)}"
-    
+
     async def _get_cached_result(self, cache_key: str) -> Optional[ContentSafetyResult]:
         """Get cached moderation result with optimized retrieval"""
         if not self.redis_client:
             return None
-            
+
         try:
             start_time = time.time()
             cached_data = await asyncio.to_thread(self.redis_client.get, cache_key)
             cache_time = time.time() - start_time
-            
+
             if cached_data:
                 data = json.loads(cached_data)
                 self.cache_hits += 1
-                logger.debug(f"Moderation cache hit (took {cache_time:.3f}s) for key: {cache_key[:16]}... (stats: {self.cache_hits} hits, {self.cache_misses} misses)")
+                logger.debug(
+                    f"Moderation cache hit (took {cache_time:.3f}s) for key: {cache_key[:16]}... "
+                    f"(stats: {self.cache_hits} hits, {self.cache_misses} misses)")
                 return ContentSafetyResult(
                     is_allowed=data['is_allowed'],
                     reason=data['reason'],
@@ -63,16 +65,18 @@ class InputModerationService:
                 )
             else:
                 self.cache_misses += 1
-                logger.debug(f"Moderation cache miss (took {cache_time:.3f}s) for key: {cache_key[:16]}... (stats: {self.cache_hits} hits, {self.cache_misses} misses)")
+                logger.debug(
+                    f"Moderation cache miss (took {cache_time:.3f}s) for key: {cache_key[:16]}... "
+                    f"(stats: {self.cache_hits} hits, {self.cache_misses} misses)")
         except Exception as e:
             logger.warning(f"Cache read error: {e}")
         return None
-    
+
     async def _cache_result(self, cache_key: str, result: ContentSafetyResult):
         """Cache moderation result"""
         if not self.redis_client:
             return
-            
+
         try:
             data = {
                 'is_allowed': result.is_allowed,
@@ -83,9 +87,9 @@ class InputModerationService:
                 'severity_levels': result.severity_levels
             }
             await asyncio.to_thread(
-                self.redis_client.setex, 
-                cache_key, 
-                self.cache_ttl, 
+                self.redis_client.setex,
+                cache_key,
+                self.cache_ttl,
                 json.dumps(data)
             )
             logger.debug(f"Cached moderation result for key: {cache_key[:16]}...")
@@ -102,25 +106,25 @@ class InputModerationService:
                 reason="Mesajul nu poate fi gol",
                 confidence=1.0
             )
-        
+
         if len(message) > 10000:  # Azure Content Safety limit
             return ContentSafetyResult(
                 is_allowed=False,
                 reason="Mesajul este prea lung. Te rog să-l scurtezi.",
                 confidence=1.0
             )
-        
+
         # Check cache first
         cache_key = self._get_cache_key(message)
         cached_result = await self._get_cached_result(cache_key)
         if cached_result:
             return cached_result
-        
+
         try:
             # Direct async call - avoid ThreadPoolExecutor overhead
             start_time = time.time()
             self.api_calls += 1
-            
+
             # Call Azure Content Safety directly with timeout
             moderation_result = await asyncio.wait_for(
                 self.content_safety.moderate_content_async(message),
@@ -132,11 +136,14 @@ class InputModerationService:
             await self._cache_result(cache_key, moderation_result)
 
             # Enhanced diagnostic logging with cache stats
-            cache_rate = (self.cache_hits / (self.cache_hits + self.cache_misses)) * 100 if (self.cache_hits + self.cache_misses) > 0 else 0
-            logger.info(f"Moderation API call completed in {api_time:.3f}s (timeout: {self.timeout}s, cache rate: {cache_rate:.1f}%, API calls: {self.api_calls})")
+            total_checks = self.cache_hits + self.cache_misses
+            cache_rate = (self.cache_hits / total_checks) * 100 if total_checks > 0 else 0
+            logger.info(
+                f"Moderation API call completed in {api_time:.3f}s (timeout: {self.timeout}s, "
+                f"cache rate: {cache_rate:.1f}%, API calls: {self.api_calls})")
             if getattr(moderation_result, 'severity_levels', None):
                 logger.debug(
-                    "Moderation decision detail: allowed=%s reason='%s' severities=%s", 
+                    "Moderation decision detail: allowed=%s reason='%s' severities=%s",
                     moderation_result.is_allowed,
                     moderation_result.reason,
                     moderation_result.severity_levels
@@ -147,7 +154,7 @@ class InputModerationService:
             if not moderation_result.is_allowed:
                 logger.warning(f"Content blocked: {moderation_result.reason}")
             return moderation_result
-            
+
         except asyncio.TimeoutError:
             logger.warning(f"Content Safety timeout after {self.timeout}s")
             # In case of timeout, allow content but warn (graceful degradation)

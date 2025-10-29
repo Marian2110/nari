@@ -23,15 +23,29 @@ from starlette.middleware.base import BaseHTTPMiddleware
 import uuid
 from app.core.logging import set_request_context, reset_request_context
 from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
 
 from app.core.config import settings
-from app.api.v1.endpoints import chat, health, documents
-from app.api.v2.endpoints import chat_v2
+from app.api.endpoints import chat, health, documents
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup: nothing required now
+    yield
+    # Shutdown: stop background tasks gracefully
+    import logging
+    from app.api.endpoints.managers.cleanup_manager import stop_auto_cleanup_task
+    logging.info("Application shutdown initiated - stopping background tasks...")
+    stop_auto_cleanup_task()
+    logging.info("Background tasks stopped successfully")
+
 
 app = FastAPI(
     title="Narada Chatbot API",
     description="API for Narada Chatbot ",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
 # Configure CORS
@@ -43,12 +57,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
-
 # Reduce noisy third-party loggers in production (keep detail when DEBUG=True)
 if not settings.DEBUG:
     for noisy in [
@@ -58,6 +66,7 @@ if not settings.DEBUG:
         "httpx",
     ]:
         logging.getLogger(noisy).setLevel(logging.WARNING)
+
 
 # Correlation / Session ID Middleware
 class CorrelationMiddleware(BaseHTTPMiddleware):
@@ -79,25 +88,15 @@ class CorrelationMiddleware(BaseHTTPMiddleware):
         finally:
             reset_request_context(rid_token, sid_token)
 
+
 app.add_middleware(CorrelationMiddleware)
 
 # Include routers with versioned API
-app.include_router(chat.router, prefix=settings.API_PREFIX)
-app.include_router(chat_v2.router, prefix="/api/v2")
+# Chat endpoints are exposed under /api/v2 for backward compatibility with production frontend
+app.include_router(chat.router, prefix="/api/v2")
+# Health and documents remain under /api/v1 (settings.API_PREFIX)
 app.include_router(health.router, prefix=settings.API_PREFIX)
 app.include_router(documents.router, prefix=settings.API_PREFIX)
-
-
-# Shutdown event handler to properly stop background tasks
-@app.on_event("shutdown")
-async def shutdown_event():
-    """Handle application shutdown - stop background tasks gracefully"""
-    import logging
-    from app.api.v1.endpoints.documents import _stop_auto_cleanup_task
-
-    logging.info("Application shutdown initiated - stopping background tasks...")
-    _stop_auto_cleanup_task()
-    logging.info("Background tasks stopped successfully")
 
 
 @app.get("/")

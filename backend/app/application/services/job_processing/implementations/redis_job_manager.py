@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 class RedisJobManager(IJobManager):
     """
     Redis-based job manager implementation.
-    
+
     Single Responsibility: Manage processing jobs lifecycle using Redis storage.
     No dependencies on queues, caches, or retry logic.
     """
@@ -28,7 +28,7 @@ class RedisJobManager(IJobManager):
     def __init__(self, redis_cache=None):
         """
         Initialize Redis job manager.
-        
+
         Args:
             redis_cache: Redis cache service (optional, will create if not provided)
         """
@@ -41,10 +41,10 @@ class RedisJobManager(IJobManager):
     def create_job(self, file_path: str) -> ProcessingJob:
         """
         Create a new processing job.
-        
+
         Args:
             file_path: Path to the document file
-            
+
         Returns:
             Created processing job
         """
@@ -76,7 +76,7 @@ class RedisJobManager(IJobManager):
     def save_job(self, job: ProcessingJob) -> None:
         """
         Save job state to Redis.
-        
+
         Args:
             job: Processing job to save
         """
@@ -117,10 +117,10 @@ class RedisJobManager(IJobManager):
     def load_job(self, job_id: str) -> Optional[ProcessingJob]:
         """
         Load job by ID from Redis.
-        
+
         Args:
             job_id: Job identifier
-            
+
         Returns:
             Processing job or None if not found
         """
@@ -154,10 +154,10 @@ class RedisJobManager(IJobManager):
     def get_jobs_by_status(self, status: ProcessingStatus) -> List[ProcessingJob]:
         """
         Get all jobs with specific status.
-        
+
         Args:
             status: Job status to filter by
-            
+
         Returns:
             List of jobs with the status
         """
@@ -181,12 +181,12 @@ class RedisJobManager(IJobManager):
     def update_job_status(self, job_id: str, new_status: ProcessingStatus, error_message: str = None) -> bool:
         """
         Update job status efficiently.
-        
+
         Args:
             job_id: Job identifier
             new_status: New job status
             error_message: Optional error message
-            
+
         Returns:
             True if update successful
         """
@@ -221,7 +221,7 @@ class RedisJobManager(IJobManager):
     def get_job_statistics(self) -> dict:
         """
         Get job management statistics.
-        
+
         Returns:
             Dictionary with job statistics
         """
@@ -247,10 +247,10 @@ class RedisJobManager(IJobManager):
     def cleanup_completed_jobs(self, older_than_hours: int = 24) -> int:
         """
         Clean up completed jobs older than specified hours.
-        
+
         Args:
             older_than_hours: Remove jobs completed more than this many hours ago
-            
+
         Returns:
             Number of jobs cleaned up
         """
@@ -288,19 +288,22 @@ class RedisJobManager(IJobManager):
 
     def _generate_file_hash(self, file_path: Path) -> str:
         """
-        Generate a hash for the file to use as cache key.
-        
+        Generate a content-based hash for the file to use as cache key.
+        Stable across re-uploads of the same content.
+
         Args:
             file_path: Path to the file
-            
+
         Returns:
-            File hash string
+            File hash string (first 16 hex chars of SHA256)
         """
         try:
-            stat = file_path.stat()
-            hash_input = f"{file_path.name}_{stat.st_size}_{stat.st_mtime}"
-            return hashlib.sha256(hash_input.encode()).hexdigest()[:16]
+            sha256 = hashlib.sha256()
+            with open(file_path, 'rb') as f:
+                for chunk in iter(lambda: f.read(8192), b''):
+                    sha256.update(chunk)
+            return sha256.hexdigest()[:16]
         except Exception as e:
-            logger.warning(f"Failed to generate file hash for {file_path}: {e}")
-            # Fallback to filename hash
+            logger.warning(f"Failed to generate content hash for {file_path}: {e}")
+            # Fallback to filename-based hash
             return hashlib.sha256(str(file_path).encode()).hexdigest()[:16]

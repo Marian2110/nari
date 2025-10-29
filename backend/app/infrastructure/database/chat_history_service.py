@@ -99,11 +99,53 @@ class ChatHistoryService:
         """Get all chat sessions ordered by last update"""
         return (
             self.db.query(ChatSession)
-            .filter(ChatSession.is_active == True)
+            .filter(ChatSession.is_active.is_(True))
             .order_by(desc(ChatSession.updated_at))
             .limit(limit)
             .all()
         )
+
+    def get_user_sessions_with_counts(self, limit: int = 50) -> List[Dict[str, Any]]:
+        """Get all chat sessions with message counts in a single optimized query"""
+        from sqlalchemy import func
+
+        # Single query with LEFT JOIN and GROUP BY to get message counts
+        results = (
+            self.db.query(
+                ChatSession.session_id,
+                ChatSession.title,
+                ChatSession.persona,
+                ChatSession.created_at,
+                ChatSession.updated_at,
+                func.count(ChatMessage.id).label('message_count')
+            )
+            .outerjoin(ChatMessage, ChatSession.session_id == ChatMessage.session_id)
+            .filter(ChatSession.is_active.is_(True))
+            .group_by(
+                ChatSession.session_id,
+                ChatSession.title,
+                ChatSession.persona,
+                ChatSession.created_at,
+                ChatSession.updated_at
+            )
+            .order_by(desc(ChatSession.updated_at))
+            .limit(limit)
+            .all()
+        )
+
+        # Convert to list of dicts
+        sessions = []
+        for row in results:
+            sessions.append({
+                "session_id": row.session_id,
+                "title": row.title,
+                "persona": row.persona,
+                "created_at": row.created_at.isoformat(),
+                "updated_at": row.updated_at.isoformat(),
+                "message_count": row.message_count
+            })
+
+        return sessions
 
     def delete_session(self, session_id: str) -> bool:
         """Soft delete a session"""
@@ -135,7 +177,9 @@ class ChatHistoryService:
             "message_count": message_count
         }
 
-    def format_messages_for_api(self, messages: List[ChatMessage], include_sources: bool = True) -> List[Dict[str, Any]]:
+    def format_messages_for_api(
+            self, messages: List[ChatMessage], include_sources: bool = True
+    ) -> List[Dict[str, Any]]:
         """Format messages for API response.
 
         Args:

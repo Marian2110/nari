@@ -28,7 +28,7 @@ class ResilientDocumentProcessor(IResilientDocumentProcessor):
                  document_service: IDocumentManagementService):
         """
         Initialize resilient processor with all dependencies injected.
-        
+
         Args:
             job_manager: Service for managing job lifecycle
             processing_cache: Service for caching chunks and embeddings
@@ -47,10 +47,10 @@ class ResilientDocumentProcessor(IResilientDocumentProcessor):
     def process_document_resilient(self, file_path: str) -> Dict[str, Any]:
         """
         Process document with full resilience features.
-        
+
         Args:
             file_path: Path to document file
-            
+
         Returns:
             Processing statistics
         """
@@ -81,7 +81,7 @@ class ResilientDocumentProcessor(IResilientDocumentProcessor):
 
                     # Add cached results to vector store
                     self.document_service.vector_store.add_documents(cached_chunks, cached_embeddings)
-                except ValueError as e:
+                except ValueError:
                     # Re-raise ValueError for duplicate detection
                     raise
                 except Exception as e:
@@ -109,11 +109,11 @@ class ResilientDocumentProcessor(IResilientDocumentProcessor):
     def _process_with_resilience(self, job: ProcessingJob, start_time: float) -> Dict[str, Any]:
         """
         Process job with full resilience (retry logic, queue management).
-        
+
         Args:
             job: Processing job
             start_time: Start time for statistics
-            
+
         Returns:
             Processing statistics
         """
@@ -145,12 +145,12 @@ class ResilientDocumentProcessor(IResilientDocumentProcessor):
     def _handle_processing_error(self, job: ProcessingJob, error: Exception, start_time: float) -> Dict[str, Any]:
         """
         Handle processing error with retry logic.
-        
+
         Args:
             job: Failed job
             error: Exception that occurred
             start_time: Start time for statistics
-            
+
         Returns:
             Processing statistics or error information
         """
@@ -208,10 +208,10 @@ class ResilientDocumentProcessor(IResilientDocumentProcessor):
     def get_processing_status(self, job_id: str) -> Optional[ProcessingStatus]:
         """
         Get processing status for job.
-        
+
         Args:
             job_id: Job identifier
-            
+
         Returns:
             Processing status or None if job not found
         """
@@ -225,7 +225,7 @@ class ResilientDocumentProcessor(IResilientDocumentProcessor):
     def retry_failed_jobs(self) -> Dict[str, Any]:
         """
         Retry all failed jobs that can be retried.
-        
+
         Returns:
             Retry statistics
         """
@@ -280,7 +280,7 @@ class ResilientDocumentProcessor(IResilientDocumentProcessor):
     def get_processing_statistics(self) -> Dict[str, Any]:
         """
         Get comprehensive processing statistics.
-        
+
         Returns:
             Processing statistics
         """
@@ -288,7 +288,7 @@ class ResilientDocumentProcessor(IResilientDocumentProcessor):
             # Get job statistics
             job_stats = self.job_manager.get_job_statistics()
 
-            # Get queue statistics  
+            # Get queue statistics
             queue_stats = self.processing_queue.get_queue_statistics()
 
             # Get cache statistics
@@ -320,16 +320,16 @@ class ResilientDocumentProcessor(IResilientDocumentProcessor):
             return {"error": str(e)}
 
     def _build_stats(self, job: ProcessingJob, start_time: float, cached: bool = False, base_stats: Dict = None) -> \
-    Dict[str, Any]:
+            Dict[str, Any]:
         """
         Build processing statistics.
-        
+
         Args:
             job: Processing job
             start_time: Start time
             cached: Whether result was cached
             base_stats: Base statistics from document service
-            
+
         Returns:
             Complete statistics
         """

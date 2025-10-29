@@ -19,7 +19,7 @@ def redis_cache(
 ) -> Callable:
     """
     Redis cache decorator that can be used to cache function results
-    
+
     Args:
         ttl: Time to live in seconds. Defaults to 1 hour.
         key_prefix: Prefix to add to cache keys
@@ -50,7 +50,7 @@ def redis_cache(
                 logger.debug(f"💫 Cache miss for {func.__name__}, computing...")
                 value = await func(*args, **kwargs)
 
-                # Store in cache
+                # Store in cache (Redis is sync, not async)
                 redis.setex(
                     name=cache_key,
                     time=ttl,

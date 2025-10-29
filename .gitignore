@@ -19,3 +19,7 @@ WARP.md
 backend/models/
 backend/data/
 backend/nscacert.pem
+backend/cache/
+.coverage
+coverage.xml
+data/

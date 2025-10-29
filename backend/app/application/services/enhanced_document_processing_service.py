@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 class EnhancedDocumentProcessingService:
     """
     Enhanced Document Processing Service that integrates translation
-    
+
     Workflow:
     1. Document Upload
     2. Language Detection (optional)
@@ -38,7 +38,7 @@ class EnhancedDocumentProcessingService:
                  language_detector=None):
         """
         Initialize Enhanced Document Processing Service
-        
+
         Args:
             base_document_service: Base DocumentProcessingService
             translation_service: DocumentTranslationService for pre-processing translation
@@ -53,10 +53,10 @@ class EnhancedDocumentProcessingService:
     async def process_document_with_translation(self, file_path: str) -> Dict[str, Any]:
         """
         Process document with optional translation before Docling processing
-        
+
         Args:
             file_path: Path to the document file
-            
+
         Returns:
             Processing statistics including translation information
         """
@@ -159,10 +159,10 @@ class EnhancedDocumentProcessingService:
     async def _detect_document_language(self, file_path: str) -> Optional[str]:
         """
         Detect document language using configured language detector
-        
+
         Args:
             file_path: Path to document
-            
+
         Returns:
             Detected language code or None
         """
@@ -190,14 +190,14 @@ class EnhancedDocumentProcessingService:
                               translated_file_path: Optional[str] = None) -> Dict[str, Any]:
         """
         Build comprehensive statistics including translation information
-        
+
         Args:
             processing_stats: Statistics from base document processing
             translation_result: Result from document translation (if performed)
             detected_language: Detected source language
             total_processing_time: Total processing time including translation
             original_file_name: Original file name
-            
+
         Returns:
             Enhanced statistics dictionary
         """
@@ -230,8 +230,7 @@ class EnhancedDocumentProcessingService:
             "source_language": detected_language,
             "target_language": self.translation_service.config.target_language if self.translation_service.config else None,
             "characters_translated": 0,
-            "translation_job_id": None
-        }
+            "translation_job_id": None}
 
         if translation_result:
             translation_info.update({
@@ -307,11 +306,11 @@ class EnhancedDocumentProcessingService:
                                           target_language: Optional[str] = None) -> Dict[str, Any]:
         """
         Translate an existing document (for admin/maintenance purposes)
-        
+
         Args:
             document_name: Name of existing document to translate
             target_language: Target language (defaults to service config)
-            
+
         Returns:
             Translation result statistics
         """
@@ -352,13 +351,13 @@ def create_enhanced_document_processing_service(
 ) -> EnhancedDocumentProcessingService:
     """
     Factory function to create EnhancedDocumentProcessingService
-    
+
     Args:
         base_document_service: Base DocumentProcessingService
         blob_storage_service: Azure Blob Storage service for translation
         language_detector: Optional language detection service
         translation_config: Translation configuration
-        
+
     Returns:
         Configured EnhancedDocumentProcessingService
     """

@@ -177,14 +177,7 @@
 
     <!-- Actions -->
     <div class="flex items-center justify-between">
-      <button
-          @click="syncBlobs"
-          :disabled="isSyncing"
-          class="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-lg text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 disabled:opacity-50"
-      >
-        <ArrowPathIcon :class="['w-4 h-4 mr-2', { 'animate-spin': isSyncing }]"/>
-        Sincronizare Azure Blob
-      </button>
+      <div></div> <!-- Placeholder pentru spacing -->
 
       <button
           @click="loadDocuments"
@@ -335,7 +328,6 @@ const uploadProgress = ref<UploadProgress[]>([])
 const downloadingDocuments = ref<string[]>([])
 const deletingDocuments = ref<string[]>([])
 const isLoading = ref(false)
-const isSyncing = ref(false)
 const enableTranslation = ref(false)
 
 // Search data
@@ -554,22 +546,6 @@ const uploadFiles = async (files: File[]) => {
       uploadProgress.value = []
     }, 3000)
   }, 1000)
-}
-
-// Sync blobs from Azure
-const syncBlobs = async () => {
-  isSyncing.value = true
-  try {
-    await documentsAPI.syncBlobs()
-    // Refresh documents list after sync
-    setTimeout(() => {
-      loadDocuments()
-    }, 1000)
-  } catch (error) {
-    console.error('Failed to sync blobs:', error)
-  } finally {
-    isSyncing.value = false
-  }
 }
 
 // Download document with version support

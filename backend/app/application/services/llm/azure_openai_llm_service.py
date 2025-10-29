@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 class AzureOpenAILLMService(ILLMService):
     """
     Azure OpenAI LLM service implementation.
-    
+
     Single Responsibility: Handle Azure OpenAI chat completions only.
     No static methods, fully injectable and testable.
     """
@@ -30,7 +30,7 @@ class AzureOpenAILLMService(ILLMService):
                  deployment_name: str = None):
         """
         Initialize Azure OpenAI LLM service.
-        
+
         Args:
             api_key: Azure OpenAI API key
             api_version: Azure OpenAI API version
@@ -65,10 +65,10 @@ class AzureOpenAILLMService(ILLMService):
     async def stream_chat_completion(self, request: ChatCompletionRequest) -> AsyncGenerator[ChatCompletionChunk, None]:
         """
         Stream a chat completion using Azure OpenAI.
-        
+
         Args:
             request: Chat completion request with messages and parameters
-            
+
         Yields:
             ChatCompletionChunk: Streaming chunks of the completion
         """
@@ -123,10 +123,10 @@ class AzureOpenAILLMService(ILLMService):
     async def complete_chat(self, request: ChatCompletionRequest) -> str:
         """
         Complete a chat request and return the full response.
-        
+
         Args:
             request: Chat completion request with messages and parameters
-            
+
         Returns:
             Complete response text
         """
@@ -164,7 +164,7 @@ class AzureOpenAILLMService(ILLMService):
     def get_model_info(self) -> Dict[str, Any]:
         """
         Get information about the Azure OpenAI model.
-        
+
         Returns:
             Dictionary with model information
         """
@@ -182,11 +182,11 @@ class AzureOpenAILLMService(ILLMService):
     def create_chat_message(self, role: str, content: str) -> ChatMessage:
         """
         Helper method to create ChatMessage instances.
-        
+
         Args:
             role: Message role ('system', 'user', 'assistant')
             content: Message content
-            
+
         Returns:
             ChatMessage instance
         """
@@ -200,14 +200,14 @@ class AzureOpenAILLMService(ILLMService):
                        model: Optional[str] = None) -> ChatCompletionRequest:
         """
         Helper method to create ChatCompletionRequest instances.
-        
+
         Args:
             messages: List of chat messages
             max_tokens: Maximum tokens to generate
             temperature: Generation temperature
             stream: Whether to stream response
             model: Optional specific model/deployment
-            
+
         Returns:
             ChatCompletionRequest instance
         """
@@ -222,7 +222,7 @@ class AzureOpenAILLMService(ILLMService):
     def is_available(self) -> bool:
         """
         Check if the service is properly configured and available.
-        
+
         Returns:
             True if service is available
         """

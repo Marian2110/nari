@@ -1,5 +1,5 @@
 """
-Narada Backend Application 
+Narada Backend Application
 
 Structure:
 - api/: HTTP layer (FastAPI endpoints)

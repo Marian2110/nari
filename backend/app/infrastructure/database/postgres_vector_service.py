@@ -100,7 +100,7 @@ class PostgresVectorStore:
 
     def add_documents(self, documents: List[Dict[str, Any]], embeddings: List[List[float]]):
         """Add documents with embeddings to the vector store
-        
+
         Args:
             documents: List of document dictionaries with content and metadata
             embeddings: List of embedding vectors
@@ -137,34 +137,34 @@ class PostgresVectorStore:
 
     def similarity_search_with_relevance_scores(self,
                                                 query_embedding: List[float],
-                                                k: int = 5,
-                                                distance_threshold: float = 0.8) -> List[tuple]:
+                                                k: int = 5) -> List[tuple]:
         """Search for similar documents using cosine similarity
-        
+
         Args:
             query_embedding: Query vector embedding
             k: Number of results to return
-            distance_threshold: Minimum similarity threshold
-            
+
         Returns:
             List of tuples (document_dict, similarity_score)
         """
         try:
             with self.SessionLocal() as session:
-                # Use cosine similarity for search with proper pgvector syntax
-                # Convert embedding to proper format for pgvector
-                embedding_str = str(query_embedding)
+                # Convert embedding to proper pgvector format
+                # pgvector expects embeddings as list of floats
+                embedding_vector = query_embedding
 
-                # Simple query with direct string formatting for pgvector compatibility
-                query_sql = f"""
+                # Use parameterized query with proper vector casting
+                query_sql = text("""
                     SELECT id, content, metadata_source, metadata_file_type, metadata_json,
-                           1 - (embedding <=> '{embedding_str}'::vector) as similarity_score
-                    FROM documents 
-                    ORDER BY embedding <=> '{embedding_str}'::vector
-                    LIMIT {k}
-                """
+                           1 - (embedding <=> CAST(:embedding AS vector)) as similarity_score
+                    FROM documents
+                    ORDER BY embedding <=> CAST(:embedding AS vector)
+                    LIMIT :k
+                """)
 
-                result = session.execute(text(query_sql))
+                # Convert the embedding to string format for PostgreSQL
+                embedding_str = '[' + ','.join(map(str, embedding_vector)) + ']'
+                result = session.execute(query_sql, {"embedding": embedding_str, "k": k})
 
                 documents = []
                 for row in result:
@@ -174,7 +174,7 @@ class PostgresVectorStore:
                         try:
                             import ast
                             extended_metadata = ast.literal_eval(row.metadata_json)
-                        except:
+                        except Exception:
                             extended_metadata = {}
 
                     # Create document-like object with extended metadata
@@ -201,7 +201,7 @@ class PostgresVectorStore:
 
     def get_all_documents(self) -> List[Dict[str, Any]]:
         """Get all documents from the vector store
-        
+
         Returns:
             List of document dictionaries
         """
@@ -244,10 +244,10 @@ class PostgresVectorStore:
 
     def delete_documents_by_source(self, sources: List[str]) -> int:
         """Delete documents by source names
-        
+
         Args:
             sources: List of source names to delete
-            
+
         Returns:
             Number of deleted documents
         """
@@ -268,7 +268,7 @@ class PostgresVectorStore:
 
     def get_document_count(self) -> int:
         """Get total number of documents in the vector store
-        
+
         Returns:
             Total document count
         """
@@ -283,32 +283,32 @@ class PostgresVectorStore:
 
     def get_statistics_aggregated(self) -> Dict[str, Any]:
         """Get document statistics using SQL aggregations
-        
+
         This method uses SQL aggregations instead of loading all documents
         into memory, making it much faster for large datasets.
-        
+
         Returns:
             Dictionary with aggregated statistics
         """
         try:
             with self.SessionLocal() as session:
                 # Get basic counts with SQL aggregation using regex for robust JSON matching
-                basic_stats_query = text("""
-                                         SELECT COUNT(DISTINCT metadata_source)                  as total_documents,
-                                                COUNT(*)                                         as total_chunks,
-                                                COUNT(DISTINCT CASE
-                                                                   WHEN metadata_json ~ '"has_tables"\s*:\s*(true|True)'
-                                                                       THEN metadata_source END) as documents_with_tables,
-                                                COUNT(DISTINCT CASE
-                                                                   WHEN metadata_json ~ '"has_formulas"\s*:\s*(true|True)'
-                                                                       THEN metadata_source END) as documents_with_formulas
-                                         FROM documents
-                                         """)
+                basic_stats_query = text(r"""
+                    SELECT COUNT(DISTINCT metadata_source) as total_documents,
+                           COUNT(*) as total_chunks,
+                           COUNT(DISTINCT CASE
+                               WHEN metadata_json ~ '"has_tables"\s*:\s*(true|True)'
+                               THEN metadata_source END) as documents_with_tables,
+                           COUNT(DISTINCT CASE
+                               WHEN metadata_json ~ '"has_formulas"\s*:\s*(true|True)'
+                               THEN metadata_source END) as documents_with_formulas
+                    FROM documents
+                """)
 
                 basic_result = session.execute(basic_stats_query).fetchone()
 
                 # Get content type distribution
-                content_type_query = text("""
+                content_type_query = text(r"""
                                           SELECT COALESCE(
                                                          CASE
                                                              WHEN metadata_json LIKE '%"content_type": "%'
@@ -325,8 +325,8 @@ class PostgresVectorStore:
 
                 content_type_result = session.execute(content_type_query).fetchall()
 
-                # Get file type distribution  
-                file_type_query = text("""
+                # Get file type distribution
+                file_type_query = text(r"""
                                        SELECT COALESCE(metadata_file_type, 'unknown') as file_type,
                                               COUNT(*)                                as count
                                        FROM documents
@@ -364,63 +364,57 @@ class PostgresVectorStore:
 
     def get_documents_summary_aggregated(self) -> List[Dict[str, Any]]:
         """Get document list using SQL aggregations
-        
+
         This method uses SQL aggregations to get document summaries without
         loading all chunks into memory, making it much faster for large datasets.
-        
+
         Returns:
             List of document summaries with aggregated statistics
         """
         try:
             with self.SessionLocal() as session:
                 # Get document summaries with aggregated chunk statistics
-                documents_query = text("""
-                                       SELECT metadata_source                                             as source,
-                                              metadata_file_type                                          as file_type,
-                                              COUNT(*)                                                    as chunk_count,
-                                              MIN(created_at)                                             as created_at,
-                                              -- Check if document is translated
-                                              BOOL_OR(metadata_json ~ 'is_translated.*True') as is_translated,
-                                              -- Aggregate content types
-                                              STRING_AGG(DISTINCT
-                                                         CASE
-                                                             WHEN metadata_json ~ '"content_type"\s*:\s*"([^"]+)"'
-                                                                 THEN SUBSTRING(metadata_json FROM '"content_type"\s*:\s*"([^"]+)"')
-                                                             ELSE 'text'
-                                                             END,
-                                                         ',' ORDER BY
-                                                             CASE
-                                                                 WHEN metadata_json ~ '"content_type"\s*:\s*"([^"]+)"'
-                                                                     THEN SUBSTRING(metadata_json FROM '"content_type"\s*:\s*"([^"]+)"')
-                                                                 ELSE 'text'
-                                                                 END
-                                              )                                                           as content_types,
-                                              -- Aggregate page numbers (simplified)
-                                              MIN(
-                                                      CASE
-                                                          WHEN metadata_json ~ '"pages"\s*:\s*\[([0-9,\s]+)\]'
-                                                              THEN CAST(SUBSTRING(metadata_json FROM '"pages"\s*:\s*\[([0-9]+)') AS INTEGER)
-                                                          ELSE 1
-                                                          END
-                                              )                                                           as min_page,
-                                              MAX(
-                                                      CASE
-                                                          WHEN metadata_json ~ '"pages"\s*:\s*\[([0-9,\s]+)\]'
-                                                              THEN CAST(COALESCE(NULLIF(
-                                                                                         SUBSTRING(metadata_json FROM '"pages"\s*:\s*\[[0-9,\s]*([0-9]+)\s*\]'),
-                                                                                         ''), '1') AS INTEGER)
-                                                          ELSE 1
-                                                          END
-                                              )                                                           as max_page,
-                                              -- Check for special features
-                                              BOOL_OR(metadata_json ~ '"has_tables"\s*:\s*(true|True)')   as has_tables,
-                                              BOOL_OR(metadata_json ~ '"has_formulas"\s*:\s*(true|True)') as has_formulas
-                                       FROM documents
-                                       WHERE metadata_source IS NOT NULL
-                                         AND metadata_source != ''
-                                       GROUP BY metadata_source, metadata_file_type
-                                       ORDER BY MIN(created_at) DESC
-                                       """)
+                documents_query = text(r"""
+                    SELECT metadata_source as source,
+                           metadata_file_type as file_type,
+                           COUNT(*) as chunk_count,
+                           MIN(created_at) as created_at,
+                           BOOL_OR(metadata_json ~ 'is_translated.*True') as is_translated,
+                           STRING_AGG(DISTINCT
+                               CASE
+                                   WHEN metadata_json ~ '"content_type"\s*:\s*"([^"]+)"'
+                                   THEN SUBSTRING(metadata_json FROM '"content_type"\s*:\s*"([^"]+)"')
+                                   ELSE 'text'
+                               END,
+                               ',' ORDER BY CASE
+                                   WHEN metadata_json ~ '"content_type"\s*:\s*"([^"]+)"'
+                                   THEN SUBSTRING(metadata_json FROM '"content_type"\s*:\s*"([^"]+)"')
+                                   ELSE 'text'
+                               END
+                           ) as content_types,
+                           MIN(
+                               CASE
+                                   WHEN metadata_json ~ '"pages"\s*:\s*\[([0-9,\s]+)\]'
+                                   THEN CAST(SUBSTRING(metadata_json FROM '"pages"\s*:\s*\[([0-9]+)')  AS INTEGER)
+                                   ELSE 1
+                               END
+                           ) as min_page,
+                           MAX(
+                               CASE
+                                   WHEN metadata_json ~ '"pages"\s*:\s*\[([0-9,\s]+)\]'
+                                   THEN CAST(COALESCE(NULLIF(
+                                       SUBSTRING(metadata_json FROM '"pages"\s*:\s*\[[0-9,\s]*([0-9]+)\s*\]'),
+                                       ''), '1') AS INTEGER)
+                                   ELSE 1
+                               END
+                           ) as max_page,
+                           BOOL_OR(metadata_json ~ '"has_tables"\s*:\s*(true|True)') as has_tables,
+                           BOOL_OR(metadata_json ~ '"has_formulas"\s*:\s*(true|True)') as has_formulas
+                    FROM documents
+                    WHERE metadata_source IS NOT NULL AND metadata_source != ''
+                    GROUP BY metadata_source, metadata_file_type
+                    ORDER BY MIN(created_at) DESC
+                """)
 
                 results = session.execute(documents_query).fetchall()
 

@@ -26,7 +26,7 @@ class ResilientDocumentService:
     def __init__(self, base_service: DocumentProcessingService = None, factory: JobProcessingFactory = None):
         """
         Initialize the resilient service.
-        
+
         Args:
             base_service: Base document processing service
             factory: JobProcessingFactory instance
@@ -98,16 +98,17 @@ class ResilientDocumentService:
     def _create_document_service_adapter(self) -> IDocumentManagementService:
         """
         Adapter for DocumentProcessingService to IDocumentManagementService.
-        
+
         This adapts the legacy DocumentProcessingService to the new SOLID interface.
         """
 
         # Create adapter class dynamically
         class DocumentServiceAdapter(IDocumentManagementService):
-            def __init__(self, service):
+            def __init__(self, service, processing_cache=None):
                 super().__init__()
                 self.service = service
                 self.vector_store = service.vector_store
+                self.processing_cache = processing_cache
 
             def process_and_store_document(self, file_path: str) -> Dict[str, Any]:
                 """Process document and return processing statistics"""
@@ -132,6 +133,20 @@ class ResilientDocumentService:
 
                     # Store in vector store
                     self.vector_store.add_documents(chunks, embeddings)
+
+                    # Cache results for future duplicate uploads (uses same hash logic as JobManager)
+                    try:
+                        import hashlib
+                        sha256 = hashlib.sha256()
+                        with open(file_path, 'rb') as _f:
+                            for _chunk in iter(lambda: _f.read(8192), b''):
+                                sha256.update(_chunk)
+                        file_hash = sha256.hexdigest()[:16]
+                        if self.processing_cache:
+                            self.processing_cache.cache_chunks(file_hash, chunks)
+                            self.processing_cache.cache_embeddings(file_hash, embeddings)
+                    except Exception as cache_err:
+                        logger.debug(f"Skipping caching for {file_name}: {cache_err}")
 
                     # Generate statistics
                     file_name = Path(file_path).name
@@ -176,16 +191,20 @@ class ResilientDocumentService:
                     logger.error(f"Blob document processing failed: {e}")
                     raise
 
-        # Return instance of adapter
-        return DocumentServiceAdapter(self.base_service)
+        # Return instance of adapter (inject processing cache for write-through caching)
+        try:
+            processing_cache = self.factory.create_processing_cache()
+        except Exception:
+            processing_cache = None
+        return DocumentServiceAdapter(self.base_service, processing_cache)
 
     def process_document_resilient(self, file_path: str) -> Dict[str, Any]:
         """
         Process document with full resilience features.
-        
+
         Args:
             file_path: Path to the document file
-            
+
         Returns:
             Processing statistics
         """

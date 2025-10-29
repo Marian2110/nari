@@ -1,13 +1,13 @@
 """
 Logging configuration for the application
 """
-import logging
-import sys
-from typing import Any, Dict
 import json
-from datetime import datetime, timezone
+import logging
 import logging.config
+import sys
 from contextvars import ContextVar
+from datetime import datetime, timezone
+from typing import Any, Dict
 
 # Context variables for request / session correlation
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
@@ -54,12 +54,13 @@ def reset_request_context(rid_token, sid_token):
         # Non-fatal; avoid breaking request teardown due to logging context cleanup
         pass
 
+
 class JsonFormatter(logging.Formatter):
     """Custom JSON formatter"""
-    
+
     def __init__(self):
         super().__init__()
-    
+
     def format(self, record):
         log_data: Dict[str, Any] = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -76,19 +77,20 @@ class JsonFormatter(logging.Formatter):
                 value = getattr(record, attr)
                 if value is not None:
                     log_data[attr] = value
-        
+
         if record.exc_info:
             log_data["exception"] = self.formatException(record.exc_info)
-            
+
         if hasattr(record, "extra"):
             log_data.update(record.extra)
-            
+
         return json.dumps(log_data)
+
 
 def setup_logging(debug: bool = False) -> None:
     """
     Configure structured JSON logging for the application
-    
+
     Args:
         debug: Enable debug logging if True
     """
@@ -126,6 +128,5 @@ def setup_logging(debug: bool = False) -> None:
             }
         }
     }
-    
-    logging.config.dictConfig(log_config)
 
+    logging.config.dictConfig(log_config)

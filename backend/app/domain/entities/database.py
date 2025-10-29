@@ -4,7 +4,7 @@ Database models for chat history
 from datetime import datetime, timezone
 
 from sqlalchemy import create_engine, Column, String, Text, DateTime, ForeignKey, Boolean
-from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
 
 from app.core.config import settings
@@ -38,7 +38,8 @@ class ChatSession(Base):
     title = Column(String, nullable=True)  # Auto-generated from first message
     persona = Column(String, nullable=False)  # elev, profesor, parinte
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
-    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc),
+                        onupdate=lambda: datetime.now(timezone.utc))
     is_active = Column(Boolean, default=True)
 
     # Relationship to messages

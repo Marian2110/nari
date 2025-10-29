@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 class RedisProcessingCache(IProcessingCache):
     """
     Redis-based processing cache implementation.
-    
+
     Single Responsibility: Cache processed chunks and embeddings using Redis.
     No dependencies on job management or queue operations.
     """
@@ -22,7 +22,7 @@ class RedisProcessingCache(IProcessingCache):
     def __init__(self, redis_cache=None, default_ttl: int = 3600):
         """
         Initialize Redis processing cache.
-        
+
         Args:
             redis_cache: Redis cache service (optional, will create if not provided)
             default_ttl: Default time-to-live for cached items in seconds
@@ -38,14 +38,12 @@ class RedisProcessingCache(IProcessingCache):
     def cache_chunks(self, file_hash: str, chunks: List[Dict[str, Any]]) -> None:
         """
         Cache processed chunks.
-        
+
         Args:
             file_hash: File hash as cache key
             chunks: Processed document chunks
         """
         try:
-            cache_key = f"{self.chunks_prefix}{file_hash}"
-
             # Cache chunks with TTL
             self.redis_cache.cache_chunks(file_hash, chunks)
 
@@ -72,10 +70,10 @@ class RedisProcessingCache(IProcessingCache):
     def get_cached_chunks(self, file_hash: str) -> Optional[List[Dict[str, Any]]]:
         """
         Get cached chunks.
-        
+
         Args:
             file_hash: File hash as cache key
-            
+
         Returns:
             Cached chunks or None if not found
         """
@@ -96,7 +94,7 @@ class RedisProcessingCache(IProcessingCache):
     def cache_embeddings(self, file_hash: str, embeddings: List[List[float]]) -> None:
         """
         Cache generated embeddings.
-        
+
         Args:
             file_hash: File hash as cache key
             embeddings: Generated embeddings
@@ -128,10 +126,10 @@ class RedisProcessingCache(IProcessingCache):
     def get_cached_embeddings(self, file_hash: str) -> Optional[List[List[float]]]:
         """
         Get cached embeddings.
-        
+
         Args:
             file_hash: File hash as cache key
-            
+
         Returns:
             Cached embeddings or None if not found
         """
@@ -152,7 +150,7 @@ class RedisProcessingCache(IProcessingCache):
     def clear_cache(self, file_hash: str) -> None:
         """
         Clear cache for specific file.
-        
+
         Args:
             file_hash: File hash to clear
         """
@@ -178,11 +176,11 @@ class RedisProcessingCache(IProcessingCache):
     def is_cached(self, file_hash: str, cache_type: str = "both") -> Dict[str, bool]:
         """
         Check if data is cached for a file.
-        
+
         Args:
             file_hash: File hash to check
             cache_type: Type of cache to check ("chunks", "embeddings", or "both")
-            
+
         Returns:
             Dictionary with cache status
         """
@@ -206,7 +204,7 @@ class RedisProcessingCache(IProcessingCache):
     def get_cache_statistics(self) -> Dict[str, Any]:
         """
         Get cache statistics (optimized - no full key scanning).
-        
+
         Returns:
             Dictionary with cache statistics
         """
@@ -218,14 +216,20 @@ class RedisProcessingCache(IProcessingCache):
             stats = {
                 "cached_chunks_count": "Use Redis CLI: EVAL \"return #redis.call('keys', ARGV[1])\" 0 narada:cache:chunks:*",
                 "cached_embeddings_count": "Use Redis CLI: EVAL \"return #redis.call('keys', ARGV[1])\" 0 narada:cache:embeddings:*",
-                "redis_memory_used": redis_info.get("used_memory_human", "unknown"),
-                "redis_connected_clients": redis_info.get("connected_clients", 0),
-                "redis_total_keys": redis_info.get("db0", {}).get("keys",
-                                                                  "unknown") if "db0" in redis_info else "unknown",
+                "redis_memory_used": redis_info.get(
+                    "used_memory_human",
+                    "unknown"),
+                "redis_connected_clients": redis_info.get(
+                    "connected_clients",
+                    0),
+                "redis_total_keys": redis_info.get(
+                    "db0",
+                    {}).get(
+                    "keys",
+                    "unknown") if "db0" in redis_info else "unknown",
                 "default_ttl_seconds": self.default_ttl,
                 "cache_hit_info": "Key scanning disabled for performance - use Redis CLI for detailed counts",
-                "performance_note": "Key counting disabled to prevent admin dashboard timeouts"
-            }
+                "performance_note": "Key counting disabled to prevent admin dashboard timeouts"}
 
             logger.debug(
                 f"Cache statistics: memory={stats['redis_memory_used']}, clients={stats['redis_connected_clients']}")
@@ -238,7 +242,7 @@ class RedisProcessingCache(IProcessingCache):
     def clear_expired_cache(self) -> int:
         """
         Clear expired cache entries (Redis handles TTL automatically, but this can force cleanup).
-        
+
         Returns:
             Number of expired entries found (Redis handles expiration automatically)
         """
@@ -257,11 +261,11 @@ class RedisProcessingCache(IProcessingCache):
     def extend_cache_ttl(self, file_hash: str, additional_seconds: int) -> bool:
         """
         Extend TTL for cached items.
-        
+
         Args:
             file_hash: File hash for items to extend
             additional_seconds: Additional seconds to add to TTL
-            
+
         Returns:
             True if TTL was extended successfully
         """
