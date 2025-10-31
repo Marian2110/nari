@@ -21,14 +21,14 @@ trigger:
 variables:
   # Azure Configuration
   azureSubscription: 'narada-connection'
-  resourceGroupName: 'rg-narada-prod-weu'
+  resourceGroupName: 'rg-narada-prod-gwc'
   location: 'westeurope'
   
   # Resource Names
-  containerRegistryName: 'acrnaradaprodweu'
-  keyVaultName: 'kv-narada-prod-weu'
-  backendAppName: 'ca-narada-backend-prod-weu'
-  frontendAppName: 'ca-narada-frontend-prod-weu'
+  containerRegistryName: 'acrnaradaprodgwc'
+  keyVaultName: 'kv-narada-prod-gwc'
+  backendAppName: 'ca-narada-backend-prod-gwc'
+  frontendAppName: 'ca-narada-frontend-prod-gwc'
   
   # Docker Images
   frontendImageName: 'narada-frontend'
@@ -172,7 +172,7 @@ stages:
                 echo "Deploying frontend container app..."
                 
                 # Get backend URL directly from backend container app
-                BACKEND_FQDN=$(az containerapp show --name ca-narada-backend-prod-weu --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn -o tsv)
+                BACKEND_FQDN=$(az containerapp show --name ca-narada-backend-prod-gwc --resource-group $(resourceGroupName) --query properties.configuration.ingress.fqdn -o tsv)
                 BACKEND_URL="https://$BACKEND_FQDN"
                 echo "Backend URL: $BACKEND_URL"
                 

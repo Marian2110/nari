@@ -81,7 +81,7 @@ else
         --model-version "$OPENAI_EMBEDDINGS_MODEL_VERSION" \
         --model-format OpenAI \
         --sku-capacity 120 \
-        --sku-name Standard 2>/dev/null || log_warn "Embeddings model deployment failed or model not available in region"
+        --sku-name "GlobalStandard"
     
     log_info "✓ Embeddings model deployment completed"
 fi
@@ -279,7 +279,8 @@ else
         log_info "Assigning Storage Blob Data Contributor role to Translator service..."
         az role assignment create \
             --role "Storage Blob Data Contributor" \
-            --assignee "$TRANSLATOR_PRINCIPAL_ID" \
+            --assignee-object-id "$TRANSLATOR_PRINCIPAL_ID" \
+            --assignee-principal-type ServicePrincipal \
             --scope "$STORAGE_RESOURCE_ID" >/dev/null
         
         log_info "✓ Storage permissions configured successfully for Document Translation"
