@@ -21,8 +21,8 @@ trigger:
 variables:
   # Azure Configuration
   azureSubscription: 'narada-connection'
-  resourceGroupName: 'rg-narada-prod-gwc'
-  location: 'westeurope'
+  resourceGroupName: 'RG_ERDC_Gen_AI_Hackaton_Team2'
+  location: 'germanywestcentral'
   
   # Resource Names
   containerRegistryName: 'acrnaradaprodgwc'
