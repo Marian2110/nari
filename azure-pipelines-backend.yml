@@ -20,13 +20,13 @@ trigger:
 variables:
   # Azure Configuration
   azureSubscription: 'narada-connection'
-  resourceGroupName: 'RG_ERDC_Gen_AI_Hackaton_Team2'
-  location: 'germanywestcentral'
+  resourceGroupName: 'rg-narada-prod-weu'
+  location: 'westeurope'
   
   # Resource Names
-  containerRegistryName: 'acrnaradaprodgwc'
-  keyVaultName: 'kv-narada-prod-gwc'
-  backendAppName: 'ca-narada-backend-prod-gwc'
+  containerRegistryName: 'acrnaradaprodweu'
+  keyVaultName: 'kv-narada-prod-weu'
+  backendAppName: 'ca-narada-backend-prod-weu'
   
   # OpenAI Configuration
   openAIDeploymentName: 'gpt-4.1-mini'
