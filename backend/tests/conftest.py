@@ -53,7 +53,21 @@ def test_database_url(postgres_container):
     """
     url = postgres_container.get_connection_url()
     print(f"\n🐘 Using testcontainer PostgreSQL: {url}")
-    # Set environment variable so app code picks it up
+
+    # CRITICAL: Patch the already-created SessionLocal to use testcontainer DB
+    from app.domain.entities.database import SessionLocal
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    # Create new engine with testcontainer URL
+    test_engine = create_engine(url, pool_pre_ping=True, echo=False)
+
+    # Replace the SessionLocal class's bind engine
+    SessionLocal.configure(bind=test_engine)
+
+    print(f"✅ Patched SessionLocal to use testcontainer database")
+
+    # Also set environment variable for any new connections
     os.environ["DATABASE_URL"] = url
     return url
 

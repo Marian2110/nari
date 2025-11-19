@@ -8,7 +8,11 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import get_chat_orchestrator
 from app.domain.entities.chat_entities import RequestBody
 from app.domain.entities.database import get_db
-from app.infrastructure.database.chat_history_service import ChatHistoryService
+from app.application.services.chat_database_operations import (
+    ChatDatabaseOperations,
+    get_session_info_quick,
+    delete_session,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -40,9 +44,12 @@ async def get_chat_sessions(
         limit: int = Query(50, description="Maximum number of sessions to return"),
 ):
     try:
-        chat_history = ChatHistoryService(db)
-        # Use optimized query that gets all data in a single database call
-        sessions_data = chat_history.get_user_sessions_with_counts(limit)
+        # Use new ChatDatabaseOperations method
+        from app.application.services.chat_database_operations import (
+            get_user_sessions_quick,
+        )
+
+        sessions_data = get_user_sessions_quick(limit)
         return {"sessions": sessions_data}
     except Exception as e:
         logger.error(f"Failed to retrieve chat sessions: {str(e)}")
@@ -52,19 +59,26 @@ async def get_chat_sessions(
 @router.get("/chat/sessions/{session_id}")
 async def get_session_messages(session_id: str, db: Session = Depends(get_db)):
     try:
-        chat_history = ChatHistoryService(db)
-        session = chat_history.get_session(session_id)
-        if not session:
+        # Get session info using new ChatDatabaseOperations
+        session_info = get_session_info_quick(session_id)
+        if not session_info:
             raise HTTPException(status_code=404, detail="Session not found")
-        messages = chat_history.get_session_messages(session_id)
-        formatted_messages = chat_history.format_messages_for_api(messages, include_sources=False)
+
+        # Get messages using new ChatDatabaseOperations
+        # Exclude sources when loading historical messages (like the old implementation)
+        messages = ChatDatabaseOperations.get_recent_messages(
+            session_id, limit=1000, include_sources=False
+        )  # Get all messages without sources
+
         return {
-            "session_id": session.session_id,
-            "title": session.title,
-            "persona": session.persona,
-            "created_at": session.created_at.isoformat(),
-            "updated_at": session.updated_at.isoformat(),
-            "messages": formatted_messages,
+            "session_id": session_info["session_id"],
+            "title": session_info["title"],
+            "persona": session_info["persona"],
+            "created_at": session_info["created_at"].isoformat(),
+            "updated_at": session_info.get(
+                "updated_at", session_info["created_at"]
+            ).isoformat(),
+            "messages": messages,  # ChatDatabaseOperations already formats messages correctly
         }
     except HTTPException:
         raise
@@ -76,14 +90,21 @@ async def get_session_messages(session_id: str, db: Session = Depends(get_db)):
 async def update_session_title(session_id: str, request: UpdateTitleRequest, db: Session = Depends(get_db)):
     logger.info("Updating title for session %s to: '%s'", session_id, request.title)
     try:
-        chat_history = ChatHistoryService(db)
-        updated_session = chat_history.update_session_title(session_id, request.title)
-        if not updated_session:
+        # Update title using new ChatDatabaseOperations
+        # This function now returns True if successful, False if session not found
+        success = ChatDatabaseOperations.update_session_title(session_id, request.title)
+
+        if not success:
             raise HTTPException(status_code=404, detail="Session not found")
+
+        # Get updated session info
+        updated_session_info = get_session_info_quick(session_id)
         return {
-            "session_id": updated_session.session_id,
-            "title": updated_session.title,
-            "updated_at": updated_session.updated_at.isoformat(),
+            "session_id": updated_session_info["session_id"],
+            "title": updated_session_info["title"],
+            "updated_at": updated_session_info.get(
+                "updated_at", updated_session_info["created_at"]
+            ).isoformat(),
         }
     except HTTPException:
         raise
@@ -96,10 +117,16 @@ async def update_session_title(session_id: str, request: UpdateTitleRequest, db:
 async def delete_chat_session(session_id: str, db: Session = Depends(get_db)):
     logger.info("Attempting to delete session: %s", session_id)
     try:
-        chat_history = ChatHistoryService(db)
-        success = chat_history.delete_session(session_id)
+        # Check if session exists first
+        session_info = get_session_info_quick(session_id)
+        if not session_info:
+            raise HTTPException(status_code=404, detail="Session not found")
+
+        # Delete session using new ChatDatabaseOperations
+        success = delete_session(session_id)
         if not success:
             raise HTTPException(status_code=404, detail="Session not found")
+
         return {"message": "Session deleted successfully"}
     except HTTPException:
         raise

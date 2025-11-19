@@ -1,0 +1,106 @@
+# ==============================================
+# LOCAL DEVELOPMENT VERSION with Netskope certificate
+# 
+# Netskope is a corporate security tool (SASE/Zero Trust) that intercepts
+# HTTPS traffic and requires custom SSL certificates to function properly.
+# Without these certificates, API calls to external services
+# will fail with SSL verification errors in corporate environments.
+# 
+# This Dockerfile is ONLY for local development on corporate laptops.
+# Production deployments use the clean Dockerfile without these certificates.
+# ==============================================
+
+# Base image
+FROM python:3.11-slim
+
+# Set working directory
+WORKDIR /app
+
+# ---------------------------
+# Install system dependencies
+# ---------------------------
+RUN apt-get update && apt-get install -y \
+    gcc \
+    g++ \
+    python3-dev \
+    libpq-dev \
+    libffi-dev \
+    libssl-dev \
+    libgl1-mesa-dri \
+    libgl1-mesa-dev \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender-dev \
+    libgomp1 \
+    ffmpeg \
+    libfontconfig1 \
+    libxrender1 \
+    file \
+    && rm -rf /var/lib/apt/lists/*
+
+# ---------------------------
+# Copy and install dependencies
+# ---------------------------
+COPY requirements.txt .
+
+# Upgrade pip for modern package support
+RUN pip install --upgrade pip
+
+# Install Python packages
+RUN pip install --no-cache-dir -r requirements.txt
+
+# ---------------------------
+# Pre-download HuggingFace models to avoid runtime downloads
+# ---------------------------
+RUN python -c "from transformers import AutoTokenizer; AutoTokenizer.from_pretrained('sentence-transformers/all-MiniLM-L6-v2')"
+
+# ---------------------------
+# Copy application code
+# ---------------------------
+COPY ./app /app/app
+COPY ./main.py /app/main.py
+COPY ./create_tables.py /app/create_tables.py
+COPY ./setup_fasttext.py /app/setup_fasttext.py
+COPY ./start.sh /app/start.sh
+
+# ---------------------------------------------------------------
+# IMPORTANT: Netskope certificate file required for local builds
+# The file 'nscacert.pem' must be present in the project root.
+# 
+# If you are on a corporate laptop with Netskope installed:
+#   - Export the Netskope root certificate as 'nscacert.pem'
+#   - Place it in the project root directory (same folder as this Dockerfile)
+#   - For instructions, see: https://docs.netskope.com/en/exporting-the-netskope-root-certificate.html
+# 
+# If you do not need the Netskope certificate (e.g., not on a corporate laptop),
+# you may comment out the COPY and related certificate lines below.
+# ---------------------------------------------------------------
+COPY ./nscacert.pem /app/nscacert.pem
+
+# ---------------------------
+# NETSKOPE CERTIFICATE SETUP
+# Required for corporate environments where Netskope client is installed
+# ---------------------------
+# Verify certificate file was copied correctly and set proper permissions
+RUN ls -la /app/nscacert.pem && \
+    file /app/nscacert.pem && \
+    chmod 644 /app/nscacert.pem
+
+# Add Netskope certificate to system CA bundle
+# This allows Python requests to work with intercepted HTTPS traffic
+RUN cat /app/nscacert.pem >> /etc/ssl/certs/ca-certificates.crt
+
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+ENV REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+
+# Make start script executable
+RUN chmod +x /app/start.sh
+
+# Expose application port
+EXPOSE 8080
+
+# ---------------------------
+# Start command
+# ---------------------------
+CMD ["/app/start.sh"]

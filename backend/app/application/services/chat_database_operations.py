@@ -167,13 +167,16 @@ class ChatDatabaseOperations:
                 raise
 
     @staticmethod
-    def get_recent_messages(session_id: str, limit: int = 6) -> List[Dict[str, Any]]:
+    def get_recent_messages(
+        session_id: str, limit: int = 6, include_sources: bool = True
+    ) -> List[Dict[str, Any]]:
         """
         Get recent messages for a chat session.
 
         Args:
             session_id: Chat session identifier
             limit: Maximum number of messages to retrieve
+            include_sources: Whether to include sources in the response (default: True)
 
         Returns:
             List of message dictionaries
@@ -193,18 +196,27 @@ class ChatDatabaseOperations:
 
                 result = []
                 for msg in messages:
-                    result.append(
-                        {
-                            "id": msg.id,
-                            "role": msg.role,
-                            "content": msg.content,
-                            "created_at": msg.created_at,
-                            "sources": json.loads(msg.sources) if msg.sources else None,
-                        }
-                    )
+                    formatted_msg = {
+                        "id": msg.id,
+                        "role": msg.role,
+                        "content": msg.content,
+                        "created_at": msg.created_at,
+                    }
+
+                    # Only include sources if requested and they exist
+                    if include_sources and msg.sources:
+                        try:
+                            formatted_msg["sources"] = json.loads(msg.sources)
+                        except json.JSONDecodeError:
+                            logger.warning(
+                                f"Invalid JSON in sources for message {msg.id}"
+                            )
+                            # Don't include sources if JSON is invalid
+
+                    result.append(formatted_msg)
 
                 logger.debug(
-                    f"Retrieved {len(result)} recent messages for session: {session_id}"
+                    f"Retrieved {len(result)} recent messages for session: {session_id} (include_sources={include_sources})"
                 )
                 return result
 
@@ -252,6 +264,37 @@ class ChatDatabaseOperations:
                     session.add(new_message)
                     created_ids.append(message_id)
 
+                # Auto-generate title from first user message (like ChatHistoryService)
+                chat_session = (
+                    session.query(ChatSession)
+                    .filter(ChatSession.session_id == session_id)
+                    .first()
+                )
+
+                if chat_session:
+                    # Update session timestamp
+                    chat_session.updated_at = datetime.now(timezone.utc)
+
+                    # Auto-generate title from first user message
+                    if (
+                        not chat_session.title
+                        or chat_session.title == "Conversație nouă"
+                    ):
+                        for msg_data in messages:
+                            if (
+                                msg_data["role"] == "user"
+                                and msg_data["content"].strip()
+                            ):
+                                # Use first 50 characters as title
+                                title = msg_data["content"].strip()[:50]
+                                if len(msg_data["content"].strip()) > 50:
+                                    title += "..."
+                                chat_session.title = title
+                                logger.debug(
+                                    f"Auto-generated title for session {session_id}: {title}"
+                                )
+                                break  # Only use first user message
+
                 # Commit happens automatically via context manager
                 logger.debug(f"Added {len(messages)} messages to session {session_id}")
                 return created_ids
@@ -290,13 +333,19 @@ class ChatDatabaseOperations:
         return created_ids[0]
 
     @staticmethod
-    def update_session_title(session_id: str, title: str) -> None:
+    def update_session_title(session_id: str, title: str) -> bool:
         """
         Update the title of a chat session.
 
         Args:
             session_id: Chat session identifier
             title: New title for the session
+
+        Returns:
+            True if session was found and updated, False if session not found
+
+        Raises:
+            Exception: For database errors
         """
         with ChatUnitOfWork() as session:
             try:
@@ -311,8 +360,10 @@ class ChatDatabaseOperations:
                     chat_session.updated_at = datetime.now(timezone.utc)
                     # Commit happens automatically via context manager
                     logger.debug(f"Updated title for session {session_id}")
+                    return True
                 else:
                     logger.warning(f"Session {session_id} not found for title update")
+                    return False
 
             except SQLAlchemyError as e:
                 logger.error(f"Database error in update_session_title: {str(e)}")
@@ -349,5 +400,103 @@ def get_session_info_quick(session_id: str) -> Optional[Dict[str, Any]]:
                 "persona": chat_session.persona,
                 "title": chat_session.title,
                 "created_at": chat_session.created_at,
+                "updated_at": chat_session.updated_at,
             }
         return None
+
+
+@staticmethod
+def delete_session(session_id: str) -> bool:
+    """Delete a chat session and all its messages.
+
+    Args:
+        session_id: Chat session identifier
+
+    Returns:
+        True if session was deleted, False if session not found
+    """
+    with ChatUnitOfWork() as session:
+        try:
+            # Check if session exists
+            chat_session = (
+                session.query(ChatSession)
+                .filter(ChatSession.session_id == session_id)
+                .first()
+            )
+
+            if not chat_session:
+                logger.warning(f"Session {session_id} not found for deletion")
+                return False
+
+            # Delete all messages first (cascade should handle this, but being explicit)
+            deleted_messages = (
+                session.query(ChatMessage)
+                .filter(ChatMessage.session_id == session_id)
+                .delete()
+            )
+
+            # Delete the session
+            session.delete(chat_session)
+
+            logger.info(
+                f"Deleted session {session_id} with {deleted_messages} messages"
+            )
+            return True
+
+        except SQLAlchemyError as e:
+            logger.error(f"Database error in delete_session: {str(e)}")
+            raise
+        except Exception as e:
+            logger.error(f"Unexpected error in delete_session: {str(e)}")
+            raise
+
+
+def get_user_sessions_quick(limit: int = 50) -> List[Dict[str, Any]]:
+    """Get list of user sessions with basic info.
+
+    Args:
+        limit: Maximum number of sessions to return
+
+    Returns:
+        List of session dictionaries with basic info
+    """
+    with quick_db_operation() as session:
+        try:
+            # Get sessions ordered by most recent activity
+            sessions = (
+                session.query(ChatSession)
+                .filter(ChatSession.is_active == True)
+                .order_by(ChatSession.updated_at.desc())
+                .limit(limit)
+                .all()
+            )
+
+            result = []
+            for chat_session in sessions:
+                # Get message count for this session
+                message_count = (
+                    session.query(ChatMessage)
+                    .filter(ChatMessage.session_id == chat_session.session_id)
+                    .count()
+                )
+
+                result.append(
+                    {
+                        "session_id": chat_session.session_id,
+                        "title": chat_session.title or "Nova conversație",
+                        "persona": chat_session.persona,
+                        "created_at": chat_session.created_at.isoformat(),
+                        "updated_at": chat_session.updated_at.isoformat(),
+                        "message_count": message_count,
+                        "is_active": chat_session.is_active,
+                    }
+                )
+
+            return result
+
+        except SQLAlchemyError as e:
+            logger.error(f"Database error in get_user_sessions_quick: {str(e)}")
+            raise
+        except Exception as e:
+            logger.error(f"Unexpected error in get_user_sessions_quick: {str(e)}")
+            raise

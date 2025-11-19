@@ -193,6 +193,28 @@ npm run lint
 
 For frontend guidelines, see [Frontend README](./frontend/README.md).
 
+### Development vs Production Configuration
+
+The project automatically handles different environments:
+
+#### Docker Images
+- **Local Development**: Uses `backend/Dockerfile.local` (includes Netskope certificates for corporate environments)
+- **Production**: Uses `backend/Dockerfile` (clean image for Azure Container Apps)
+
+> **Note**: Netskope is a corporate security tool that intercepts HTTPS traffic and requires custom certificates. The `nscacert.pem` file is needed for development on company laptops but excluded from production deployments.
+
+#### API Endpoints  
+- **Local Development**: Frontend connects directly to `localhost:8080`
+- **Production**: Frontend uses nginx proxy routes (`/api/`)
+
+#### Docker Compose
+```bash
+# Local development (uses Dockerfile.local)
+docker-compose up
+```
+
+Production deployments automatically use the clean `Dockerfile` without local certificates.
+
 ## 📁 Project Structure
 
 ```

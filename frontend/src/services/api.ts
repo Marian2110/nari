@@ -1,12 +1,26 @@
 import axios from 'axios'
 
-// Use relative URL - nginx will proxy to backend
+// Dynamic API URL detection: localhost development vs production
 const getBaseURL = () => {
+  // Local development: connect directly to backend
+  if (typeof window !== 'undefined' && 
+      (window.location.hostname === 'localhost' || 
+       window.location.hostname === '127.0.0.1')) {
+    return 'http://localhost:8080/api/v1'
+  }
+  // Production: use nginx proxy
   return '/api/v1'
 }
 
 // Separate base URL for V2 (only chat POST/streaming for now)
 const getV2BaseURL = () => {
+  // Local development: connect directly to backend
+  if (typeof window !== 'undefined' && 
+      (window.location.hostname === 'localhost' || 
+       window.location.hostname === '127.0.0.1')) {
+    return 'http://localhost:8080/api/v2'
+  }
+  // Production: use nginx proxy
   return '/api/v2'
 }
 
@@ -261,13 +275,15 @@ export const chatAPI = {
 
   // Update session title
   async updateSessionTitle(sessionId: string, title: string) {
-    const response = await api.put(`/chat/sessions/${sessionId}/title`, { title })
+    const response = await apiV2.put(`/chat/sessions/${sessionId}/title`, {
+      title,
+    });
     return response.data
   },
 
   // Delete session
   async deleteSession(sessionId: string) {
-    const response = await api.delete(`/chat/sessions/${sessionId}`)
+    const response = await apiV2.delete(`/chat/sessions/${sessionId}`);
     return response.data
   },
 }
@@ -324,12 +340,6 @@ export const documentsAPI = {
     return response.data
   },
 
-  // Sync blobs from Azure
-  async syncBlobs() {
-    const response = await api.post('/documents/sync-blobs')
-    return response.data
-  },
-
   // Download original version of document
   async downloadOriginalDocument(documentName: string): Promise<Blob> {
     const response = await api.get(`/documents/download/${encodeURIComponent(documentName)}?version=original`, {
@@ -381,12 +391,5 @@ export const documentsAPI = {
   },
 }
 
-// Health check
-export const healthAPI = {
-  async checkHealth() {
-    const response = await api.get('/health')
-    return response.data
-  },
-}
 
 export default api

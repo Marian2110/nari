@@ -173,6 +173,36 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8080
 - **ReDoc**: http://localhost:8080/redoc
 - **OpenAPI JSON**: http://localhost:8080/openapi.json
 
+### Docker Configuration
+
+The backend uses different Docker images for development and production:
+
+#### Files
+- **`Dockerfile`**: Clean production image (used by Azure Container Apps)
+- **`Dockerfile.local`**: Development image with Netskope certificates (used by docker-compose)
+
+#### Netskope Certificate Requirement
+
+**What is Netskope?**
+Netskope is a corporate security tool (SASE/Zero Trust platform) installed on company laptops that intercepts all HTTPS traffic for security scanning. This requires custom SSL certificates to be added to applications.
+
+**Why do we need it?**
+Without the Netskope certificate (`nscacert.pem`), API calls to external services (Azure OpenAI, HuggingFace, etc.) will fail with SSL verification errors in corporate environments.
+
+**Certificate Location:**
+The certificate should be placed at `backend/nscacert.pem` and is automatically added to the system CA bundle during Docker build.
+
+
+#### Usage
+```bash
+# Local development (uses Dockerfile.local with Netskope certificate)
+docker-compose up
+
+# Production deployment uses clean Dockerfile automatically (no certificates)
+```
+
+This ensures corporate certificates never reach production deployments while maintaining functionality in development.
+
 ## 🧪 Testing
 
 ### Test Infrastructure

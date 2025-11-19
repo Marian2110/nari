@@ -11,23 +11,16 @@ import main
 from app.api.endpoints import chat as chat_module
 
 
-class FakeChatHistoryService404:
-    def __init__(self, db):
-        pass
-
-    def get_session(self, session_id: str):
-        return None
-
-    def update_session_title(self, session_id: str, title: str):
-        return None
-
-    def delete_session(self, session_id: str) -> bool:
-        return False
 
 
 @pytest.fixture
 def client(monkeypatch):
-    monkeypatch.setattr(chat_module, "ChatHistoryService", FakeChatHistoryService404)
+    # Mock ChatDatabaseOperations methods
+    monkeypatch.setattr(chat_module, "get_session_info_quick", lambda session_id: None)
+    monkeypatch.setattr(chat_module, "delete_session", lambda session_id: False)
+    monkeypatch.setattr(chat_module.ChatDatabaseOperations, "update_session_title", lambda session_id, title: False)
+    monkeypatch.setattr(chat_module.ChatDatabaseOperations, "get_recent_messages", lambda session_id, limit, include_sources=True: [])
+    
     return TestClient(main.app)
 
 

@@ -59,4 +59,18 @@ The project uses Tailwind CSS for styling. Custom styles should be added to the 
 
 The frontend communicates with the backend API using the service modules in the `services` directory.
 
+#### Environment Detection
+
+The API configuration in `src/services/api.ts` automatically detects the environment:
+
+- **Local Development**: Connects directly to `http://localhost:8080/api/`
+- **Production**: Uses nginx proxy routes (`/api/`) 
+
+This eliminates the need for manual configuration changes between environments.
+
+#### API Services
+
+- **`chatAPI`**: Handles streaming chat communication via Server-Sent Events
+- **`documentsAPI`**: Manages document upload, search, and processing
+
 For more information about the overall project, refer to the [main README](../README.md) in the project root.

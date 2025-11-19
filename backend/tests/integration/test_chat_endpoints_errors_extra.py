@@ -18,51 +18,67 @@ def client():
 
 
 def test_get_chat_sessions_internal_error(client, monkeypatch):
-    class Svc:
-        def __init__(self, db):
-            pass
 
-        def get_user_sessions(self, limit):
-            raise RuntimeError("boom")
+    def failing_get_sessions(limit):
+        raise RuntimeError("boom")
 
-    monkeypatch.setattr(chat_module, "ChatHistoryService", Svc)
+    # Mock the function from the chat_database_operations module
+    from app.application.services import chat_database_operations
+
+    monkeypatch.setattr(
+        chat_database_operations, "get_user_sessions_quick", failing_get_sessions
+    )
     r = client.get("/api/v2/chat/sessions")
     assert r.status_code == 500
 
 
 def test_get_session_messages_internal_error(client, monkeypatch):
-    class Svc:
-        def __init__(self, db):
-            pass
+    from datetime import datetime
 
-        def get_session(self, sid):
-            return Mock(session_id=sid, persona="elev", title="t", created_at=__import__('datetime').datetime.utcnow(),
-                        updated_at=__import__('datetime').datetime.utcnow())
+    def mock_session_info(session_id):
+        return {
+            "session_id": session_id,
+            "persona": "elev",
+            "title": "t",
+            "created_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow(),
+        }
 
-        def get_session_messages(self, sid):
-            raise RuntimeError("err")
+    def failing_get_messages(session_id, limit):
+        raise RuntimeError("err")
 
-        def format_messages_for_api(self, msgs, include_sources=False):
-            return []
-
-    monkeypatch.setattr(chat_module, "ChatHistoryService", Svc)
+    monkeypatch.setattr(chat_module, "get_session_info_quick", mock_session_info)
+    monkeypatch.setattr(
+        chat_module.ChatDatabaseOperations, "get_recent_messages", failing_get_messages
+    )
     r = client.get("/api/v2/chat/sessions/abc")
     assert r.status_code == 500
 
 
 def test_update_and_delete_internal_error(client, monkeypatch):
-    class Svc:
-        def __init__(self, db):
-            pass
 
-        def update_session_title(self, sid, title):
-            raise RuntimeError("e")
+    def mock_session_info(session_id):
+        return {
+            "session_id": session_id,
+            "title": "Test",
+            "persona": "elev",
+            "created_at": "2025-01-01T00:00:00",
+        }
 
-        def delete_session(self, sid):
-            raise RuntimeError("e")
+    def failing_update_title(session_id, title):
+        raise RuntimeError("boom3")
 
-    monkeypatch.setattr(chat_module, "ChatHistoryService", Svc)
-    r1 = client.put("/api/v2/chat/sessions/x/title", json={"title": "t"})
-    r2 = client.delete("/api/v2/chat/sessions/x")
-    assert r1.status_code == 500
+    def failing_delete(session_id):
+        raise RuntimeError("boom4")
+
+    monkeypatch.setattr(chat_module, "get_session_info_quick", mock_session_info)
+    monkeypatch.setattr(
+        chat_module.ChatDatabaseOperations, "update_session_title", failing_update_title
+    )
+    monkeypatch.setattr(chat_module, "delete_session", failing_delete)
+
+    r = client.put("/api/v2/chat/sessions/exists/title", json={"title": "New Title"})
+    assert r.status_code == 500
+
+    r2 = client.delete("/api/v2/chat/sessions/exists")
     assert r2.status_code == 500

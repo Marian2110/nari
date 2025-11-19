@@ -1,6 +1,6 @@
 # ==============================================
-# HACKATHON VERSION: CPU-only, optimized build
-# GPU VERSION available for future deployment
+# PRODUCTION VERSION: Clean build without local certificates
+# For local development, use Dockerfile.local instead
 # ==============================================
 
 # Base image
@@ -62,12 +62,3 @@ EXPOSE 8080
 # ---------------------------
 CMD ["/app/start.sh"]
 
-# ---------------------------
-# GPU DEPLOYMENT NOTES:
-# ---------------------------
-# To enable GPU support for document OCR acceleration:
-# 1. Replace base image with: nvidia/cuda:12.1.1-cudnn8-runtime-ubuntu22.04
-# 2. Add PyTorch CUDA dependencies:
-#    torch==2.1.2+cu121 torchvision==0.16.2+cu121 torchaudio==2.1.2+cu121
-# 3. Deploy to westus3 region with GPU workload profiles in Azure Container Apps
-# 4. Set environment variables: NVIDIA_VISIBLE_DEVICES=all, CUDA_VISIBLE_DEVICES=0
