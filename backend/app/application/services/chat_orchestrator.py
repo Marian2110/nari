@@ -13,7 +13,7 @@ from app.application.services.personas_service import PersonasService
 from app.application.services.rag_service import RAGService
 from app.application.services.translation_service import AzureTranslationService
 from app.domain.entities.chat_entities import RequestBody
-from app.infrastructure.database.chat_history_service import ChatHistoryService
+from app.application.services.chat_database_operations import ChatDatabaseOperations
 
 TEXT_EVENT_STREAM = "text/event-stream"
 
@@ -63,26 +63,28 @@ class ChatOrchestrator:
             # Step 1: Run language detection
             detected_language = self._detect_language_sync(user_query)
 
-            # Run session load synchronously (needed for immediate processing)
-            session_task = asyncio.create_task(
-                self._handle_session_async(final_session_id, request_body.persona, db)
+            # Ensure session exists using efficient database operations
+            session_info = ChatDatabaseOperations.ensure_session_exists(
+                final_session_id, request_body.persona
             )
-
-            # Await only session load (needed for processing)
-            session_info = await session_task
 
             logger.info(f"Chat: Starting pipeline, detected language: {detected_language}")
 
             # Step 2: Translation disabled by default (PRIMARY_LANGUAGE often 'ro')
             final_query = user_query
 
-            # Step 3: Context retrieval (optional use)
-            await self._get_context_messages(final_session_id, db, limit=6)
+            # Step 3: Context retrieval using efficient database operations
+            context_messages = ChatDatabaseOperations.get_recent_messages(
+                final_session_id, limit=6
+            )
 
-            # Step 4: RAG processing (using original query)
+            # Store context messages for use in streaming (temporary solution)
+            self._temp_context_messages = context_messages
+
+            # Step 4: RAG processing (using original query and context)and context)
             try:
                 rag_result = self._simple_rag_processing(
-                    final_query, session_info.get('persona', 'elev')
+                    final_query, session_info.get("persona", "elev"), context_messages
                 )
 
                 if rag_result['has_context']:
@@ -91,9 +93,15 @@ class ChatOrchestrator:
                         rag_result['context_data']
                     )
                     sources = rag_result['sources']
+                    logger.info(
+                        f"Chat: RAG processing completed with context - {len(sources)} sources found"
+                    )
                 else:
                     enhanced_prompt = self.personas.get_system_prompt(session_info.get('persona', 'elev'))
                     sources = []
+                    logger.info(
+                        "Chat: RAG processing completed without context - using base system prompt"
+                    )
 
             except Exception as e:
                 logger.error(f"Chat: RAG processing failed: {str(e)}")
@@ -104,9 +112,13 @@ class ChatOrchestrator:
             stream_sources = sources if include_sources else []
 
             return await self._create_streaming_response(
-                enhanced_prompt, stream_sources, final_session_id,
-                session_info.get('persona'), request_body, db, request,
-                original_sources=sources
+                enhanced_prompt,
+                stream_sources,
+                final_session_id,
+                session_info.get("persona"),
+                request_body,
+                request,
+                original_sources=sources,
             )
 
         except HTTPException:
@@ -126,48 +138,15 @@ class ChatOrchestrator:
             logger.error(f"Chat: Language detection failed: {str(e)}")
             return "unknown"
 
-    async def _handle_session_async(self, session_id: str, persona: str, db: Session):
-        """Async session handling"""
-        chat_history = ChatHistoryService(db)
-
-        session = chat_history.get_session(session_id)
-        if session:
-            return {
-                'session_id': session_id,
-                'persona': session.persona,
-                'exists': True
-            }
-        else:
-            if not persona:
-                raise HTTPException(
-                    status_code=400,
-                    detail="Persona is required for new chat sessions. Please specify 'elev', 'profesor', or 'parinte'."
-                )
-
-            chat_history.create_session(session_id, persona)
-            return {
-                'session_id': session_id,
-                'persona': persona,
-                'exists': False
-            }
-
-    async def _get_context_messages(self, session_id: str, db: Session, limit: int = 6):
-        """Get recent context messages"""
-        chat_history = ChatHistoryService(db)
-        messages = chat_history.get_session_messages(session_id)
-
-        recent_messages = messages[-limit:] if len(messages) > limit else messages
-
-        context_messages = []
-        for msg in recent_messages:
-            context_messages.append({"role": msg.role, "content": msg.content})
-
-        return context_messages
-
-    def _simple_rag_processing(self, query: str, persona: str):
-        """Simplified RAG processing"""
+    def _simple_rag_processing(
+        self, query: str, persona: str, context_messages: list = None
+    ):
+        """Simplified RAG processing with conversation context"""
         try:
-            context_data = self.rag.enhance_prompt_with_context(query, persona)
+            # Pass context_messages for potential query reformulation
+            context_data = self.rag.enhance_prompt_with_context(
+                query, persona, context_messages
+            )
 
             return {
                 'has_context': context_data['has_context'],
@@ -183,9 +162,16 @@ class ChatOrchestrator:
                 'sources': []
             }
 
-    async def _create_streaming_response(self, enhanced_prompt: str, sources: list,
-                                         session_id: str, persona: str, request_body: RequestBody,
-                                         db: Session, request, original_sources: list | None = None):
+    async def _create_streaming_response(
+        self,
+        enhanced_prompt: str,
+        sources: list,
+        session_id: str,
+        persona: str,
+        request_body: RequestBody,
+        request,
+        original_sources: list | None = None,
+    ):
         async def stream_generator():
             full_response = ""
 
@@ -197,12 +183,30 @@ class ChatOrchestrator:
                 yield f"data: {json.dumps({'sources': sources})}\n\n"
 
             try:
-                chat_history = ChatHistoryService(db)
-                chat_history.add_message(session_id, "user", request_body.messages[-1].content)
+                # Add user message using efficient database operations
+                ChatDatabaseOperations.add_single_message(
+                    session_id, "user", request_body.messages[-1].content
+                )
 
                 model_params = self.personas.get_model_parameters(persona)
 
+                # Build complete conversation context: context_messages + current request messages
                 messages_for_llm = []
+
+                # Add conversation history (context_messages) excluding system messages
+                if (
+                    hasattr(self, "_temp_context_messages")
+                    and self._temp_context_messages
+                ):
+                    for ctx_msg in self._temp_context_messages:
+                        if (
+                            ctx_msg.get("role") != "system"
+                        ):  # Skip system messages from history
+                            messages_for_llm.append(
+                                {"role": ctx_msg["role"], "content": ctx_msg["content"]}
+                            )
+
+                # Add current request messages
                 for msg in request_body.messages:
                     messages_for_llm.append({"role": msg.role, "content": msg.content})
 
@@ -235,7 +239,12 @@ class ChatOrchestrator:
                 if not streaming_failed and full_response and not await request.is_disconnected():
                     persist_sources = original_sources if original_sources is not None else sources
                     sources_for_db = self._prepare_sources_for_db(persist_sources)
-                    chat_history.add_message(session_id, "assistant", full_response, sources_for_db)
+                    ChatDatabaseOperations.add_single_message(
+                        session_id, "assistant", full_response, sources_for_db
+                    )
+                    logger.info(
+                        f"Chat: Response completed and saved - session {session_id}, {len(full_response)} chars, {len(persist_sources)} sources"
+                    )
 
                 # Handle content filtering errors
                 if streaming_failed and streaming_error:
@@ -269,8 +278,12 @@ class ChatOrchestrator:
                             "nepotrivit. Te rog să îmi pui o întrebare diferită despre educație sau alte subiecte constructive.")
 
                         try:
-                            chat_history = ChatHistoryService(db)
-                            chat_history.add_message(session_id, "assistant", moderation_message, [content_filter_info])
+                            ChatDatabaseOperations.add_single_message(
+                                session_id,
+                                "assistant",
+                                moderation_message,
+                                [content_filter_info],
+                            )
                         except Exception as db_ex:
                             logger.error(f"Chat: Failed to save moderation response to database: {str(db_ex)}")
 
@@ -288,12 +301,18 @@ class ChatOrchestrator:
                             'content_filter': content_filter_info
                         }
                         yield f"data: {json.dumps(completion_data)}\n\n"
+                        logger.info(
+                            f"Chat: Streaming completed with moderation block for session {session_id}"
+                        )
                         return
 
                 completion_data = {'text': '', 'done': True}
                 if sources:
                     completion_data['sources'] = sources
                 yield f"data: {json.dumps(completion_data)}\n\n"
+                logger.info(
+                    f"Chat: Streaming completed successfully for session {session_id}"
+                )
 
             except Exception as ex:
                 logger.error(f"Chat: Unexpected error in streaming: {str(ex)}")

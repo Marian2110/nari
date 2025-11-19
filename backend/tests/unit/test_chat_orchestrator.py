@@ -48,16 +48,26 @@ async def test_process_chat_message_with_sources_and_persist():
     openai = Mock()
     openai.instance_stream_chat_completion.side_effect = lambda *a, **k: agen()
 
-    # Patch ChatHistoryService used inside orchestrator
-    with patch("app.application.services.chat_orchestrator.ChatHistoryService") as CH:
-        ch_inst = CH.return_value
-        # existing session with persona
-        ch_inst.get_session.return_value = Mock(session_id="sess1", persona="profesor")
-        ch_inst.get_session_messages.return_value = [Mock(role="user", content="prev"),
-                                                     Mock(role="assistant", content="ans")]
+    # Patch ChatDatabaseOperations used inside orchestrator
+    with patch(
+        "app.application.services.chat_orchestrator.ChatDatabaseOperations"
+    ) as CDB:
+        # Mock ensure_session_exists and get_recent_messages
+        CDB.ensure_session_exists.return_value = {
+            "session_id": "sess1",
+            "persona": "profesor",
+        }
+        CDB.get_recent_messages.return_value = [
+            {"role": "user", "content": "prev"},
+            {"role": "assistant", "content": "ans"},
+        ]
+        CDB.add_single_message.return_value = "msg_id"
 
         orch = ChatOrchestrator(lang, trans, openai, personas, rag)
-        body = RequestBody(messages=[ChatMessage(role="user", content="Ce este fotosinteza?")])
+        body = RequestBody(
+            messages=[ChatMessage(role="user", content="Ce este fotosinteza?")],
+            persona="profesor",
+        )
         resp = await orch.process_chat_message(body, session_id="sess1", request=_Req(), db=None, include_sources=True)
 
         chunks: List[bytes] = []
@@ -79,12 +89,19 @@ async def test_process_chat_message_missing_persona_for_new_session_raises_400()
     rag = Mock();
     openai = Mock()
 
-    with patch("app.application.services.chat_orchestrator.ChatHistoryService") as CH:
-        ch_inst = CH.return_value
-        ch_inst.get_session.return_value = None  # new session path requires persona
+    with patch(
+        "app.application.services.chat_orchestrator.ChatDatabaseOperations"
+    ) as CDB:
+        # Simulate missing persona error
+        CDB.ensure_session_exists.side_effect = HTTPException(
+            status_code=400, detail="Persona is required"
+        )
+        CDB.get_recent_messages.return_value = []
 
         orch = ChatOrchestrator(lang, trans, openai, personas, rag)
-        body = RequestBody(messages=[ChatMessage(role="user", content="Salut")])
+        body = RequestBody(
+            messages=[ChatMessage(role="user", content="Salut")], persona=None
+        )
         with pytest.raises(HTTPException) as ei:
             await orch.process_chat_message(body, session_id="new1", request=_Req(), db=None, include_sources=False)
         assert ei.value.status_code == 400
@@ -111,13 +128,21 @@ async def test_rag_failure_falls_back_and_no_sources_streamed():
     rag = Mock()
     rag.enhance_prompt_with_context.side_effect = Exception("rag boom")
 
-    with patch("app.application.services.chat_orchestrator.ChatHistoryService") as CH:
-        ch_inst = CH.return_value
-        ch_inst.get_session.return_value = Mock(session_id="sess1", persona="profesor")
-        ch_inst.get_session_messages.return_value = []
+    with patch(
+        "app.application.services.chat_orchestrator.ChatDatabaseOperations"
+    ) as CDB:
+        # Mock session exists with persona
+        CDB.ensure_session_exists.return_value = {
+            "session_id": "sess1",
+            "persona": "profesor",
+        }
+        CDB.get_recent_messages.return_value = []
+        CDB.add_single_message.return_value = "msg_id"
 
         orch = ChatOrchestrator(lang, trans, openai, personas, rag)
-        body = RequestBody(messages=[ChatMessage(role="user", content="Salut")])
+        body = RequestBody(
+            messages=[ChatMessage(role="user", content="Salut")], persona="elev"
+        )
         resp = await orch.process_chat_message(body, session_id="sess1", request=_Req(), db=None, include_sources=True)
 
         chunks: List[bytes] = []
@@ -148,13 +173,21 @@ async def test_content_filter_moderation_path_streams_moderation_and_done():
     openai = Mock()
     openai.instance_stream_chat_completion.side_effect = lambda *a, **k: agen_error()
 
-    with patch("app.application.services.chat_orchestrator.ChatHistoryService") as CH:
-        ch_inst = CH.return_value
-        ch_inst.get_session.return_value = Mock(session_id="sess1", persona="profesor")
-        ch_inst.get_session_messages.return_value = []
+    with patch(
+        "app.application.services.chat_orchestrator.ChatDatabaseOperations"
+    ) as CDB:
+        # Mock session exists with persona
+        CDB.ensure_session_exists.return_value = {
+            "session_id": "sess1",
+            "persona": "profesor",
+        }
+        CDB.get_recent_messages.return_value = []
+        CDB.add_single_message.return_value = "msg_id"
 
         orch = ChatOrchestrator(lang, trans, openai, personas, rag)
-        body = RequestBody(messages=[ChatMessage(role="user", content="Salut")])
+        body = RequestBody(
+            messages=[ChatMessage(role="user", content="Salut")], persona="elev"
+        )
         resp = await orch.process_chat_message(body, session_id="sess1", request=_Req(), db=None, include_sources=False)
 
         lines: List[str] = []

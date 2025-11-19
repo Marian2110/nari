@@ -9,14 +9,10 @@ from sqlalchemy.orm import sessionmaker, relationship
 
 from app.core.config import settings
 
-# Create PostgreSQL engine with optimized connection pooling
+# Create PostgreSQL engine with optimized connection pooling from config
 engine = create_engine(
     settings.DATABASE_URL,
-    pool_size=20,  # Increased from 10
-    max_overflow=30,  # Increased from 20
-    pool_pre_ping=True,
-    pool_recycle=300,  # 5 minutes
-    pool_timeout=60,  # Increased timeout from 30 to 60 seconds
+    **settings.SQLALCHEMY_ENGINE_OPTIONS,
     echo=False,  # Disable SQL logging in production
     connect_args={
         "connect_timeout": 60,

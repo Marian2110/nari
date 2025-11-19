@@ -21,7 +21,8 @@ def test_preprocess_adds_persona_context():
     q = "Ce este energia?"
     out = service.preprocess_query(q, persona="profesor")
     assert out.startswith(q)
-    assert "metodologie" in out or "resurse" in out
+    # Test that educational pattern is applied for "ce este" queries
+    assert "definiție" in out or "concept" in out or "explicare" in out
 
 
 def test_enhance_prompt_with_context_returns_sources_when_scores_ok():

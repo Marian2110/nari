@@ -19,10 +19,10 @@ class Settings(BaseModel):
 
     # Database connection pooling settings
     SQLALCHEMY_ENGINE_OPTIONS: dict = {
-        'pool_size': 10,
-        'max_overflow': 20,
+        'pool_size': 15,
+        'max_overflow': 25,
         'pool_timeout': 30,
-        'pool_recycle': 1800,
+        'pool_recycle': 300,
         'pool_pre_ping': True,
     }
 

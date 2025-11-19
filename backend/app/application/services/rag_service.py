@@ -103,34 +103,49 @@ class RAGService:
 
         logger.debug(f"RAG: Preprocessing query for persona '{persona}': '{query[:100]}...'")
 
-        # Add educational context based on patterns
+        # Add educational context based on patterns only if query contains educational patterns
         for pattern, enhancement in self.educational_patterns.items():
             if pattern in enhanced_query:
                 enhanced_query = f"{original_query} {enhancement}"
                 logger.debug(f"RAG: Enhanced query with pattern '{pattern}' -> added '{enhancement}'")
                 break
 
-        # Add persona-specific context using cached version
-        persona_context = self.get_persona_context(persona)
-        if persona_context:
-            enhanced_query = f"{enhanced_query} {persona_context}"
-            logger.debug(f"RAG: Added persona context for '{persona}': '{persona_context}'")
 
         return enhanced_query if enhanced_query != original_query else original_query
 
     def expand_query_with_synonyms(self, query: str, max_expansions: int = 2) -> str:
-        expanded_terms = []
+        expanded_terms = set()  # Use set to avoid duplicate synonyms
         query_lower = query.lower()
+        matched_terms = []
+        
+        logger.debug(f"RAG: Query expansion input: '{query}'")
 
+        import re
+        
         for term, synonyms in self.educational_synonyms.items():
-            if term in query_lower:
-                selected_synonyms = synonyms[:max_expansions]
-                expanded_terms.extend(selected_synonyms)
-                logger.info(f"RAG: Expanded '{term}' with synonyms: {selected_synonyms}")
+            # Use word boundary regex to match whole words only
+            pattern = r'\b' + re.escape(term) + r'\b'
+            if re.search(pattern, query_lower):
+                # Only add synonyms that are not already in the query
+                selected_synonyms = []
+                for syn in synonyms[:max_expansions]:
+                    syn_pattern = r'\b' + re.escape(syn.lower()) + r'\b'
+                    if not re.search(syn_pattern, query_lower):
+                        selected_synonyms.append(syn)
+                
+                if selected_synonyms:
+                    expanded_terms.update(selected_synonyms)
+                    matched_terms.append(term)
+                    logger.info(f"RAG: Expanded '{term}' with synonyms: {selected_synonyms}")
 
         if expanded_terms:
             expanded_query = f"{query} {' '.join(expanded_terms)}"
-            logger.info(f"RAG: Query expansion applied: '{query}' → '{expanded_query[:100]}...'")
+            
+            # Limit final query length to avoid overly long queries
+            if len(expanded_query) > 500:
+                expanded_query = expanded_query[:500].rstrip()
+            
+            logger.info(f"RAG: Query expansion applied: '{', '.join(matched_terms)}' → +{len(expanded_terms)} synonyms")
             return expanded_query
         else:
             return query
@@ -228,9 +243,16 @@ class RAGService:
             'vector_count': len(vector_results)
         }
 
-    def enhance_prompt_with_context(self, query: str, persona: str) -> Dict[str, Any]:
+    def enhance_prompt_with_context(
+        self, query: str, persona: str, context_messages: list = None
+    ) -> Dict[str, Any]:
         """
         Build retrieval-augmented context for a user query.
+
+        Args:
+            query: User's query
+            persona: User persona (elev, profesor, parinte)
+            context_messages: Recent conversation history for query reformulation
 
         Returns a dict with:
         - has_context: bool
@@ -238,11 +260,31 @@ class RAGService:
         - sources: unique source entries (filename, score, content)
         - no_context_message: fallback message when nothing passes filters
         """
-        logger.debug(f"RAG: Starting simplified context enhancement for query: '{query[:100]}...'")
+        logger.debug(f"RAG: Starting context enhancement for query: '{query[:100]}...'")
         try:
             processed_query = self.simple_query_processing(query, persona, use_hybrid=True)
             relevant_docs = processed_query['results']
             filtered_docs = self.apply_advanced_filtering(relevant_docs)
+
+            # If no results and we have context, try query reformulation
+            if not filtered_docs and context_messages:
+                logger.debug(
+                    "RAG: No initial results found, attempting query reformulation with context"
+                )
+                reformulated_query = self._reformulate_query_with_context(
+                    query, context_messages
+                )
+                if reformulated_query != query:
+                    logger.info(f"RAG: Reformulated query: '{reformulated_query}'")
+                    retry_processed = self.simple_query_processing(
+                        reformulated_query, persona, use_hybrid=True
+                    )
+                    retry_filtered = self.apply_advanced_filtering(
+                        retry_processed["results"]
+                    )
+                    if retry_filtered:
+                        filtered_docs = retry_filtered
+
             if not filtered_docs:
                 return {
                     "has_context": False,
@@ -276,6 +318,86 @@ class RAGService:
                 "sources": [],
                 "no_context_message": self.no_context_message
             }
+
+    def _reformulate_query_with_context(
+        self, query: str, context_messages: list
+    ) -> str:
+        """
+        Reformulate query using conversation context when initial search fails.
+
+        Args:
+            query: Original user query
+            context_messages: Recent conversation history
+
+        Returns:
+            Reformulated query or original query if no improvement possible
+        """
+        if not context_messages or len(context_messages) == 0:
+            return query
+
+        # Extract recent relevant context (last 3 messages)
+        recent_context = []
+        for msg in context_messages[-3:]:
+            if msg.get("role") in ["user", "assistant"] and msg.get("content"):
+                content = msg["content"].strip()
+                if len(content) > 10:  # Avoid very short messages
+                    recent_context.append(f"{msg['role']}: {content}")
+
+        if not recent_context:
+            return query
+
+        # Simple reformulation patterns
+        reformulated = query
+
+        # If query is very short, try to add context from previous messages
+        if len(query.split()) <= 3:
+            logger.debug("RAG: Short query detected, adding context from conversation")
+            context_text = " ".join(recent_context)
+
+            # Look for educational keywords in context
+            educational_terms = [
+                "concept",
+                "definiție",
+                "explicație",
+                "exemplu",
+                "diferență",
+                "avantaj",
+                "dezavantaj",
+                "metodă",
+                "proces",
+                "teorie",
+            ]
+
+            found_terms = [
+                term for term in educational_terms if term in context_text.lower()
+            ]
+
+            if found_terms:
+                reformulated = f"{query} {' '.join(found_terms[:2])}"
+
+        # Add subject context if conversation mentions specific topics
+        subjects = [
+            "matematică",
+            "română",
+            "istorie",
+            "geografie",
+            "fizică",
+            "chimie",
+            "biologie",
+            "informatică",
+            "engleză",
+            "franceză",
+            "germană",
+        ]
+
+        context_text_lower = " ".join(recent_context).lower()
+        found_subjects = [subj for subj in subjects if subj in context_text_lower]
+
+        if found_subjects and found_subjects[0] not in reformulated.lower():
+            reformulated = f"{reformulated} {found_subjects[0]}"
+
+        logger.debug(f"RAG: Query reformulation: '{query}' -> '{reformulated}'")
+        return reformulated
 
     @staticmethod
     def format_enhanced_prompt(original_system_prompt: str, context_data: Dict[str, Any]) -> str:

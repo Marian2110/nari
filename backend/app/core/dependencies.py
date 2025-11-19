@@ -7,6 +7,7 @@ import redis
 from fastapi import Depends
 
 from app.application.services.chat_orchestrator import ChatOrchestrator
+from app.application.services.chat_database_operations import ChatDatabaseOperations
 from app.application.services.document_processing_service import DocumentProcessingService, create_document_service
 from app.application.services.document_query_service import DocumentQueryService
 from app.application.services.document_translation_service import (
@@ -120,6 +121,13 @@ def get_rag_service() -> RAGService:
     query_service = get_document_query_service()
     redis_client = get_redis_client()
     return RAGService(query_service=query_service, redis_client=redis_client)
+
+
+@lru_cache(maxsize=None)
+def get_chat_database_operations() -> ChatDatabaseOperations:
+    """Provides ChatDatabaseOperations service for efficient database operations."""
+    logger.debug("Creating singleton ChatDatabaseOperations instance")
+    return ChatDatabaseOperations()
 
 
 @lru_cache()
