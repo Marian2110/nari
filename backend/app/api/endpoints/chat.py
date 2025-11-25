@@ -21,7 +21,7 @@ class UpdateTitleRequest(BaseModel):
     title: str
 
 
-router = APIRouter(tags=["chat"])
+router = APIRouter(prefix="/api/v2", tags=["chat"])
 
 
 @router.post("/chat")

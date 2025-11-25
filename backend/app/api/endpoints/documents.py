@@ -27,7 +27,7 @@ from app.core.dependencies import (
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["documents"])
+router = APIRouter(prefix="/api/v1", tags=["documents"])
 
 
 # ===== DOCUMENT UPLOAD ENDPOINTS =====

@@ -26,7 +26,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
 from app.core.config import settings
-from app.api.endpoints import chat, health, documents
+from app.api.endpoints import chat, health, documents, feedback
 
 
 @asynccontextmanager
@@ -91,12 +91,13 @@ class CorrelationMiddleware(BaseHTTPMiddleware):
 
 app.add_middleware(CorrelationMiddleware)
 
-# Include routers with versioned API
-# Chat endpoints are exposed under /api/v2 for backward compatibility with production frontend
-app.include_router(chat.router, prefix="/api/v2")
-# Health and documents remain under /api/v1 (settings.API_PREFIX)
-app.include_router(health.router, prefix=settings.API_PREFIX)
-app.include_router(documents.router, prefix=settings.API_PREFIX)
+# API router inclusion.
+# Note: The chat router uses the '/api/v2' prefix (set in its router definition) to maintain compatibility with the production frontend.
+# Other routers use '/api' or their own prefixes as defined in their respective router files.
+app.include_router(chat.router)
+app.include_router(health.router)
+app.include_router(documents.router)
+app.include_router(feedback.router)
 
 
 @app.get("/")

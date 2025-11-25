@@ -6,7 +6,7 @@ from sqlalchemy import text
 from app.domain.entities.database import engine
 from app.infrastructure.cache.redis_cache_service import get_redis_cache
 
-router = APIRouter(tags=["health"])
+router = APIRouter(prefix="/api/v1", tags=["health"])
 
 
 @router.get("/health")

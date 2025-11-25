@@ -222,8 +222,7 @@ narada-monorepo/
 ├── backend/                    # FastAPI backend
 │   ├── app/
 │   │   ├── api/               # REST API endpoints
-│   │   │   └── v2/endpoints/  # Chat and sessions API
-│   │   │   └── v1/endpoints/  # Documents API
+│   │   │   └── endpoints/     # Chat and Documents API
 │   │   ├── application/       # Business logic layer
 │   │   │   ├── services/      # Core services (RAG, LLM, chat)
 │   │   │   └── interfaces/    # Abstract interfaces
