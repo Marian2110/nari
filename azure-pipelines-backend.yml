@@ -1,6 +1,15 @@
 # Narada Backend Pipeline
 # Builds and deploys only the backend when backend files change
 
+parameters:
+- name: environment
+  displayName: 'Target Environment'
+  type: string
+  default: 'narada'
+  values:
+  - narada
+  - deloitte
+
 trigger:
   branches:
     include:
@@ -18,15 +27,23 @@ trigger:
     - infrastructure/*
 
 variables:
-  # Azure Configuration
-  azureSubscription: 'narada-connection'
-  resourceGroupName: 'rg-narada-prod-weu'
-  location: 'westeurope'
-  
-  # Resource Names
-  containerRegistryName: 'acrnaradaprodweu'
-  keyVaultName: 'kv-narada-prod-weu'
-  backendAppName: 'ca-narada-backend-prod-weu'
+  # Environment-specific Configuration
+  ${{ if eq(parameters.environment, 'narada') }}:
+    # Narada Production Environment
+    azureSubscription: 'narada-connection'
+    resourceGroupName: 'rg-narada-prod-weu'
+    location: 'westeurope'
+    containerRegistryName: 'acrnaradaprodweu'
+    keyVaultName: 'kv-narada-prod-weu'
+    backendAppName: 'ca-narada-backend-prod-weu'
+  ${{ if eq(parameters.environment, 'deloitte') }}:
+    # Deloitte Development Environment
+    azureSubscription: 'narada-connection'
+    resourceGroupName: 'RG_ERDC_Gen_AI_Hackaton_Team2'
+    location: 'germanywestcentral'
+    containerRegistryName: 'acrnaradaprodgwc'
+    keyVaultName: 'kv-narada-prod-gwc'
+    backendAppName: 'ca-narada-backend-prod-gwc'
   
   # OpenAI Configuration
   openAIDeploymentName: 'gpt-4.1-mini'
