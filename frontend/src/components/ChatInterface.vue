@@ -132,6 +132,12 @@
                     </button>
                   </div>
                 </div>
+                <!-- Message Feedback -->
+                <MessageFeedback 
+                  v-if="message.id"
+                  :key="message.id"
+                  :message-id="message.id"
+                />
               </div>
             </div>
             <div v-else class="relative group">
@@ -304,9 +310,10 @@
 <script setup lang="ts">
 import {nextTick, onMounted, ref, watch} from 'vue'
 import {ArrowDownTrayIcon, ArrowPathIcon, DocumentIcon, PaperAirplaneIcon, XMarkIcon} from '@heroicons/vue/24/outline'
-import {chatAPI, documentsAPI, type ChatMessage, type ChatRequest} from '../services/api'
+import {chatAPI, documentsAPI, type ChatMessage, type ChatMessageWithSources, type ChatRequest, type DocumentSource} from '../services/api'
 import {v4 as uuidv4} from 'uuid'
 import NaradaLogo from './NaradaLogo.vue'
+import MessageFeedback from './MessageFeedback.vue'
 
 // Props
 interface Props {
@@ -318,7 +325,7 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 // Reactive data
-const messages = ref<(ChatMessage & { sources?: any[] })[]>([])
+const messages = ref<ChatMessageWithSources[]>([])
 const newMessage = ref('')
 const isStreaming = ref(false)
 const streamingMessage = ref('')
@@ -330,16 +337,15 @@ const messageInput = ref<HTMLTextAreaElement>()
 const isEditingLastMessage = ref(false)
 const editedMessage = ref('')
 const abortController = ref<AbortController | null>(null)
-const currentStreamingSources = ref<any[]>([])
+const currentStreamingSources = ref<DocumentSource[]>([])
 
 // Modal state
 const showModal = ref(false)
-const selectedSource = ref<any>(null)
+const selectedSource = ref<DocumentSource | null>(null)
 
 // Initialize session
 onMounted(() => {
   currentSessionId.value = props.sessionId || uuidv4()
-  console.log(currentSessionId.value)
   if (props.sessionId) {
     loadSessionMessages(props.sessionId)
   }
@@ -383,10 +389,11 @@ const loadSessionMessages = async (sessionId: string) => {
     const response = await chatAPI.getSessionMessages(sessionId)
     // Set current persona from session data
     currentPersona.value = response.persona
-    messages.value = response.messages.map((msg: any) => ({
+    messages.value = response.messages.map((msg: ChatMessage): ChatMessageWithSources => ({
+      id: msg.id,
       role: msg.role,
       content: msg.content,
-      sources: msg.sources || []
+      sources: [] // Sources are not included in basic message loading
     }))
     await scrollToBottom()
   } catch (error) {
@@ -420,7 +427,7 @@ const scrollToBottom = async () => {
 }
 
 // Modal functions
-const showSourceModal = (source: any) => {
+const showSourceModal = (source: DocumentSource) => {
   selectedSource.value = source
   showModal.value = true
 }
@@ -465,7 +472,7 @@ const stopGeneration = () => {
   
   // Save the partial response immediately for display
   if (streamingMessage.value.trim()) {
-    const assistantMessage: ChatMessage & { sources?: any[] } = {
+    const assistantMessage: ChatMessageWithSources = {
       role: 'assistant',
       content: streamingMessage.value + ' (Răspuns întrerupt)'
     }
@@ -546,7 +553,8 @@ const saveEditedMessage = async () => {
             }
 
             if (data.done) {
-              const assistantMessage: ChatMessage & { sources?: any[] } = {
+              const assistantMessage: ChatMessageWithSources = {
+                id: data.message_id, // Use message_id from streaming
                 role: 'assistant',
                 content: streamingMessage.value
               }
@@ -554,6 +562,7 @@ const saveEditedMessage = async () => {
               if (data.sources && Array.isArray(data.sources)) {
                 assistantMessage.sources = data.sources
               }
+
 
               messages.value.push(assistantMessage)
               streamingMessage.value = ''
@@ -563,10 +572,10 @@ const saveEditedMessage = async () => {
             }
           },
         // onError
-        (error: any) => {
+        (error: unknown) => {
           console.error('Chat error:', error)
           // Don't show error message if stream was manually aborted
-          if (error.name !== 'AbortError') {
+          if (error instanceof Error && error.name !== 'AbortError') {
             const errorMessage: ChatMessage = {
               role: 'assistant',
               content: 'A apărut o eroare în procesarea mesajului editat. Te rugăm să încerci din nou.'
@@ -612,7 +621,6 @@ const sendMessage = async () => {
   }
 
   messages.value.push(userMessage)
-  const messageToSend = newMessage.value.trim()
   newMessage.value = ''
 
   await scrollToBottom()
@@ -648,7 +656,8 @@ const sendMessage = async () => {
           }
 
           if (data.done) {
-            const assistantMessage: ChatMessage & { sources?: any[] } = {
+            const assistantMessage: ChatMessageWithSources = {
+              id: data.message_id, // Use message_id from streaming
               role: 'assistant',
               content: streamingMessage.value
             }
@@ -657,6 +666,7 @@ const sendMessage = async () => {
               assistantMessage.sources = data.sources
               currentStreamingSources.value = data.sources // Store for potential manual stop
             }
+
 
             messages.value.push(assistantMessage)
             streamingMessage.value = ''
@@ -667,10 +677,10 @@ const sendMessage = async () => {
           }
         },
         // onError
-        (error: any) => {
+        (error: unknown) => {
           console.error('Chat error:', error)
           // Don't show error message if stream was manually aborted
-          if (error.name !== 'AbortError') {
+          if (typeof error === 'object' && error !== null && 'name' in error && (error as { name: string }).name !== 'AbortError') {
             const errorMessage: ChatMessage = {
               role: 'assistant',
               content: 'A apărut o eroare în procesarea mesajului. Te rugăm să încerci din nou.'

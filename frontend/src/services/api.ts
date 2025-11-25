@@ -43,8 +43,14 @@ const apiV2 = axios.create({
 
 // Types for API communication
 export interface ChatMessage {
-  role: 'system' | 'user' | 'assistant'
-  content: string
+  id?: string; // UUID from database (when loading existing messages)
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+// Extended message type with sources for frontend usage
+export interface ChatMessageWithSources extends ChatMessage {
+  sources?: DocumentSource[]
 }
 
 export interface ChatRequest {
@@ -53,9 +59,9 @@ export interface ChatRequest {
 }
 
 export interface DocumentSearchResult {
-  content: string
-  metadata: Record<string, any>
-  score: number
+  content: string;
+  metadata: Record<string, unknown>;
+  score: number;
 }
 
 export interface DocumentUploadResponse {
@@ -70,10 +76,10 @@ export interface DocumentUploadResponse {
 
 export interface DocumentListResponse {
   documents: Array<{
-    id: string
-    filename: string
-    metadata: Record<string, any>
-  }>
+    id: string;
+    filename: string;
+    metadata: Record<string, unknown>;
+  }>;
 }
 
 export interface JobProgress {
@@ -139,6 +145,35 @@ export interface JobSummary {
   current_file: string
 }
 
+// Feedback types
+export type FeedbackType = 'thumbs_up' | 'thumbs_down' | 'report_issue'
+export type IssueCategory = 'accuracy' | 'bug' | 'inappropriate' | 'other'
+
+export interface FeedbackSubmissionRequest {
+  message_id: string
+  feedback_type: FeedbackType
+  rating?: number // 1-5 for positive feedback
+  issue_category?: IssueCategory // required for negative feedback
+  comment?: string
+}
+
+export interface FeedbackResponse {
+  id: string
+  message_id: string
+  feedback_type: FeedbackType
+  rating?: number
+  issue_category?: IssueCategory
+  comment?: string
+  created_at: string
+  updated_at: string
+}
+
+export interface FeedbackWithMessageDetails extends FeedbackResponse {
+  message_content: string
+  message_role: string
+  session_id: string
+}
+
 export interface JobsListResponse {
   jobs: JobSummary[]
   summary: {
@@ -164,11 +199,35 @@ export interface ChatHistoryResponse {
   sessions: ChatSession[]
 }
 
+// Interface for document source references
+export interface DocumentSource {
+  title?: string
+  page?: number
+  source?: string
+  filename?: string
+  content?: string
+  score?: number
+  [key: string]: unknown // Allow additional metadata
+}
+
+// Interface for content filtering metadata
+export interface ContentFilterInfo {
+  filtered?: boolean
+  reason?: string
+  severity?: string
+  [key: string]: unknown // Allow additional filter properties
+}
+
 // Chat API
-// Streamed chat event payload (minimal typing, extend as backend evolves)
+// Streamed chat event payload with properly typed sources and content filter
 export interface ChatStreamData {
-  done?: boolean
-  [key: string]: unknown
+  text?: string;
+  done?: boolean;
+  message_id?: string;
+  sources?: DocumentSource[];
+  moderation?: boolean;
+  content_filter?: ContentFilterInfo;
+  [key: string]: unknown;
 }
 
 export const chatAPI = {
@@ -391,5 +450,37 @@ export const documentsAPI = {
   },
 }
 
+// Feedback API
+export const feedbackAPI = {
+  // Submit feedback for a message
+  async submitFeedback(request: FeedbackSubmissionRequest): Promise<FeedbackResponse> {
+    const response = await api.post('/feedback', request)
+    return response.data
+  },
+
+  // Get specific feedback by ID
+  async getFeedback(feedbackId: string): Promise<FeedbackResponse> {
+    const response = await api.get(`/feedback/${feedbackId}`)
+    return response.data
+  },
+
+  // Get all feedback for a specific message
+  async getMessageFeedback(messageId: string): Promise<FeedbackResponse[]> {
+    const response = await api.get(`/messages/${messageId}/feedback`)
+    return response.data
+  },
+
+  // Get all feedback for a session
+  async getSessionFeedback(sessionId: string): Promise<FeedbackResponse[]> {
+    const response = await api.get(`/sessions/${sessionId}/feedback`)
+    return response.data
+  },
+
+  // Admin: Get feedback with message details
+  async getFeedbackWithDetails(feedbackId: string): Promise<FeedbackWithMessageDetails> {
+    const response = await api.get(`/admin/feedback/${feedbackId}/details`)
+    return response.data
+  }
+}
 
 export default api

@@ -236,14 +236,16 @@ class ChatOrchestrator:
                     streaming_error = streaming_ex
 
                 # Persist assistant message if successful
+                assistant_message_id = None
                 if not streaming_failed and full_response and not await request.is_disconnected():
                     persist_sources = original_sources if original_sources is not None else sources
                     sources_for_db = self._prepare_sources_for_db(persist_sources)
-                    ChatDatabaseOperations.add_single_message(
+                    # add_single_message returns the ID of the newly created message
+                    assistant_message_id = ChatDatabaseOperations.add_single_message(
                         session_id, "assistant", full_response, sources_for_db
                     )
                     logger.info(
-                        f"Chat: Response completed and saved - session {session_id}, {len(full_response)} chars, {len(persist_sources)} sources"
+                        f"Chat: Response completed and saved - session {session_id}, message_id {assistant_message_id}, {len(full_response)} chars, {len(persist_sources)} sources"
                     )
 
                 # Handle content filtering errors
@@ -277,12 +279,15 @@ class ChatOrchestrator:
                             "Îmi pare rău, dar nu pot răspunde la această întrebare deoarece conținutul este considerat "
                             "nepotrivit. Te rog să îmi pui o întrebare diferită despre educație sau alte subiecte constructive.")
 
+                        moderation_message_id = None
                         try:
-                            ChatDatabaseOperations.add_single_message(
-                                session_id,
-                                "assistant",
-                                moderation_message,
-                                [content_filter_info],
+                            moderation_message_id = (
+                                ChatDatabaseOperations.add_single_message(
+                                    session_id,
+                                    "assistant",
+                                    moderation_message,
+                                    [content_filter_info],
+                                )
                             )
                         except Exception as db_ex:
                             logger.error(f"Chat: Failed to save moderation response to database: {str(db_ex)}")
@@ -300,6 +305,8 @@ class ChatOrchestrator:
                             'moderation': True,
                             'content_filter': content_filter_info
                         }
+                        if moderation_message_id:
+                            completion_data["message_id"] = moderation_message_id
                         yield f"data: {json.dumps(completion_data)}\n\n"
                         logger.info(
                             f"Chat: Streaming completed with moderation block for session {session_id}"
@@ -309,6 +316,8 @@ class ChatOrchestrator:
                 completion_data = {'text': '', 'done': True}
                 if sources:
                     completion_data['sources'] = sources
+                if assistant_message_id:
+                    completion_data["message_id"] = assistant_message_id
                 yield f"data: {json.dumps(completion_data)}\n\n"
                 logger.info(
                     f"Chat: Streaming completed successfully for session {session_id}"
