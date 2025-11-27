@@ -10,11 +10,13 @@ import {
   ExclamationTriangleIcon,
   QueueListIcon,
   TrashIcon,
-  XCircleIcon
+  XCircleIcon,
+  ChatBubbleLeftRightIcon
 } from '@heroicons/vue/24/outline'
 import {adminAPI, type AdminDashboardResponse} from '@/services/admin'
 import JobMonitor from './JobMonitor.vue'
 import DocumentManager from './DocumentManager.vue'
+import FeedbackManager from './FeedbackManager.vue'
 
 // State
 const dashboardData = ref<AdminDashboardResponse | null>(null)
@@ -33,7 +35,8 @@ const activeTab = ref('overview')
 const tabs = [
   {id: 'overview', name: 'System Overview', icon: CpuChipIcon},
   {id: 'documents', name: 'Documents Management', icon: ChartBarIcon},
-  {id: 'jobs', name: 'Job Monitoring', icon: QueueListIcon}
+  {id: 'jobs', name: 'Job Monitoring', icon: QueueListIcon},
+  {id: 'feedback', name: 'Feedback Management', icon: ChatBubbleLeftRightIcon}
 ]
 
 // Computed properties
@@ -371,6 +374,11 @@ onUnmounted(() => {
           <!-- Job Monitoring Tab -->
           <div v-else-if="activeTab === 'jobs'">
             <JobMonitor/>
+          </div>
+
+          <!-- Feedback Management Tab -->
+          <div v-else-if="activeTab === 'feedback'">
+            <FeedbackManager/>
           </div>
         </div>
       </div>

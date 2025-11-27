@@ -174,6 +174,30 @@ export interface FeedbackWithMessageDetails extends FeedbackResponse {
   session_id: string
 }
 
+export interface AdminFeedbackListItem extends FeedbackResponse {
+  message_content: string;
+  message_role: string;
+  session_id: string;
+}
+
+export interface AdminFeedbackListResponse {
+  items: AdminFeedbackListItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  has_more: boolean;
+}
+
+export interface FeedbackStatistics {
+  total_feedback: number;
+  thumbs_up: number;
+  thumbs_down: number;
+  report_issue: number;
+  average_rating?: number;
+  issue_categories: Record<string, number>;
+  recent_feedback_count: number;
+}
+
 export interface JobsListResponse {
   jobs: JobSummary[]
   summary: {
@@ -479,6 +503,32 @@ export const feedbackAPI = {
   // Admin: Get feedback with message details
   async getFeedbackWithDetails(feedbackId: string): Promise<FeedbackWithMessageDetails> {
     const response = await api.get(`/admin/feedback/${feedbackId}/details`)
+    return response.data
+  },
+
+  // Admin: Get paginated list of all feedback
+  async getAdminFeedbackList(params: {
+    limit?: number
+    offset?: number
+    feedback_type?: string
+    issue_category?: string
+    date_from?: string
+    date_to?: string
+    rating_min?: number
+    rating_max?: number
+    sort_by?: string
+    sort_order?: string
+  } = {}): Promise<AdminFeedbackListResponse> {
+    const response = await api.get('/admin/feedback', { params })
+    return response.data
+  },
+
+  // Admin: Get feedback statistics
+  async getFeedbackStatistics(params: {
+    date_from?: string
+    date_to?: string
+  } = {}): Promise<FeedbackStatistics> {
+    const response = await api.get('/admin/feedback/statistics', { params })
     return response.data
   }
 }
