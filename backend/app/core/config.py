@@ -67,6 +67,7 @@ class Settings(BaseModel):
     REDIS_SSL: bool = os.getenv("REDIS_SSL", "false").lower() == "true"
     REDIS_DB: int = int(os.getenv("REDIS_DB", "0"))
     CACHE_TTL_SECONDS: int = int(os.getenv("CACHE_TTL_SECONDS", str(7 * 24 * 3600)))  # 7 days default
+    FEEDBACK_STATS_CACHE_TTL: int = int(os.getenv("FEEDBACK_STATS_CACHE_TTL", "900"))  # 15 minutes default
 
     # Job processing settings
     JOBS_DATA_DIR: str = "/tmp/narada_jobs"
