@@ -499,54 +499,6 @@ async def list_documents(
         )
 
 
-@router.get("/documents/statistics")
-async def get_document_statistics(
-        document_service: DocumentQueryServiceDep
-):
-    """
-    Get comprehensive statistics about processed documents with Docling enhancements.
-
-    Provides insights into:
-    - Total documents and chunks processed
-    - Content type distribution (text, tables, formulas, etc.)
-    - Documents with special features
-    - Processing efficiency metrics
-
-    Returns:
-        Detailed statistics about the document collection
-    """
-    logger.info("Generating comprehensive document statistics")
-
-    try:
-        stats = document_service.get_statistics()
-
-        # Log key metrics
-        logger.info(f"Statistics: {stats['total_documents']} docs, {stats['total_chunks']} chunks")
-        logger.info(f"Content types: {list(stats['content_type_distribution'].keys())}")
-        logger.info(
-            f"Special features: {stats['documents_with_tables']} with tables, {stats['documents_with_formulas']} with formulas")
-
-        return {
-            "statistics": stats,
-            "summary": {
-                "processing_engine": "Docling V2",
-                "enhanced_features": [
-                    "Advanced layout analysis",
-                    "Table structure preservation",
-                    "Mathematical formula detection",
-                    "Intelligent content classification",
-                    "Azure OpenAI embeddings integration"
-                ]
-            }
-        }
-    except Exception as e:
-        logger.error(f"Error generating statistics: {str(e)}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Error generating statistics: {str(e)}"
-        )
-
-
 # ===== DOCUMENT DOWNLOAD ENDPOINTS =====
 
 @router.get("/documents/download/{document_name:path}")
@@ -596,70 +548,6 @@ async def download_document(
             status_code=404,
             detail=f"Document not found or error downloading: {str(e)}"
         )
-
-
-@router.get("/documents/{document_name:path}/versions")
-async def get_document_versions(
-        document_name: str,
-        document_service: DocumentQueryServiceDep
-):
-    """
-    Check which versions of a document are available (original/translated)
-
-    Args:
-        document_name: Name of the document to check
-
-    Returns:
-        Available versions and their metadata
-    """
-    logger.info(f"Checking available versions for document: '{document_name}'")
-
-    versions = {}
-
-    # Check for original version
-    try:
-        original_path = f"originals/{document_name}"
-        # Try to get blob info without downloading
-        blob_manager = document_service.get_blob_storage_manager()
-        if hasattr(blob_manager, 'blob_service_client'):
-            blob_client = blob_manager.blob_service_client.get_blob_client(
-                container=blob_manager.container_name, blob=original_path
-            )
-            if blob_client.exists():
-                props = blob_client.get_blob_properties()
-                versions['original'] = {
-                    'available': True,
-                    'size': props.size,
-                    'last_modified': props.last_modified.isoformat(),
-                    'download_url': f"/api/v1/documents/download/{document_name}?version=original"
-                }
-    except Exception as e:
-        logger.debug(f"Original version not available: {e}")
-        versions['original'] = {'available': False}
-
-    # Check for translated version
-    try:
-        translated_path = f"translated/{document_name}"
-        if hasattr(blob_manager, 'blob_service_client'):
-            blob_client = blob_manager.blob_service_client.get_blob_client(
-                container=blob_manager.container_name, blob=translated_path
-            )
-            if blob_client.exists():
-                props = blob_client.get_blob_properties()
-                versions['translated'] = {
-                    'available': True,
-                    'size': props.size,
-                    'last_modified': props.last_modified.isoformat(),
-                    'download_url': f"/api/v1/documents/download/{document_name}?version=translated"
-                }
-    except Exception as e:
-        logger.debug(f"Translated version not available: {e}")
-        versions['translated'] = {'available': False}
-
-    return {
-        'document_name': document_name,
-        'versions': versions
-    }
 
 
 # ===== DOCUMENT DELETION ENDPOINTS =====

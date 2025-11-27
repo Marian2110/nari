@@ -133,64 +133,6 @@ def test_create_feedback_message_not_found(message_feedback_service, mock_db):
 # Removed redundant enum validation tests - covered in test_string_to_enum_conversion
 
 
-def test_get_feedback_found(message_feedback_service, mock_db, sample_feedback):
-    """Test getting feedback by ID when it exists"""
-    feedback_id = "feedback-789"
-    
-    # Mock the query with chained filters
-    mock_query = Mock()
-    mock_query.filter.return_value.filter.return_value.first.return_value = sample_feedback
-    mock_db.query.return_value = mock_query
-
-    result = message_feedback_service.get_feedback(feedback_id)
-
-    assert result == sample_feedback
-    mock_db.query.assert_called_once_with(MessageFeedback)
-
-
-# Consolidated into test_not_found_scenarios below
-
-
-def test_get_message_feedback(message_feedback_service, mock_db):
-    """Test getting all feedback for a specific message"""
-    message_id = "msg-123"
-    mock_feedback_list = [
-        MessageFeedback(id="f1", message_id=message_id, feedback_type=FeedbackType.THUMBS_UP),
-        MessageFeedback(id="f2", message_id=message_id, feedback_type=FeedbackType.THUMBS_DOWN)
-    ]
-    
-    # Mock the query with full filter chain: filter -> filter -> order_by -> all
-    mock_query = Mock()
-    mock_query.filter.return_value.filter.return_value.order_by.return_value.all.return_value = mock_feedback_list
-    mock_db.query.return_value = mock_query
-
-    result = message_feedback_service.get_message_feedback(message_id)
-
-    assert len(result) == 2
-    assert all(feedback.message_id == message_id for feedback in result)
-    mock_db.query.assert_called_once_with(MessageFeedback)
-
-
-def test_get_session_feedback(message_feedback_service, mock_db):
-    """Test getting all feedback for messages in a session"""
-    session_id = "session-456"
-    mock_feedback_list = [
-        MessageFeedback(id="f1", message_id="msg-1", feedback_type=FeedbackType.THUMBS_UP),
-        MessageFeedback(id="f2", message_id="msg-2", feedback_type=FeedbackType.THUMBS_DOWN)
-    ]
-    
-    # Mock the JOIN query with single filter (removed ChatMessage.is_active filter)
-    mock_query = Mock()
-    mock_query.join.return_value.filter.return_value.order_by.return_value.all.return_value = mock_feedback_list
-    mock_db.query.return_value = mock_query
-
-    result = message_feedback_service.get_session_feedback(session_id)
-
-    assert len(result) == 2
-    # Verify JOIN operation was called
-    mock_query.join.assert_called_once()
-
-
 def test_get_feedback_with_message_details(message_feedback_service, mock_db):
     """Test getting feedback with detailed message information"""
     feedback_id = "feedback-789"
@@ -230,14 +172,6 @@ def test_get_feedback_with_message_details(message_feedback_service, mock_db):
 
 def test_not_found_scenarios(message_feedback_service, mock_db):
     """Test various not-found scenarios across different methods"""
-    # Test get_feedback not found
-    mock_query = Mock()
-    mock_query.filter.return_value.filter.return_value.first.return_value = None
-    mock_db.query.return_value = mock_query
-
-    result = message_feedback_service.get_feedback("nonexistent-feedback")
-    assert result is None
-
     # Test get_feedback_with_message_details not found (removed ChatMessage.is_active filter)
     mock_query_detailed = Mock()
     mock_query_detailed.join.return_value.filter.return_value.first.return_value = None

@@ -143,22 +143,6 @@ def test_documents_list_and_delete():
     assert r.status_code == 404
 
 
-def test_documents_download_and_versions():
-    client = TestClient(main.app)
-
-    # download original
-    r = client.get("/api/v1/documents/download/doc2.pdf?version=original")
-    assert r.status_code == 200
-    assert r.content == b"dummy content"
-
-    # versions
-    r = client.get("/api/v1/documents/doc2.pdf/versions")
-    assert r.status_code == 200
-    data = r.json()
-    assert data["versions"]["original"]["available"] is True
-    assert data["versions"]["translated"]["available"] is True
-
-
 def test_documents_upload_background_job():
     client = TestClient(main.app)
 
@@ -187,15 +171,11 @@ def test_documents_upload_background_job():
     assert cr.status_code == 200
 
 
-def test_documents_search_and_statistics():
+def test_documents_search_only():
     client = TestClient(main.app)
     rs = client.get("/api/v1/documents/search", params={"query": "alpha", "limit": 1})
     assert rs.status_code == 200
     assert len(rs.json()["results"]) == 1
-
-    st = client.get("/api/v1/documents/statistics")
-    assert st.status_code == 200
-    assert st.json()["statistics"]["total_documents"] >= 1
 
 
 def test_upload_unsupported_file_type():

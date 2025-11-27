@@ -439,18 +439,6 @@ export const documentsAPI = {
     return response.data
   },
 
-  // Check which versions of document are available
-  async getDocumentVersions(documentName: string): Promise<{
-    document_name: string
-    versions: {
-      original: { available: boolean; size?: number; last_modified?: string; download_url?: string }
-      translated: { available: boolean; size?: number; last_modified?: string; download_url?: string }
-    }
-  }> {
-    const response = await api.get(`/documents/${encodeURIComponent(documentName)}/versions`)
-    return response.data
-  },
-
   // Delete a document
   async deleteDocument(documentName: string): Promise<{ message: string }> {
     const response = await api.delete(`/documents/${encodeURIComponent(documentName)}`)
@@ -482,25 +470,7 @@ export const feedbackAPI = {
     return response.data
   },
 
-  // Get specific feedback by ID
-  async getFeedback(feedbackId: string): Promise<FeedbackResponse> {
-    const response = await api.get(`/feedback/${feedbackId}`)
-    return response.data
-  },
 
-  // Get all feedback for a specific message
-  async getMessageFeedback(messageId: string): Promise<FeedbackResponse[]> {
-    const response = await api.get(`/messages/${messageId}/feedback`)
-    return response.data
-  },
-
-  // Get all feedback for a session
-  async getSessionFeedback(sessionId: string): Promise<FeedbackResponse[]> {
-    const response = await api.get(`/sessions/${sessionId}/feedback`)
-    return response.data
-  },
-
-  // Admin: Get feedback with message details
   async getFeedbackWithDetails(feedbackId: string): Promise<FeedbackWithMessageDetails> {
     const response = await api.get(`/admin/feedback/${feedbackId}/details`)
     return response.data

@@ -54,38 +54,6 @@ class MessageFeedbackService:
         self.db.refresh(feedback)
         return feedback
 
-    def get_feedback(self, feedback_id: str) -> Optional[MessageFeedback]:
-        """Get feedback by ID"""
-        return (
-            self.db.query(MessageFeedback)
-            .filter(MessageFeedback.id == feedback_id)
-            .filter(MessageFeedback.is_active.is_(True))
-            .first()
-        )
-
-    def get_message_feedback(self, message_id: str) -> List[MessageFeedback]:
-        """Get all active feedback for a message"""
-        return (
-            self.db.query(MessageFeedback)
-            .filter(MessageFeedback.message_id == message_id)
-            .filter(MessageFeedback.is_active.is_(True))
-            .order_by(MessageFeedback.created_at)
-            .all()
-        )
-
-    def get_session_feedback(self, session_id: str) -> List[MessageFeedback]:
-        """Get all feedback for messages in a session"""
-        return (
-            self.db.query(MessageFeedback)
-            .join(ChatMessage, MessageFeedback.message_id == ChatMessage.id)
-            .filter(
-                ChatMessage.session_id == session_id,
-                MessageFeedback.is_active.is_(True)
-            )
-            .order_by(MessageFeedback.created_at)
-            .all()
-        )
-
     def get_feedback_with_message_details(self, feedback_id: str) -> Optional[FeedbackWithMessage]:
         """Get feedback with associated message details (for admin panel)"""
         result = (

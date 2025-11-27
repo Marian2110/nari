@@ -30,65 +30,7 @@ def test_search_with_content_type_filter(monkeypatch):
         main.app.dependency_overrides.pop(get_document_query_service, None)
 
 
-def test_versions_original_only(monkeypatch):
-    class Manager:
-        container_name = "c"
-
-        class Svc:
-            def get_blob_client(self, container, blob):
-                exists = blob.startswith("originals/")
-                return types.SimpleNamespace(exists=lambda: exists,
-                                             get_blob_properties=lambda: types.SimpleNamespace(size=1,
-                                                                                               last_modified=__import__(
-                                                                                                   'datetime').datetime.utcnow()))
-
-        blob_service_client = Svc()
-
-    class Q:
-        def get_blob_storage_manager(self):
-            return Manager()
-
-    main.app.dependency_overrides[get_document_query_service] = lambda: Q()
-    try:
-        client = TestClient(main.app)
-        r = client.get("/api/v1/documents/test.pdf/versions")
-        data = r.json()
-        assert data["versions"]["original"]["available"] is True
-        assert data["versions"].get("translated", {"available": False})["available"] is False
-    finally:
-        main.app.dependency_overrides.pop(get_document_query_service, None)
-
-
 def test_versions_translated_only(monkeypatch):
-    class Manager:
-        container_name = "c"
-
-        class Svc:
-            def get_blob_client(self, container, blob):
-                exists = blob.startswith("translated/")
-                return types.SimpleNamespace(exists=lambda: exists,
-                                             get_blob_properties=lambda: types.SimpleNamespace(size=1,
-                                                                                               last_modified=__import__(
-                                                                                                   'datetime').datetime.utcnow()))
-
-        blob_service_client = Svc()
-
-    class Q:
-        def get_blob_storage_manager(self):
-            return Manager()
-
-    main.app.dependency_overrides[get_document_query_service] = lambda: Q()
-    try:
-        client = TestClient(main.app)
-        r = client.get("/api/v1/documents/test.pdf/versions")
-        data = r.json()
-        assert data["versions"].get("original", {"available": False})["available"] is False
-        assert data["versions"]["translated"]["available"] is True
-    finally:
-        main.app.dependency_overrides.pop(get_document_query_service, None)
-
-
-def test_upload_mixed_files_returns_400():
     client = TestClient(main.app)
     files = [
         ("files", ("a.pdf", b"x", "application/pdf")),

@@ -80,63 +80,6 @@ async def create_feedback(
 
 
 @router.get(
-    "/feedback/{feedback_id}",
-    response_model=FeedbackResponse,
-    responses={404: {"model": ErrorResponse, "description": "Feedback not found"}},
-)
-async def get_feedback(feedback_id: str, db: Session = Depends(get_db)):
-    """
-    Retrieve specific feedback by ID.
-    """
-    feedback_service = MessageFeedbackService(db)
-    feedback = feedback_service.get_feedback(feedback_id)
-
-    if not feedback:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Feedback with ID {feedback_id} not found",
-        )
-
-    return convert_feedback_to_response(feedback)
-
-
-@router.get(
-    "/messages/{message_id}/feedback",
-    response_model=List[FeedbackResponse],
-    responses={200: {"description": "List of feedback for the message (can be empty)"}},
-)
-async def get_message_feedback(message_id: str, db: Session = Depends(get_db)):
-    """
-    Retrieve all feedback for a specific message.
-
-    Returns empty list if no feedback exists for the message.
-    """
-    feedback_service = MessageFeedbackService(db)
-    feedback_list = feedback_service.get_message_feedback(message_id)
-
-    return [convert_feedback_to_response(feedback) for feedback in feedback_list]
-
-
-@router.get(
-    "/sessions/{session_id}/feedback",
-    response_model=List[FeedbackResponse],
-    responses={
-        200: {"description": "List of all feedback for messages in the session"}
-    },
-)
-async def get_session_feedback(session_id: str, db: Session = Depends(get_db)):
-    """
-    Retrieve all feedback for messages in a chat session.
-
-    Returns empty list if no feedback exists for the session.
-    """
-    feedback_service = MessageFeedbackService(db)
-    feedback_list = feedback_service.get_session_feedback(session_id)
-
-    return [convert_feedback_to_response(feedback) for feedback in feedback_list]
-
-
-@router.get(
     "/admin/feedback/{feedback_id}/details",
     response_model=FeedbackWithMessageDetails,
     responses={404: {"model": ErrorResponse, "description": "Feedback not found"}},
@@ -327,7 +270,7 @@ async def get_feedback_statistics(
         }
         # Use deterministic hashing to ensure consistent cache keys across restarts
         params_str = json.dumps(cache_params, sort_keys=True)
-        
+
         # Use MD5 for fast, deterministic cache key hashing (non-cryptographic use)
         cache_hash = hashlib.md5(params_str.encode('utf-8')).hexdigest()
         cache_key = f"narada:feedback_statistics:{cache_hash}"
